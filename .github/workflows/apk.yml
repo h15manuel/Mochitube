@@ -1,0 +1,121 @@
+name: Mochi Tube (APK)
+
+on:
+  push:
+    # main publica la oficial (la que ve el actualizador de la app); desarrollo publica una prerelease «prueba-».
+    branches: [main, desarrollo]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.publicar.outputs.tag }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.1"
+
+      # Motor de SmartTube (MediaServiceCore + SharedModules) en los commits fijados en el script.
+      - name: Bajar el motor de SmartTube
+        run: ./nucleo/fuentes.sh
+
+      # Número de compilación: el de GitHub + 100, para quedar por encima de las compiladas en el teléfono (hasta b96)
+      # y en mochi-apps; si no, Android no instala encima («versión más vieja»).
+      # Firma «casita»: SOLO desde los secretos del repo. El repositorio es público: aquí nunca hay una llave.
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.MOCHI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.MOCHI_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
+        run: |
+          echo "MOCHI_BUILD=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ -z "$KS_B64" ]; then
+            if [ "${{ github.event_name }}" != "pull_request" ]; then
+              echo "::error::Faltan los secretos de firma MOCHI_* en el repositorio: no se publica nada."; exit 1
+            fi
+            # PR (puede venir de afuera, sin secretos): llave de depuración descartable. No se publica nada.
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
+            echo "MOCHI_KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "MOCHI_KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
+          echo "MOCHI_KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
+          echo "MOCHI_KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          echo "MOCHI_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "MOCHI_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+
+      - name: Compilar
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          mkdir -p "$RUNNER_TEMP/apk" && cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/app-release.apk"
+
+      # Pruebas de JVM. Si fallan no se publica nada (la app instalada sigue como estaba).
+      - name: Pruebas unitarias
+        run: |
+          set -o pipefail
+          gradle --no-daemon testDebugUnitTest 2>&1 | tee -a "$RUNNER_TEMP/build.log" | tail -25
+
+      # La firma tiene que ser la de siempre (si no, Android no actualiza encima).
+      - name: Verificar firma
+        if: github.event_name != 'pull_request'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          H=$("$BT/apksigner" verify --print-certs "$RUNNER_TEMP/apk/app-release.apk" | grep -m1 "SHA-256" | awk '{print $NF}')
+          [ "$H" = "f654add9ef3b70108e5ad1b3793363012d4578aee6b9f777b9260479d9b7504e" ] || { echo "::error::La APK no salió con la firma casita ($H)"; exit 1; }
+
+      - name: Publicar APK
+        id: publicar
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          B=$MOCHI_BUILD
+          N="MochiTube-$V-b$B.apk"
+          cp "$RUNNER_TEMP/apk/app-release.apk" "$RUNNER_TEMP/$N"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "tag=v$V-b$B" >> "$GITHUB_OUTPUT"
+            gh release create "v$V-b$B" "$RUNNER_TEMP/$N" --title "Mochi Tube $V (compilación $B)" \
+              --notes "Commit ${{ github.sha }}. Se instala encima de la anterior." --target "${{ github.sha }}" --latest
+          else
+            echo "tag=prueba-$V-b$B" >> "$GITHUB_OUTPUT"
+            gh release create "prueba-$V-b$B" "$RUNNER_TEMP/$N" \
+              --title "PRUEBA Mochi Tube $V (rama ${{ github.ref_name }}, compilación $B)" \
+              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano." \
+              --prerelease --target "${{ github.sha }}"
+          fi
+
+      # Si falla, el registro queda en la release «fallo» para leerlo sin entrar a Actions.
+      - name: Guardar registro del error
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Falló antes de compilar" > "$RUNNER_TEMP/build.log"
+          grep -nE "^e: |error:|FAILURE|What went wrong|FAILED" -A3 "$RUNNER_TEMP/build.log" | head -400 > "$RUNNER_TEMP/errores.txt" || true
+          [ -s "$RUNNER_TEMP/errores.txt" ] || echo "Sin líneas de error de Gradle: ver build.log (puede ser un paso del workflow)" > "$RUNNER_TEMP/errores.txt"
+          gh release delete fallo --yes --cleanup-tag 2>/dev/null || true
+          gh release create fallo "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/errores.txt" \
+            --title "Último fallo (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease

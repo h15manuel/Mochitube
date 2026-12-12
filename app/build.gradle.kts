@@ -1,0 +1,80 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Firma "casita". En GitHub Actions llega por variables de entorno; en local se puede usar MOCHI_KS.
+val ksFile = System.getenv("MOCHI_KS") ?: rootProject.file("../firma/casita.keystore").path
+
+android {
+    namespace = "com.casita.tube"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig {
+        applicationId = "com.casita.tube"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
+        versionName = "0.6.2"
+        // Solo ARM de 64 bits (los teléfonos actuales); ABIS permite otra (por ejemplo, x86_64 para un emulador).
+        ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a").split(",").map { it.trim() } }
+    }
+    signingConfigs {
+        create("casita") {
+            storeFile = file(ksFile)
+            storePassword = System.getenv("MOCHI_KS_PASS") ?: "android"
+            keyAlias = System.getenv("MOCHI_KEY_ALIAS") ?: "casita"
+            keyPassword = System.getenv("MOCHI_KEY_PASS") ?: "android"
+        }
+    }
+    buildTypes {
+        release {
+            // PRUEBA=1 (compilación de prueba en el teléfono): sin R8, que es lo que más memoria gasta.
+            val prueba = System.getenv("PRUEBA") == "1"
+            isMinifyEnabled = !prueba
+            isShrinkResources = !prueba
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("casita")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    packaging { resources { excludes += setOf("META-INF/*.version", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES") } }
+    lint { checkReleaseBuilds = false; abortOnError = false }
+    testOptions { unitTests.isReturnDefaultValues = true }
+}
+
+dependencies {
+    // Motor de SmartTube (nucleo/): YouTube por dentro.
+    implementation(project(":youtubeapi"))
+    implementation(project(":interfaces"))
+    implementation(project(":sharedutils"))
+
+    val bom = platform("androidx.compose:compose-bom:2026.09.00")
+    implementation(bom)
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.graphics:graphics-shapes:1.0.1")
+
+    // Reproductor: Media3 (ExoPlayer) con DASH, HLS, sesión para segundo plano y controles.
+    val media3 = "1.8.0"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-database:$media3")
+    implementation("androidx.media3:media3-datasource:$media3")
+
+    // Pruebas de JVM (lo que no depende de Android: enlaces, textos, arreglo del MPD).
+    testImplementation("junit:junit:4.13.2")
+}

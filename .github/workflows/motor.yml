@@ -1,0 +1,53 @@
+name: Motor de SmartTube (revisión nocturna)
+
+# Cada noche mira si yuliskov cambió el motor (MediaServiceCore / SharedModules). Si hay algo nuevo, actualiza los
+# commits fijados en nucleo/fuentes.sh, lo sube y lanza la compilación. Si la compilación o las pruebas fallan, no se
+# publica nada y la app sigue como estaba (queda el registro en la release «fallo»).
+on:
+  schedule:
+    - cron: "17 7 * * *"   # 04:17 en Chile (07:17 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ¿Hay motor nuevo?
+        id: revisar
+        run: |
+          # La oficial (main) si ya existe; antes de la 1.0, desarrollo.
+          RAMA=$(git ls-remote --heads origin main | grep -q main && echo main || echo desarrollo)
+          git checkout -q "$RAMA"
+          echo "rama=$RAMA" >> "$GITHUB_OUTPUT"
+          F=nucleo/fuentes.sh
+          MSC_ACT=$(grep -oP '^MSC=\K[0-9a-f]+' $F); SHM_ACT=$(grep -oP '^SHM=\K[0-9a-f]+' $F)
+          MSC_NUE=$(git ls-remote https://github.com/yuliskov/MediaServiceCore.git HEAD | cut -f1)
+          SHM_NUE=$(git ls-remote https://github.com/yuliskov/SharedModules.git HEAD | cut -f1)
+          echo "MediaServiceCore: $MSC_ACT → $MSC_NUE"; echo "SharedModules: $SHM_ACT → $SHM_NUE"
+          if [ "$MSC_ACT" = "$MSC_NUE" ] && [ "$SHM_ACT" = "$SHM_NUE" ]; then echo "nuevo=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          HOY=$(TZ=America/Santiago date +%d/%m/%Y)
+          [ "$MSC_ACT" != "$MSC_NUE" ] && sed -i "s|^MSC=.*|MSC=$MSC_NUE   # MediaServiceCore, $HOY (revisión nocturna)|" $F
+          [ "$SHM_ACT" != "$SHM_NUE" ] && sed -i "s|^SHM=.*|SHM=$SHM_NUE   # SharedModules, $HOY (revisión nocturna)|" $F
+          echo "nuevo=si" >> "$GITHUB_OUTPUT"
+          echo "msc=${MSC_NUE:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Subir y compilar
+        if: steps.revisar.outputs.nuevo == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "Mochi Tube (motor)"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Motor de SmartTube al día (MediaServiceCore ${{ steps.revisar.outputs.msc }})"
+          git push origin "${{ steps.revisar.outputs.rama }}"
+          # Un push hecho con el token de Actions no dispara otros workflows: se lanza la compilación a mano.
+          gh workflow run apk.yml --ref "${{ steps.revisar.outputs.rama }}"

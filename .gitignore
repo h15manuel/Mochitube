@@ -1,0 +1,18 @@
+# Código del motor de SmartTube: lo baja nucleo/fuentes.sh en el commit fijado (no se guarda en el repo).
+nucleo/fuente/
+build/
+*/build/
+nucleo/*/build/
+.gradle/
+local.properties
+
+# Las llaves de firma NUNCA se suben (el repositorio es público): van como secretos de GitHub.
+*.keystore
+*.jks
+firma/
+
+# Notas personales (quedan solo en el teléfono, no se publican).
+LEEME.md
+NIGHTLY_REPORT.md
+docs/
+qa/

@@ -1,0 +1,14 @@
+# El motor de SmartTube lee las respuestas de YouTube con Gson, Retrofit y JsonPath por reflexión: se deja entero.
+-keep class com.liskovsoft.** { *; }
+-keep class com.eclipsesource.v8.** { *; }
+-keep class org.chromium.** { *; }
+-keep class retrofit2.** { *; }
+-keep class com.google.gson.** { *; }
+-keep class com.jayway.jsonpath.** { *; }
+-keep class net.minidev.** { *; }
+-keep class okhttp3.** { *; }
+-keep class org.xbill.DNS.** { *; }
+-keepattributes Signature, InnerClasses, EnclosingMethod, *Annotation*, Exceptions
+-keepclassmembers,allowobfuscation interface * { @retrofit2.http.* <methods>; }
+-dontobfuscate
+-dontwarn **
