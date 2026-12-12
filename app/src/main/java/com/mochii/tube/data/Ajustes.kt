@@ -36,8 +36,8 @@ object Ajustes {
     var audioOriginal by mutableStateOf(true); private set
     var subtitulos by mutableStateOf(false); private set
     var volumenEstable by mutableStateOf(false); private set
-    /** El actualizador ofrece también las versiones de prueba (rama desarrollo). Hasta la 1.0 viene prendido. */
-    var versionesPrueba by mutableStateOf(true); private set
+    /** El actualizador ofrece también las versiones de prueba (rama desarrollo). Desde la 1.0 viene apagado. */
+    var versionesPrueba by mutableStateOf(false); private set
     var modoAmbiente by mutableStateOf(true); private set
     /** Cuánto carga por adelantado: 0 ahorro, 1 normal, 2 alto, 3 máximo. */
     var buffer by mutableStateOf(1); private set
@@ -76,7 +76,7 @@ object Ajustes {
         audioOriginal = p.getBoolean("audio_orig", true)
         subtitulos = p.getBoolean("subs", false)
         volumenEstable = p.getBoolean("vol_estable", false)
-        versionesPrueba = p.getBoolean("versiones_prueba", true)
+        versionesPrueba = p.getBoolean("versiones_prueba", false)
         modoAmbiente = p.getBoolean("ambiente", true)
         buffer = p.getInt("buffer", 1)
         cacheMb = p.getInt("cache_mb", 150)

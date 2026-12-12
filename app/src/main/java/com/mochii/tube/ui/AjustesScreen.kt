@@ -592,6 +592,7 @@ private fun Acerca() {
         FilaIr(AppIcons.Paleta, "Diseño basado en Mochy Music", sub = "realidkroo · github.com/realidkroo/mochy-music") { abrir("https://github.com/realidkroo/mochy-music") }
         FilaIr(AppIcons.Play, "Motor de SmartTube", sub = "yuliskov · licencia MIT") { abrir("https://github.com/yuliskov/SmartTube") }
         FilaIr(AppIcons.Escudo, "SponsorBlock", sub = "sponsor.ajay.app") { abrir("https://sponsor.ajay.app") }
+        FilaIr(AppIcons.NoMeGusta, "Return YouTube Dislike", sub = "returnyoutubedislike.com") { abrir("https://returnyoutubedislike.com") }
         FilaIr(AppIcons.Disco, "Media3 ExoPlayer", sub = "Google · Apache 2.0") { abrir("https://developer.android.com/media/media3") }
     }
     Nota("El aspecto, los gestos y las animaciones de esta versión siguen el diseño de Mochy Music, de realidkroo. ¡Gracias!")
