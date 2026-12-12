@@ -39,7 +39,7 @@ jobs:
 
       # Número de compilación: el de GitHub + 100, para quedar por encima de las compiladas en el teléfono (hasta b96)
       # y en mochi-apps; si no, Android no instala encima («versión más vieja»).
-      # Firma «casita»: SOLO desde los secretos del repo. El repositorio es público: aquí nunca hay una llave.
+      # Firma: SOLO desde los secretos del repo. El repositorio es público: aquí nunca hay una llave.
       - name: Preparar firma
         env:
           KS_B64: ${{ secrets.MOCHI_KEYSTORE_B64 }}
@@ -59,8 +59,8 @@ jobs:
             echo "MOCHI_KEY_ALIAS=debug" >> "$GITHUB_ENV"
             exit 0
           fi
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
-          echo "MOCHI_KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/firma.keystore"
+          echo "MOCHI_KS=$RUNNER_TEMP/firma.keystore" >> "$GITHUB_ENV"
           echo "MOCHI_KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
           echo "MOCHI_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "MOCHI_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
@@ -83,7 +83,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           H=$("$BT/apksigner" verify --print-certs "$RUNNER_TEMP/apk/app-release.apk" | grep -m1 "SHA-256" | awk '{print $NF}')
-          [ "$H" = "f654add9ef3b70108e5ad1b3793363012d4578aee6b9f777b9260479d9b7504e" ] || { echo "::error::La APK no salió con la firma casita ($H)"; exit 1; }
+          [ "$H" = "f654add9ef3b70108e5ad1b3793363012d4578aee6b9f777b9260479d9b7504e" ] || { echo "::error::La APK no salió con la firma de siempre ($H)"; exit 1; }
 
       - name: Publicar APK
         id: publicar

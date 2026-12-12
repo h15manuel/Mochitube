@@ -3,16 +3,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Firma "casita". En GitHub Actions llega por variables de entorno; en local se puede usar MOCHI_KS.
-val ksFile = System.getenv("MOCHI_KS") ?: rootProject.file("../firma/casita.keystore").path
+// Firma de Mochi. En GitHub Actions llega por variables de entorno; en local se puede usar MOCHI_KS.
+val ksFile = System.getenv("MOCHI_KS") ?: rootProject.file("../firma/firma.keystore").path
 
 android {
-    namespace = "com.casita.tube"
+    namespace = "com.mochii.tube"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        applicationId = "com.casita.tube"
+        applicationId = "com.mochii.tube"
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
@@ -21,7 +21,7 @@ android {
         ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a").split(",").map { it.trim() } }
     }
     signingConfigs {
-        create("casita") {
+        create("firma") {
             storeFile = file(ksFile)
             storePassword = System.getenv("MOCHI_KS_PASS") ?: "android"
             keyAlias = System.getenv("MOCHI_KEY_ALIAS") ?: "casita"
@@ -35,7 +35,7 @@ android {
             isMinifyEnabled = !prueba
             isShrinkResources = !prueba
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("casita")
+            signingConfig = signingConfigs.getByName("firma")
         }
     }
     compileOptions {
