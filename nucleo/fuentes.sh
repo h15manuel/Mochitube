@@ -3,7 +3,7 @@
 # Para actualizar el motor (cuando YouTube cambia algo y SmartTube lo arregla): cambiar los commits y compilar.
 set -euo pipefail
 cd "$(dirname "$0")"
-MSC=b287d4b71030495e540b7a683f89759a9e99bba4   # MediaServiceCore, 12/12/2026 (revisión nocturna)
+MSC=ea0e04ad45427eff455eb1f2eb1323c697be4e6a   # MediaServiceCore, 13/12/2026 (revisión nocturna)
 SHM=3ba376dd50714984705314680d9a28a24c06a96d   # SharedModules, 24/11/2026
 bajar() { # carpeta repo commit
   local dir="fuente/$1"
