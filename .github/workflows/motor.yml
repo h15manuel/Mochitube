@@ -1,12 +1,20 @@
 name: Motor de SmartTube (revisión nocturna)
 
-# Cada noche mira si yuliskov cambió el motor (MediaServiceCore / SharedModules). Si hay algo nuevo, actualiza los
-# commits fijados en nucleo/fuentes.sh, lo sube y lanza la compilación. Si la compilación o las pruebas fallan, no se
-# publica nada y la app sigue como estaba (queda el registro en la release «fallo»).
+# Cada noche mira si salió una versión ESTABLE nueva de SmartTube (yuliskov/SmartTube, «Latest release»). Si salió, pone
+# en nucleo/fuentes.sh los commits del motor (MediaServiceCore / SharedModules) que usa esa versión, lo sube y lanza la
+# compilación. Los commits sueltos que yuliskov sube entre versiones estables NO generan actualización.
+# A mano (Run workflow) se puede elegir «ultimo»: toma el último motor (HEAD) aunque no haya versión estable nueva.
+# Si la compilación o las pruebas fallan, no se publica nada y la app sigue como estaba (queda el registro en la release «fallo»).
 on:
   schedule:
-    - cron: "17 7 * * *"   # 04:17 en Chile (07:17 UTC)
+    - cron: "17 7 * * *"   # 04:17 en Chile (07:17 UTC); GitHub a veces lo corre horas más tarde
   workflow_dispatch:
+    inputs:
+      motor:
+        description: "estable = el de la última versión estable de SmartTube; ultimo = el más nuevo (HEAD), sin esperar"
+        type: choice
+        options: [estable, ultimo]
+        default: estable
 
 permissions:
   contents: write
@@ -23,22 +31,61 @@ jobs:
 
       - name: ¿Hay motor nuevo?
         id: revisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODO: ${{ inputs.motor || 'estable' }}
         run: |
           # La oficial (main) si ya existe; antes de la 1.0, desarrollo.
           RAMA=$(git ls-remote --heads origin main | grep -q main && echo main || echo desarrollo)
           git checkout -q "$RAMA"
           echo "rama=$RAMA" >> "$GITHUB_OUTPUT"
           F=nucleo/fuentes.sh
-          MSC_ACT=$(grep -oP '^MSC=\K[0-9a-f]+' $F); SHM_ACT=$(grep -oP '^SHM=\K[0-9a-f]+' $F)
-          MSC_NUE=$(git ls-remote https://github.com/yuliskov/MediaServiceCore.git HEAD | cut -f1)
-          SHM_NUE=$(git ls-remote https://github.com/yuliskov/SharedModules.git HEAD | cut -f1)
-          echo "MediaServiceCore: $MSC_ACT → $MSC_NUE"; echo "SharedModules: $SHM_ACT → $SHM_NUE"
-          if [ "$MSC_ACT" = "$MSC_NUE" ] && [ "$SHM_ACT" = "$SHM_NUE" ]; then echo "nuevo=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           HOY=$(TZ=America/Santiago date +%d/%m/%Y)
-          [ "$MSC_ACT" != "$MSC_NUE" ] && sed -i "s|^MSC=.*|MSC=$MSC_NUE   # MediaServiceCore, $HOY (revisión nocturna)|" $F
-          [ "$SHM_ACT" != "$SHM_NUE" ] && sed -i "s|^SHM=.*|SHM=$SHM_NUE   # SharedModules, $HOY (revisión nocturna)|" $F
+          MSC_ACT=$(grep -oP '^MSC=\K[0-9a-f]+' $F); SHM_ACT=$(grep -oP '^SHM=\K[0-9a-f]+' $F)
+          EST_ACT=$(grep -oP '^ESTABLE="\K[^"]*' $F || true)
+
+          if [ "$MODO" = "ultimo" ]; then
+            MSC_NUE=$(git ls-remote https://github.com/yuliskov/MediaServiceCore.git HEAD | cut -f1)
+            SHM_NUE=$(git ls-remote https://github.com/yuliskov/SharedModules.git HEAD | cut -f1)
+            NOTA="último motor, pedido a mano"
+            echo "titulo=Último motor de SmartTube (MediaServiceCore ${MSC_NUE:0:7})" >> "$GITHUB_OUTPUT"
+          else
+            TAG=$(gh api repos/yuliskov/SmartTube/releases/latest --jq .tag_name)
+            echo "Versión estable de SmartTube: «$TAG» (la última que vimos: «$EST_ACT»)"
+            if [ "$TAG" = "$EST_ACT" ]; then echo "nuevo=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sed -i "s|^ESTABLE=.*|ESTABLE=\"$TAG\"   # Última versión estable de SmartTube que vio la revisión nocturna ($HOY)|" $F
+            if [ -z "$EST_ACT" ]; then
+              # Primera vez: solo se anota cuál es la estable de hoy; el motor sigue igual y no se publica nada.
+              git config user.name "Mochi Tube (motor)"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -qam "Revisión del motor: SmartTube estable $TAG anotada [skip ci]"
+              git push origin "$RAMA"
+              echo "nuevo=no" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            sub() { # commit del submódulo $1 dentro de la versión $TAG de SmartTube
+              local r; r=$(gh api "repos/yuliskov/SmartTube/contents/$1?ref=$TAG" --jq 'select(.type=="submodule") | .sha')
+              [[ "$r" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No encontré el submódulo $1 en SmartTube $TAG" >&2; exit 1; }
+              echo "$r"
+            }
+            MSC_NUE=$(sub MediaServiceCore); SHM_NUE=$(sub SharedModules)
+            NOTA="SmartTube $TAG"
+            echo "titulo=Motor de SmartTube $TAG" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "MediaServiceCore: $MSC_ACT → $MSC_NUE"; echo "SharedModules: $SHM_ACT → $SHM_NUE"
+          [ "$MSC_ACT" != "$MSC_NUE" ] && sed -i "s|^MSC=.*|MSC=$MSC_NUE   # MediaServiceCore, $HOY ($NOTA)|" $F
+          [ "$SHM_ACT" != "$SHM_NUE" ] && sed -i "s|^SHM=.*|SHM=$SHM_NUE   # SharedModules, $HOY ($NOTA)|" $F
+          if [ "$MSC_ACT" = "$MSC_NUE" ] && [ "$SHM_ACT" = "$SHM_NUE" ]; then
+            # Estable nueva pero con el mismo motor que ya tenemos: se anota sin compilar.
+            if ! git diff --quiet; then
+              git config user.name "Mochi Tube (motor)"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -qam "Revisión del motor: SmartTube estable $TAG anotada, mismo motor [skip ci]"
+              git push origin "$RAMA"
+            fi
+            echo "nuevo=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           echo "nuevo=si" >> "$GITHUB_OUTPUT"
-          echo "msc=${MSC_NUE:0:7}" >> "$GITHUB_OUTPUT"
 
       - name: Subir y compilar
         if: steps.revisar.outputs.nuevo == 'si'
@@ -47,7 +94,7 @@ jobs:
         run: |
           git config user.name "Mochi Tube (motor)"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Motor de SmartTube al día (MediaServiceCore ${{ steps.revisar.outputs.msc }})"
+          git commit -am "${{ steps.revisar.outputs.titulo }}"
           git push origin "${{ steps.revisar.outputs.rama }}"
           # Un push hecho con el token de Actions no dispara otros workflows: se lanza la compilación a mano.
           gh workflow run apk.yml --ref "${{ steps.revisar.outputs.rama }}"

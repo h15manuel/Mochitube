@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Baja el motor de SmartTube (MediaServiceCore + SharedModules, licencia MIT, de yuliskov) en los commits fijados.
-# Para actualizar el motor (cuando YouTube cambia algo y SmartTube lo arregla): cambiar los commits y compilar.
+# La revisión nocturna (.github/workflows/motor.yml) los pone en los de la última versión ESTABLE de SmartTube cuando sale
+# una nueva. Para usar el último motor sin esperar: lanzar esa revisión a mano con «ultimo», o cambiar los commits.
 set -euo pipefail
 cd "$(dirname "$0")"
 MSC=ea0e04ad45427eff455eb1f2eb1323c697be4e6a   # MediaServiceCore, 13/12/2026 (revisión nocturna)
 SHM=3ba376dd50714984705314680d9a28a24c06a96d   # SharedModules, 24/11/2026
+ESTABLE=""   # Última versión estable de SmartTube que vio la revisión nocturna ("" = todavía ninguna)
 bajar() { # carpeta repo commit
   local dir="fuente/$1"
   if [ -f "$dir/.commit" ] && [ "$(cat "$dir/.commit")" = "$3" ]; then return; fi
