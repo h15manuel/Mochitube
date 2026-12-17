@@ -148,7 +148,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.mochii.tube.data.Red.iniciar(applicationContext)
         enableEdgeToEdge()
-        manejar(intent)
+        // Solo la primera vez: si Android recrea la pantalla, el enlace ya se abrió (si no, se reabría el video).
+        if (savedInstanceState == null) manejar(intent)
         setContent {
             AppTheme {
                 // Con las animaciones apagadas en el sistema (accesibilidad), la app tampoco anima.
@@ -341,6 +342,9 @@ class MainActivity : ComponentActivity() {
         }
         // Se cerró el video (fin de la cola, error, «X»): la hoja vuelve a mini.
         LaunchedEffect(Reproductor.actual == null) { if (Reproductor.actual == null && videoAbierto) videoAbierto = false }
+        // Antes del «return» de la ventana flotante: ahí vive la cuenta regresiva de «A continuación», así el
+        // siguiente video arranca solo también en PiP.
+        val datos = com.mochii.tube.ui.rememberDatosVideo(::abrir)
         if (enPip) {
             VistaVideo(Modifier.fillMaxSize(), controles = false)
             return
@@ -359,7 +363,6 @@ class MainActivity : ComponentActivity() {
                 else -> tab = Tab.INICIO
             }
         }
-        val datos = com.mochii.tube.ui.rememberDatosVideo(::abrir)
         val guardados = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         val densidad = LocalDensity.current
         val hayHoja = Reproductor.actual != null && !Reproductor.esShort && tab != Tab.SHORTS

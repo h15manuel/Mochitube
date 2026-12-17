@@ -109,12 +109,12 @@ object Yt {
 
     suspend fun historial(): Fila? = io { sm.contentService.history?.toFila() }
 
-    suspend fun listas(): Fila? = io { runCatching { sm.contentService.playlistsObserve.blockingFirst() }.getOrNull()?.toFila() }
+    suspend fun listas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
 
-    suspend fun tendencias(): List<Fila> = io { runCatching { sm.contentService.trendingObserve.blockingFirst() }.getOrNull().orEmpty().mapNotNull { it.toFila() } }
+    suspend fun tendencias(): List<Fila> = io { sm.contentService.trendingObserve.primero().orEmpty().mapNotNull { it.toFila() } }
 
     /** Shorts recomendados (la misma fila que muestra SmartTube); se sigue con [seguir]. */
-    suspend fun shorts(): Fila? = io { runCatching { sm.contentService.shortsObserve.blockingFirst() }.getOrNull()?.toFila() }
+    suspend fun shorts(): Fila? = io { sm.contentService.shortsObserve.primero()?.toFila() }
 
     /** Secciones generales de YouTube (las mismas que muestra la app en sus chips). */
     enum class Seccion(val nombre: String) { MUSICA("Música"), VIDEOJUEGOS("Videojuegos"), PODCASTS("Podcasts"), EN_VIVO("En vivo"), NOTICIAS("Noticias"), DEPORTES("Deportes") }
@@ -122,16 +122,16 @@ object Yt {
     /** Una sección general como una sola fila (junta sus estantes); Podcasts sale de una búsqueda. */
     suspend fun seccion(s: Seccion): Fila? = io {
         val c = sm.contentService
-        val grupos = runCatching {
+        val grupos = run {
             when (s) {
-                Seccion.MUSICA -> c.musicObserve.blockingFirst()
-                Seccion.VIDEOJUEGOS -> c.gamingObserve.blockingFirst()
-                Seccion.EN_VIVO -> c.liveObserve.blockingFirst()
-                Seccion.NOTICIAS -> c.newsObserve.blockingFirst()
-                Seccion.DEPORTES -> c.sportsObserve.blockingFirst()
+                Seccion.MUSICA -> c.musicObserve.primero()
+                Seccion.VIDEOJUEGOS -> c.gamingObserve.primero()
+                Seccion.EN_VIVO -> c.liveObserve.primero()
+                Seccion.NOTICIAS -> c.newsObserve.primero()
+                Seccion.DEPORTES -> c.sportsObserve.primero()
                 Seccion.PODCASTS -> c.getSearch("podcast")
             }
-        }.getOrNull().orEmpty().mapNotNull { it.toFila() }
+        }.orEmpty().mapNotNull { it.toFila() }
         val primera = grupos.firstOrNull() ?: return@io null
         primera.copy(title = s.nombre, items = grupos.flatMap { it.items }.filter { !it.shorts }.distinctBy { it.id ?: it.playlistId ?: it.title })
     }
@@ -153,7 +153,7 @@ object Yt {
     suspend fun sugerenciasBusqueda(q: String): List<String> = io { sm.contentService.getSearchTags(q).orEmpty() }
 
     suspend fun canal(channelId: String): List<Fila> =
-        io { runCatching { sm.contentService.getChannelObserve(channelId).blockingFirst() }.getOrNull().orEmpty().mapNotNull { it.toFila() } }
+        io { sm.contentService.getChannelObserve(channelId).primero().orEmpty().mapNotNull { it.toFila() } }
 
     /** Contenido de un elemento que no es video (lista o canal). */
     suspend fun abrirGrupo(item: MediaItem): Fila? = io { sm.contentService.getGroup(item)?.toFila() }
@@ -281,6 +281,13 @@ object Yt {
     // ---------- Conversión ----------
 
     /** Corre en segundo plano; si el motor falla, lo anota en el registro (etiqueta MochiTube) y sigue el error. */
+    /**
+     * Primer resultado del motor. Si YouTube no mandó nada (respuesta vacía), da null; si FALLÓ (sin red, error del
+     * motor), lanza el error para que la pantalla muestre «Reintentar» en vez de una lista vacía como si no hubiera nada.
+     */
+    private fun <T : Any> io.reactivex.Observable<T>.primero(): T? =
+        try { blockingFirst() } catch (e: NoSuchElementException) { null }
+
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) {
         try { block() } catch (e: Throwable) { android.util.Log.w("MochiTube", "Fallo del motor", e); throw e }
     }

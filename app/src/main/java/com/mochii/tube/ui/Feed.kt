@@ -1,5 +1,6 @@
 package com.mochii.tube.ui
 
+import com.mochii.tube.data.intentar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,26 +49,30 @@ class Pagina(private val pedir: suspend () -> Fila?) {
     suspend fun primera(forzar: Boolean = false) {
         if (cargando || (listo && !forzar)) return
         cargando = true; error = false
-        val f = runCatching { pedir() }.getOrNull()
-        if (f == null && items.isEmpty()) error = true
-        if (f != null) { items.clear(); items.addAll(f.items.distinctBy { clave(it) }); error = false; errorMas = false }
-        ultima = f; fin = f?.raw?.nextPageKey.isNullOrBlank(); listo = true; cargando = false
+        try {
+            // intentar (no runCatching): si sales de la pantalla a medio cargar, no queda marcada como «sin respuesta».
+            val f = intentar { pedir() }.getOrNull()
+            if (f == null && items.isEmpty()) error = true
+            if (f != null) { items.clear(); items.addAll(f.items.distinctBy { clave(it) }); error = false; errorMas = false }
+            ultima = f; fin = f?.raw?.nextPageKey.isNullOrBlank(); listo = true
+        } finally { cargando = false }
     }
 
     suspend fun mas() {
         val f = ultima ?: return
         if (cargando || fin) return
         cargando = true; errorMas = false
-        val r = runCatching { com.mochii.tube.data.Yt.seguir(f) }
-        val sig = r.getOrNull()
-        if (sig != null) {
-            val ya = items.map { clave(it) }.toHashSet()
-            items.addAll(sig.items.filter { clave(it) !in ya })
-            ultima = sig
-            fin = sig.raw?.nextPageKey.isNullOrBlank()
-        } else if (r.isFailure) errorMas = true // error de red: se puede reintentar
-        else fin = true // YouTube contestó que no hay más
-        cargando = false
+        try {
+            val r = intentar { com.mochii.tube.data.Yt.seguir(f) }
+            val sig = r.getOrNull()
+            if (sig != null) {
+                val ya = items.map { clave(it) }.toHashSet()
+                items.addAll(sig.items.filter { clave(it) !in ya })
+                ultima = sig
+                fin = sig.raw?.nextPageKey.isNullOrBlank()
+            } else if (r.isFailure) errorMas = true // error de red: se puede reintentar
+            else fin = true // YouTube contestó que no hay más
+        } finally { cargando = false }
     }
 
     private fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title

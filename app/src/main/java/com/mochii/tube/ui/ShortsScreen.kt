@@ -1,5 +1,6 @@
 package com.mochii.tube.ui
 
+import com.mochii.tube.data.intentar
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -89,24 +90,28 @@ object EstadoShorts {
         // para poder seguir pasando (antes quedaba un único Short).
         if ((fila != null && !forzar) || cargando) return
         cargando = true
-        fila = runCatching { Yt.shorts() }.getOrNull()
-        fallo = fila == null
-        // Sin repetidos: el pager usa el ID como clave y uno repetido cerraba la app.
-        val nuevos = fila?.items.orEmpty().filter { it.id != null }.distinctBy { it.id }
-        if (forzar || items.isEmpty()) { items = nuevos; pagina = 0 }
-        else items = (items + nuevos).distinctBy { it.id }
-        cargando = false
+        try {
+            // intentar (no runCatching): salir de Shorts a medio cargar no debe dejar «Reintentar».
+            fila = intentar { Yt.shorts() }.getOrNull()
+            fallo = fila == null
+            // Sin repetidos: el pager usa el ID como clave y uno repetido cerraba la app.
+            val nuevos = fila?.items.orEmpty().filter { it.id != null }.distinctBy { it.id }
+            if (forzar || items.isEmpty()) { items = nuevos; pagina = 0 }
+            else items = (items + nuevos).distinctBy { it.id }
+        } finally { cargando = false }
     }
 
     suspend fun mas() {
         val f = fila ?: return
         if (pidiendo) return
         pidiendo = true
-        runCatching { Yt.seguir(f) }.getOrNull()?.let { n ->
-            fila = n
-            items = (items + n.items.filter { it.id != null }).distinctBy { it.id }
-        }
-        pidiendo = false
+        try {
+            // Si falla (corte de red) no pasa nada grave: al seguir deslizando se vuelve a pedir.
+            intentar { Yt.seguir(f) }.getOrNull()?.let { n ->
+                fila = n
+                items = (items + n.items.filter { it.id != null }).distinctBy { it.id }
+            }
+        } finally { pidiendo = false }
     }
 
     /**
@@ -186,7 +191,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
         val id = v.id ?: return
         if (!gustado) {
             gustado = true; EstadoShorts.gustados += id
-            scope.launch { runCatching { Yt.meGusta(id, true) }.onFailure { gustado = false; EstadoShorts.gustados -= id } }
+            scope.launch { runCatching { Yt.meGusta(id, true) }.onFailure { gustado = false; EstadoShorts.gustados -= id; toast(ctx, "No pude guardarlo. Prueba de nuevo.") } }
         }
     }
 
@@ -267,7 +272,8 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
                 vt?.let { com.mochii.tube.data.Dislikes.corto(it.likes + if (gustado) 1 else 0) } ?: if (gustado) "Te gusta" else "Me gusta",
                 if (gustado) Pal.Live else Color.White) {
                 if (gustado) {
-                    gustado = false; v.id?.let { id -> EstadoShorts.gustados -= id; scope.launch { runCatching { Yt.meGusta(id, false) } } }
+                    gustado = false; v.id?.let { id -> EstadoShorts.gustados -= id
+                        scope.launch { runCatching { Yt.meGusta(id, false) }.onFailure { gustado = true; EstadoShorts.gustados += id; toast(ctx, "No pude guardarlo. Prueba de nuevo.") } } }
                 } else darGusto()
             }
             BotonShort(AppIcons.NoMeGusta, vt?.let { com.mochii.tube.data.Dislikes.corto(it.dislikes + if (noGusta) 1 else 0) } ?: "No me gusta",
@@ -276,7 +282,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
                 noGusta = !noGusta
                 if (noGusta && gustado) { gustado = false; EstadoShorts.gustados -= id }
                 val si = noGusta
-                scope.launch { runCatching { Yt.noMeGusta(id, si) }.onFailure { noGusta = !si } }
+                scope.launch { runCatching { Yt.noMeGusta(id, si) }.onFailure { noGusta = !si; toast(ctx, "No pude guardarlo. Prueba de nuevo.") } }
             }
             BotonShort(AppIcons.Share, "Compartir", Color.White) {
                 runCatching {

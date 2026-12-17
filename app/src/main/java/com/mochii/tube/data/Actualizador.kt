@@ -10,7 +10,10 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
@@ -46,8 +49,26 @@ object Actualizador {
         (if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else @Suppress("DEPRECATION") pi.versionCode) - 100
     }.getOrDefault(0)
 
+    /**
+     * Revisar y bajar corren en un alcance propio de la app, no en el de la pantalla: antes, si salías de Ajustes a
+     * medio camino, se cancelaba y el estado quedaba pegado en «Revisando…» o «Bajando…» hasta cerrar la app.
+     * Ahora sigue solo y la pantalla, al volver, muestra cómo va.
+     */
+    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     /** Revisa en GitHub. [forzar]: aunque haya revisado hace poco (botón «Buscar actualizaciones»). */
     suspend fun revisar(ctx: Context, forzar: Boolean = false) {
+        val app = ctx.applicationContext
+        alcance.launch { revisarAhora(app, forzar) }.join()
+    }
+
+    /** Baja la APK nueva, revisa la firma y abre el instalador de Android. */
+    suspend fun instalar(ctx: Context) {
+        val app = ctx.applicationContext
+        alcance.launch { instalarAhora(app) }.join()
+    }
+
+    private suspend fun revisarAhora(ctx: Context, forzar: Boolean) {
         if (estado == Estado.BAJANDO || estado == Estado.INSTALANDO || estado == Estado.REVISANDO) return
         val cada = if (Ajustes.versionesPrueba) REVISAR_CADA_MS_PRUEBAS else REVISAR_CADA_MS
         if (!forzar && System.currentTimeMillis() - ultimaRevision < cada) return
@@ -95,8 +116,7 @@ object Actualizador {
         return lista.maxByOrNull { it.build }
     }
 
-    /** Baja la APK nueva, revisa la firma y abre el instalador de Android. */
-    suspend fun instalar(ctx: Context) {
+    private suspend fun instalarAhora(ctx: Context) {
         val v = nueva ?: return
         if (estado == Estado.BAJANDO) return
         estado = Estado.BAJANDO; progreso = 0f
@@ -179,7 +199,8 @@ object Actualizador {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 // Android pide confirmar (o permitir «instalar apps desconocidas» la primera vez).
                 @Suppress("DEPRECATION") val confirmar = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                confirmar?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { runCatching { ctx.startActivity(it) } }
+                val abierto = confirmar?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { runCatching { ctx.startActivity(it) }.isSuccess } == true
+                if (!abierto) { mensaje = "No pude abrir la confirmación de Android. Prueba de nuevo."; estado = Estado.ERROR }
             }
             PackageInstaller.STATUS_SUCCESS -> { estado = Estado.AL_DIA; nueva = null }
             PackageInstaller.STATUS_FAILURE_ABORTED -> { mensaje = "Cancelaste la instalación."; estado = Estado.HAY }

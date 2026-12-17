@@ -1,5 +1,6 @@
 package com.mochii.tube.ui
 
+import com.mochii.tube.data.intentar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -120,7 +121,7 @@ fun VistaVideo(modifier: Modifier, @Suppress("UNUSED_PARAMETER") controles: Bool
                 onVista(this)
             }
         },
-        onRelease = { onVista(null) },
+        onRelease = { it.player = null; onVista(null) }, // suelta el reproductor (si no, retiene la pantalla vieja)
         update = { v ->
             v.resizeMode = if (rellenar) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             v.player = player
@@ -279,16 +280,21 @@ fun CuerpoVideo(
     var pestana by remember(a.videoId) { mutableStateOf(0) }
     var delCanal by remember(a.videoId) { mutableStateOf<List<Video>?>(null) }
     var similares by remember(a.videoId) { mutableStateOf<List<Video>?>(null) }
-    LaunchedEffect(a.videoId, pestana, f?.channelId) {
+    // Pestaña que no cargó por un error (sin internet): muestra «Reintentar» en vez de «No encontré…».
+    var falloPestana by remember(a.videoId) { mutableStateOf<Int?>(null) }
+    var reintentoPestana by remember(a.videoId) { mutableStateOf(0) }
+    LaunchedEffect(a.videoId, pestana, f?.channelId, reintentoPestana) {
         if (pestana == 1 && delCanal == null) {
             val id = f?.channelId ?: return@LaunchedEffect
-            delCanal = runCatching { Yt.canal(id).firstOrNull()?.items.orEmpty() }.getOrDefault(emptyList())
-                .filter { it.id != a.videoId && it.kind == Video.Kind.VIDEO && !it.shorts }
+            intentar { Yt.canal(id).firstOrNull()?.items.orEmpty() }
+                .onSuccess { l -> delCanal = l.filter { it.id != a.videoId && it.kind == Video.Kind.VIDEO && !it.shorts } }
+                .onFailure { falloPestana = 1 }
         }
         if (pestana == 2 && similares == null) {
             val t = f?.title?.takeIf { it.isNotBlank() } ?: a.title
-            similares = runCatching { Yt.buscar(t).flatMap { it.items } }.getOrDefault(emptyList())
-                .filter { it.id != a.videoId && it.kind == Video.Kind.VIDEO && !it.shorts }.distinctBy { it.id ?: it.title }
+            intentar { Yt.buscar(t).flatMap { it.items } }
+                .onSuccess { l -> similares = l.filter { it.id != a.videoId && it.kind == Video.Kind.VIDEO && !it.shorts }.distinctBy { it.id ?: it.title } }
+                .onFailure { falloPestana = 2 }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -383,6 +389,11 @@ fun CuerpoVideo(
                 }
                 val lista = when (pestana) { 1 -> delCanal; 2 -> similares; else -> sugeridos }
                 when {
+                    lista == null && falloPestana == pestana -> item(key = "fallo-$pestana") {
+                        EmptyNote("No pude cargar estos videos", "Revisa la conexión y prueba de nuevo.") {
+                            GhostButton("Reintentar", AppIcons.Refresh, { falloPestana = null; reintentoPestana++ })
+                        }
+                    }
                     lista == null -> item(key = "cargando-$pestana") { Cargando() }
                     lista.isEmpty() -> item(key = "vacio-$pestana") {
                         Text(if (pestana == 1) "No encontré más videos del canal" else "No encontré videos parecidos", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
@@ -833,12 +844,23 @@ private object ComentariosGuardados {
 
     suspend fun mas() { siguiente?.let { pedir(it) } }
 
+    /** De qué video es el pedido en curso: si cambiaste de video, la respuesta vieja se descarta. */
+    private var pidiendoPara: String? = null
+
     private suspend fun pedir(clave: String) {
-        if (cargando) return
-        cargando = true; fallo = false
-        val p = runCatching { Yt.comentarios(clave) }.getOrNull()
-        if (p == null) fallo = true else { items.addAll(p.items.filter { n -> items.none { it.id == n.id } }); siguiente = p.siguiente }
-        cargando = false
+        val para = id
+        if (cargando && pidiendoPara == para) return
+        cargando = true; pidiendoPara = para; fallo = false
+        try {
+            val p = intentar { Yt.comentarios(clave) }.getOrNull()
+            if (id != para) return // llegaron los comentarios de un video que ya no estás viendo
+            if (p == null) fallo = true else { items.addAll(p.items.filter { n -> items.none { it.id == n.id } }); siguiente = p.siguiente }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            if (id == para && items.isEmpty()) empezado = false // se vuelven a pedir al volver a este video
+            throw e
+        } finally {
+            if (pidiendoPara == para) { cargando = false; pidiendoPara = null }
+        }
     }
 }
 

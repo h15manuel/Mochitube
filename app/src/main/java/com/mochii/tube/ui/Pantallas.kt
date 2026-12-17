@@ -1,5 +1,6 @@
 package com.mochii.tube.ui
 
+import com.mochii.tube.data.intentar
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
@@ -153,12 +154,15 @@ object EstadoInicio {
     suspend fun cargar(forzar: Boolean = false) {
         if (cargando || (cargado && !forzar)) return
         cargando = true
-        cargadoSinCuenta = !Yt.conCuenta()
-        val f = runCatching { Yt.inicio() }.getOrDefault(emptyList())
-        // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
-        filas = f.ifEmpty { runCatching { Yt.tendencias() }.getOrDefault(emptyList()) }
-        paginas.clear(); elegida = 0
-        cargado = true; cargando = false
+        try {
+            cargadoSinCuenta = !Yt.conCuenta()
+            // intentar (no runCatching): si cambias de pestaña a medio cargar, Inicio no queda vacío y «cargado».
+            val f = intentar { Yt.inicio() }.getOrDefault(emptyList())
+            // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
+            filas = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            paginas.clear(); elegida = 0
+            cargado = true
+        } finally { cargando = false }
         cargarShorts(forzar)
     }
 
@@ -171,18 +175,23 @@ object EstadoInicio {
     suspend fun cargarShorts(forzar: Boolean = false) {
         if (pidiendoShorts || (filaShorts != null && !forzar)) return
         pidiendoShorts = true
-        val f = runCatching { Yt.shorts() }.getOrNull()
-        if (f != null || forzar) { filaShorts = f; shorts = soloShorts(f?.items.orEmpty()); finShorts = f?.raw?.nextPageKey.isNullOrBlank() }
-        pidiendoShorts = false
+        try {
+            val f = intentar { Yt.shorts() }.getOrNull()
+            if (f != null || forzar) { filaShorts = f; shorts = soloShorts(f?.items.orEmpty()); finShorts = f?.raw?.nextPageKey.isNullOrBlank() }
+        } finally { pidiendoShorts = false }
     }
 
     suspend fun masShorts() {
         val f = filaShorts ?: return cargarShorts()
         if (pidiendoShorts || finShorts) return
         pidiendoShorts = true
-        val n = runCatching { Yt.seguir(f) }.getOrNull()
-        if (n != null) { filaShorts = n; shorts = soloShorts(shorts + n.items); finShorts = n.raw?.nextPageKey.isNullOrBlank() } else finShorts = true
-        pidiendoShorts = false
+        try {
+            val r = intentar { Yt.seguir(f) }
+            val n = r.getOrNull()
+            if (n != null) { filaShorts = n; shorts = soloShorts(shorts + n.items); finShorts = n.raw?.nextPageKey.isNullOrBlank() }
+            // Solo se dan por terminados si YouTube dijo que no hay más; un corte de red se reintenta al seguir bajando.
+            else if (r.isSuccess) finShorts = true
+        } finally { pidiendoShorts = false }
     }
 
     private fun soloShorts(l: List<Video>) = l.filter { it.kind == Video.Kind.VIDEO && it.id != null }.distinctBy { it.id }
@@ -386,7 +395,7 @@ private fun CabeceraBrillo(miniaturas: List<String>, onCuenta: () -> Unit, modif
 object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
     val pagina = Pagina { Yt.suscripciones() }
-    suspend fun cargarCanales() { if (canales.isEmpty()) canales = runCatching { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty() }
+    suspend fun cargarCanales() { if (canales.isEmpty()) canales = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty() }
 }
 
 @Composable
@@ -609,16 +618,26 @@ object EstadoBiblio {
     var listas by mutableStateOf<List<Video>>(emptyList())
     var cuenta by mutableStateOf<Yt.Cuenta?>(null)
     var cargado by mutableStateOf(false)
+    /** No se pudo traer el historial ni las listas (sin internet): se muestra «Reintentar» en vez de una biblioteca vacía. */
+    var fallo by mutableStateOf(false); private set
     /** La última carga fue sin cuenta: si la cuenta aparece después (arranque en frío), se recarga. */
     var sinCuenta = false
     suspend fun cargar(forzar: Boolean = false) {
         if (cargado && !forzar) return
-        cargado = true
+        cargado = true; fallo = false
         if (!Yt.conCuenta()) { cuenta = null; historial = emptyList(); listas = emptyList(); sinCuenta = true; return }
         sinCuenta = false
-        cuenta = runCatching { Yt.cuenta() }.getOrNull()
-        historial = runCatching { Yt.historial()?.items }.getOrNull().orEmpty()
-        listas = runCatching { Yt.listas()?.items }.getOrNull().orEmpty()
+        try {
+            cuenta = intentar { Yt.cuenta() }.getOrNull()
+            val h = intentar { Yt.historial()?.items }
+            val l = intentar { Yt.listas()?.items }
+            historial = h.getOrNull().orEmpty()
+            listas = l.getOrNull().orEmpty()
+            fallo = h.isFailure && l.isFailure
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            cargado = false // saliste a medio cargar: se vuelve a pedir al entrar de nuevo
+            throw e
+        }
     }
 }
 
@@ -640,6 +659,11 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "hoja") { HojaPerfil(onVincular) }
+        if (e.fallo) item(key = "fallo") {
+            EmptyNote("No pude traer tu biblioteca", "Revisa la conexión y prueba de nuevo.", Modifier.padding(horizontal = 20.dp)) {
+                GhostButton("Reintentar", AppIcons.Refresh, { scope.launch { EstadoBiblio.cargar(true) } })
+            }
+        }
         item(key = "tiempo") {
             // Tarjeta «Tiempo total» de Mochy: números gigantes y la etiqueta monoespaciada a la derecha.
             TarjetaMochy(Modifier.fillMaxWidth().padding(horizontal = 20.dp), radio = 30.dp, color = Color(0xFF141416)) {

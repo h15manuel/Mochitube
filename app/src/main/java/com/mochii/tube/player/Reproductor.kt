@@ -6,6 +6,7 @@ import android.media.audiofx.DynamicsProcessing
 import android.net.Uri
 import android.os.Build
 import androidx.annotation.OptIn
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -323,9 +324,14 @@ object Reproductor {
      * de un enlace); 0 = desde el principio.
      */
     fun abrir(videoId: String, title: String, author: String, thumb: String?, short: Boolean = false, inicioMs: Long = 0L) {
+        // El mismo video que ya suena: no se corta ni se toca «Repetir».
+        if (actual?.videoId == videoId && error == null) {
+            esShort = short
+            player?.repeatMode = if (short || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            return
+        }
         esShort = short
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        if (actual?.videoId == videoId && error == null) return
         guardarPosicion()
         actual = EnCurso(videoId, title, author, thumb)
         segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
@@ -372,7 +378,11 @@ object Reproductor {
             return
         }
         carga = scope.launch {
+            // Ojo: runCatching también atrapa la CANCELACIÓN (abriste otro video mientras este cargaba). Sin estos
+            // ensureActive(), la carga vieja creía que YouTube no respondió, reintentaba con cargar(videoViejo) y eso
+            // cancelaba el video nuevo: en pantalla salía uno y sonaba el otro.
             var info = tomarPrecargado(videoId) ?: runCatching { formatosUnoAUno(videoId) }.getOrNull()
+            ensureActive()
             registrar(videoId, info)
             // Algunos clientes de YouTube solo dan el enlace directo de 360p. El motor recuerda el último cliente que
             // anduvo, así que si quedó en uno así, todos los videos salían en 360p: probar otros hasta encontrar DASH
@@ -381,12 +391,14 @@ object Reproductor {
             while (info != null && !info.isUnplayable && !info.isLive && !info.containsDashFormats() && vueltas++ < 5) {
                 Yt.probarOtroCliente()
                 val otra = runCatching { formatosUnoAUno(videoId) }.getOrNull()
+                ensureActive()
                 registrar(videoId, otra)
                 if (otra == null || otra.isUnplayable) continue
                 info = otra
             }
             val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente", e) }.getOrNull() }
+            ensureActive()
             if (fuente == null) {
                 // Como SmartTube: si este cliente de YouTube no dio nada reproducible, probar con el siguiente.
                 if (reintentos++ < 3 && info?.isUnplayable != true) {
@@ -419,6 +431,7 @@ object Reproductor {
             if (Ajustes.sponsorBlock && !vivo) {
                 // Se piden todas las categorías: las elegidas se saltean solas; las otras quedan con botón.
                 val todos = runCatching { Yt.segmentos(videoId, Ajustes.categorias.keys) }.getOrDefault(emptyList())
+                ensureActive()
                 segmentos = todos.filter { it.category in Ajustes.saltar }
                 opcionales = todos.filter { it.category !in Ajustes.saltar && it.endMs - it.startMs >= 3_000 }
             }
@@ -654,9 +667,9 @@ object Reproductor {
 
     fun cerrar() {
         guardarPosicion()
-        carga?.cancel(); vigilancia?.cancel()
+        carga?.cancel(); vigilancia?.cancel(); precarga?.cancel()
         player?.stop(); player?.clearMediaItems()
-        actual = null; error = null; segmentos = emptyList(); esShort = false
+        cargando = false; actual = null; error = null; segmentos = emptyList(); esShort = false
     }
 }
 
