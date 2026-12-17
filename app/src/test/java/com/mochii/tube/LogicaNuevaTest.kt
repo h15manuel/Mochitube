@@ -4,6 +4,7 @@ import com.mochii.tube.data.Cola
 import com.mochii.tube.data.Dislikes
 import com.mochii.tube.data.Video
 import com.mochii.tube.ui.columnasFeed
+import com.mochii.tube.ui.estantesShorts
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,6 +24,12 @@ class LogicaNuevaTest {
         assertEquals(1, columnasFeed(0, 411)); assertEquals(1, columnasFeed(1, 411)); assertEquals(2, columnasFeed(2, 411))
         // Horizontal (~780 dp): de a 2 y la grilla de a 4.
         assertEquals(2, columnasFeed(0, 780)); assertEquals(2, columnasFeed(1, 780)); assertEquals(4, columnasFeed(2, 780))
+    }
+
+    @Test fun estantesDeShorts() {
+        // El primero después de 3 videos y luego uno cada 12 (como el feed de YouTube).
+        assertEquals(0, estantesShorts(0)); assertEquals(0, estantesShorts(2)); assertEquals(1, estantesShorts(3))
+        assertEquals(1, estantesShorts(14)); assertEquals(2, estantesShorts(15)); assertEquals(3, estantesShorts(27))
     }
 
     private fun v(id: String) = Video(id, "t$id", "a", "", null, 0, null, false, false, false, 0, null, null, Video.Kind.VIDEO, null)

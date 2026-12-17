@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +16,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import com.mochii.tube.data.Fila
 import com.mochii.tube.data.Video
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,6 +90,8 @@ fun FeedVertical(
     arriba: androidx.compose.ui.unit.Dp = 8.dp,
     /** Qué videos mostrar (filtros de Buscar); null = todos. */
     filtro: ((Video) -> Boolean)? = null,
+    /** Shorts para los estantes de 4 que van entre los videos (Recomendados de Inicio); vacío = sin estantes. */
+    shorts: List<Video> = emptyList(),
     cabecera: LazyListScope.() -> Unit = {},
 ) {
     if (alRefrescar != null) {
@@ -92,8 +102,8 @@ fun FeedVertical(
             isRefreshing = refrescando,
             onRefresh = { scope.launch { refrescando = true; runCatching { alRefrescar() }; refrescando = false } },
             modifier = modifier,
-        ) { ListaFeed(pagina, onOpen, vacio, Modifier.fillMaxSize(), estado, estilo, saltar, arriba, filtro, cabecera) }
-    } else ListaFeed(pagina, onOpen, vacio, modifier, estado, estilo, saltar, arriba, filtro, cabecera)
+        ) { ListaFeed(pagina, onOpen, vacio, Modifier.fillMaxSize(), estado, estilo, saltar, arriba, filtro, shorts, cabecera) }
+    } else ListaFeed(pagina, onOpen, vacio, modifier, estado, estilo, saltar, arriba, filtro, shorts, cabecera)
 }
 
 @Composable
@@ -107,6 +117,7 @@ private fun ListaFeed(
     saltar: Int,
     arriba: androidx.compose.ui.unit.Dp,
     filtro: ((Video) -> Boolean)?,
+    shorts: List<Video>,
     cabecera: LazyListScope.() -> Unit,
 ) {
     LaunchedEffect(pagina) { pagina.primera() }
@@ -139,22 +150,38 @@ private fun ListaFeed(
                 val lista = (if (saltar > 0) pagina.items.drop(saltar) else pagina.items).let { l -> if (filtro != null) l.filter(filtro) else l }
                 // En horizontal (o pantallas anchas) van varias por fila: así no se pierde todo en una sola tarjeta gigante.
                 val cols = columnasFeed(estilo, ancho)
-                if (cols == 1 && estilo == 1) itemsIndexed(lista, key = { i, v -> "${v.id ?: v.playlistId ?: v.channelId}-$i" }) { i, v ->
-                    androidx.compose.foundation.layout.Box(Modifier.appear(i % 6)) { FilaVideo(v, onOpen) }
-                } else if (cols == 1) itemsIndexed(lista, key = { i, v -> "${v.id ?: v.playlistId ?: v.channelId}-$i" }) { i, v ->
-                    TarjetaVideo(v, onOpen, Modifier.appear(i % 6))
-                } else itemsIndexed(lista.chunked(cols), key = { i, fila -> "${fila[0].id ?: fila[0].playlistId ?: fila[0].channelId}-c$i" }) { i, fila ->
-                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().appear(i % 6), horizontalArrangement = Arrangement.spacedBy(if (estilo == 2) 12.dp else 16.dp)) {
-                        fila.forEach { v ->
-                            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                                when (estilo) {
-                                    1 -> FilaVideo(v, onOpen)
-                                    2 -> TarjetaGrilla(v, onOpen)
-                                    else -> TarjetaVideo(v, onOpen)
+                // Filas de la lista (una tarjeta, o varias lado a lado) y, cada tanto, un estante de 4 Shorts.
+                var vistos = 0
+                var usados = 0
+                var proximo = PrimerEstante
+                lista.chunked(cols).forEachIndexed { i, fila ->
+                    val v0 = fila[0]
+                    item(key = "${v0.id ?: v0.playlistId ?: v0.channelId}-${if (cols == 1) "$i" else "c$i"}", contentType = "v$estilo") {
+                        if (cols == 1 && estilo == 1) androidx.compose.foundation.layout.Box(Modifier.appear(i % 6)) { FilaVideo(v0, onOpen) }
+                        else if (cols == 1) TarjetaVideo(v0, onOpen, Modifier.appear(i % 6))
+                        else androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().appear(i % 6), horizontalArrangement = Arrangement.spacedBy(if (estilo == 2) 12.dp else 16.dp)) {
+                            fila.forEach { v ->
+                                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                    when (estilo) {
+                                        1 -> FilaVideo(v, onOpen)
+                                        2 -> TarjetaGrilla(v, onOpen)
+                                        else -> TarjetaVideo(v, onOpen)
+                                    }
                                 }
                             }
+                            repeat(cols - fila.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(cols - fila.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                    }
+                    vistos += fila.size
+                    if (shorts.isNotEmpty() && vistos >= proximo) {
+                        // Solo estantes completos: si todavía no llegaron más Shorts, el siguiente espera.
+                        val grupo = shorts.drop(usados).take(PorEstante)
+                        if (grupo.size == PorEstante) {
+                            val resto = shorts.drop(usados + PorEstante)
+                            item(key = "estante-shorts-${grupo[0].id}-$i", contentType = "estante") { EstanteShorts(grupo, resto, onOpen) }
+                            usados += PorEstante
+                            proximo = vistos + CadaEstante
+                        }
                     }
                 }
                 if (pagina.cargando) item { Cargando() }
@@ -174,4 +201,61 @@ fun columnasFeed(estilo: Int, anchoDp: Int): Int = when {
     anchoDp >= 900 -> if (estilo == 2) 5 else 3
     anchoDp >= 600 -> if (estilo == 2) 4 else 2
     else -> if (estilo == 2) 2 else 1
+}
+
+/** Estantes de Shorts en el feed: el primero después de [PrimerEstante] videos y luego uno cada [CadaEstante]. */
+const val PrimerEstante = 3
+const val CadaEstante = 12
+const val PorEstante = 4
+
+/** Cuántos estantes de Shorts entran entre [videos] videos (para saber cuántos Shorts pedir). */
+fun estantesShorts(videos: Int): Int = if (videos < PrimerEstante) 0 else 1 + (videos - PrimerEstante) / CadaEstante
+
+/**
+ * Estante de Shorts como el de YouTube: título «Shorts» y 4 tarjetas verticales (2×2 en el teléfono, 4 en fila en
+ * horizontal). Tocar uno lo abre en la pestaña Shorts y detrás quedan los demás del estante y los que siguen.
+ */
+@Composable
+fun EstanteShorts(grupo: List<Video>, despues: List<Video>, onOpen: (Video) -> Unit, modifier: Modifier = Modifier) {
+    val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val porFila = if (ancho >= 600) PorEstante else 2
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth().appear(0), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.foundation.layout.Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(AppIcons.ShortsLleno, null, Modifier.size(24.dp), tint = androidx.compose.ui.graphics.Color.White)
+            androidx.compose.material3.Text("Shorts", fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em, modifier = Modifier.padding(start = 8.dp))
+        }
+        grupo.chunked(porFila).forEach { fila ->
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                fila.forEach { v ->
+                    TarjetaShort(v, { s ->
+                        // Los del estante después del tocado, luego los anteriores y los que siguen en Inicio.
+                        val k = grupo.indexOf(s)
+                        com.mochii.tube.ui.EstadoShorts.empezarCon(s, grupo.drop(k + 1) + despues + grupo.take(k))
+                        onOpen(s)
+                    }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Un Short en el estante: miniatura vertical 9:16 con el título abajo sobre un degradado. */
+@Composable
+fun TarjetaShort(v: Video, onOpen: (Video) -> Unit, modifier: Modifier = Modifier) {
+    val src = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(esquinaFila + 4.dp)
+    androidx.compose.foundation.layout.Box(
+        modifier.aspectRatio(9f / 16f).inclinar3D(5f, 0.97f).resaltado(src, esquinaFila + 10.dp, 6.dp).tocarVideo(src, v, onOpen).clip(forma),
+    ) {
+        RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = 480)
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            0.55f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f))))
+        androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 12.dp)) {
+            androidx.compose.material3.Text(v.title, color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (v.info.isNotBlank()) androidx.compose.material3.Text(com.mochii.tube.data.Enlaces.lineaInfo("", v.info).substringBefore(" · "),
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp))
+        }
+    }
 }

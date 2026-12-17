@@ -267,6 +267,7 @@ private fun Reproduccion(onBack: () -> Unit, onSeccion: (SeccionAjustes) -> Unit
                     FilaInterruptorMochy(AppIcons.Ambiente, "Modo ambiente", "Una luz con los colores del video detrás del reproductor", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
                     FilaInterruptorMochy(AppIcons.Audio, "Audio original", "El idioma del creador, sin doblajes automáticos", Ajustes.audioOriginal) { Ajustes.cambiarAudioOriginal(it); Reproductor.aplicarPreferencias() }
                     FilaInterruptorMochy(AppIcons.Estable, "Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
+                    FilaInterruptorMochy(AppIcons.Sol, "Gestos de brillo y volumen", "En pantalla completa, desliza por el borde izquierdo o derecho", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
                     FilaInterruptorMochy(AppIcons.Subtitulos, "Subtítulos al empezar", "En tu idioma, si el video los tiene", Ajustes.subtitulos) { Ajustes.cambiarSubtitulos(it); Reproductor.aplicarPreferencias() }
                 }
                 GrupoAjustes("Doble toque") {
@@ -391,6 +392,10 @@ private fun Personalizar() {
     }
     Text("desliza y toca uno para usarlo", fontSize = 11.5.sp, color = Pal.Muted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
         modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+    Spacer(Modifier.height(14.dp))
+    GrupoAjustes(null) {
+        FilaInterruptorMochy(AppIcons.Shorts, "Shorts en Recomendados", "Estantes de 4 Shorts para ti entre los videos de Inicio", Ajustes.shortsEnInicio, Ajustes::cambiarShortsEnInicio)
+    }
     Divisor(Modifier.padding(vertical = 18.dp))
     // Bordes de miniatura: número grande con el dibujo de la esquina y un deslizador.
     var esq by remember { mutableFloatStateOf(Ajustes.esquinas.toFloat()) }
