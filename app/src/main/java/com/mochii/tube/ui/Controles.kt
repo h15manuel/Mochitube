@@ -243,9 +243,10 @@ fun ControlesVideo(
                     total += d
                     if (modo == 0 && total.getDistance() > slop) {
                         modo = when {
-                            kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f -> if (p == null || p.isCurrentMediaItemLive || p.duration <= 0) -1 else 1
+                            // Con «Adelantar y retroceder» apagado (Control por gestos), deslizar de lado no hace nada.
+                            kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f -> if (!Ajustes.gestosAdelantar || p == null || p.isCurrentMediaItemLive || p.duration <= 0) -1 else 1
                             !pantallaCompleta -> 4
-                            // Con los gestos de brillo y volumen apagados (menú del video), los bordes hacen lo del medio.
+                            // Con «Brillo y volumen» apagado (Control por gestos), los bordes hacen lo del medio.
                             Ajustes.gestosBrilloVolumen && down.position.x < size.width * 0.3f -> 2
                             Ajustes.gestosBrilloVolumen && down.position.x > size.width * 0.7f -> 3
                             else -> 5
@@ -682,6 +683,15 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                         nota = if (grupoTexto.isEmpty()) "Este video no tiene subtítulos." else null)
                     "dormir" -> PaginaOpciones("Temporizador", dormirOpciones, { pagina = "" }, ::elegir,
                         nota = "Pausa el video a la hora elegida. Útil para dormirse viendo algo.")
+                    "gestos" -> {
+                        Row(Modifier.fillMaxWidth().clickable { pagina = "" }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(AppIcons.Back, "Volver", Modifier.padding(8.dp).size(20.dp), tint = Pal.Text)
+                            Text("Control por gestos", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        FilaInterruptor(AppIcons.Sol, "Brillo y volumen", "En pantalla completa, desliza arriba o abajo por el borde izquierdo o derecho", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
+                        FilaInterruptor(AppIcons.Adelante, "Adelantar y retroceder", "Desliza a la derecha o a la izquierda sobre el video", Ajustes.gestosAdelantar, Ajustes::cambiarGestosAdelantar)
+                        Text("Si los apagas, el doble toque para saltar sigue funcionando.", Modifier.padding(horizontal = 26.dp, vertical = 10.dp), color = Pal.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
                     "audio" -> PaginaOpciones("Pista de audio", audios, { pagina = "" }, ::elegir,
                         nota = "Por defecto suena el idioma original del creador, sin doblajes automáticos.")
                     else -> {
@@ -696,7 +706,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                             Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable()
                         }
                         FilaInterruptor(AppIcons.Ambiente, "Modo ambiente", "Luz con los colores del video", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
-                        FilaInterruptor(AppIcons.Sol, "Gestos de brillo y volumen", "En pantalla completa, desliza por los bordes", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
+                        FilaMenu(AppIcons.Adelante, "Control por gestos", textoGestos()) { pagina = "gestos" }
                     }
                 }
             }
@@ -755,6 +765,14 @@ private fun PaginaOpciones(titulo: String, opciones: List<Opcion>, onVolver: () 
         }
     }
     if (nota != null) Text(nota, Modifier.padding(horizontal = 26.dp, vertical = 10.dp), color = Pal.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+}
+
+/** Resumen de «Control por gestos» para el menú: cuáles están prendidos. */
+private fun textoGestos(): String = when {
+    Ajustes.gestosBrilloVolumen && Ajustes.gestosAdelantar -> "Todos"
+    Ajustes.gestosBrilloVolumen -> "Brillo y volumen"
+    Ajustes.gestosAdelantar -> "Adelantar"
+    else -> "Apagados"
 }
 
 /** Texto del temporizador para el menú: «Desactivado», «Al terminar» o «Faltan 23 min». */

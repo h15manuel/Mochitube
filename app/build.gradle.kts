@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "1.0.1"
+        versionName = "1.1.0"
         // Solo ARM de 64 bits (los teléfonos actuales); ABIS permite otra (por ejemplo, x86_64 para un emulador).
         ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a").split(",").map { it.trim() } }
     }

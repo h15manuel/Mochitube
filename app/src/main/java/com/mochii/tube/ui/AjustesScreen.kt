@@ -267,8 +267,11 @@ private fun Reproduccion(onBack: () -> Unit, onSeccion: (SeccionAjustes) -> Unit
                     FilaInterruptorMochy(AppIcons.Ambiente, "Modo ambiente", "Una luz con los colores del video detrás del reproductor", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
                     FilaInterruptorMochy(AppIcons.Audio, "Audio original", "El idioma del creador, sin doblajes automáticos", Ajustes.audioOriginal) { Ajustes.cambiarAudioOriginal(it); Reproductor.aplicarPreferencias() }
                     FilaInterruptorMochy(AppIcons.Estable, "Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
-                    FilaInterruptorMochy(AppIcons.Sol, "Gestos de brillo y volumen", "En pantalla completa, desliza por el borde izquierdo o derecho", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
                     FilaInterruptorMochy(AppIcons.Subtitulos, "Subtítulos al empezar", "En tu idioma, si el video los tiene", Ajustes.subtitulos) { Ajustes.cambiarSubtitulos(it); Reproductor.aplicarPreferencias() }
+                }
+                GrupoAjustes("Control por gestos") {
+                    FilaInterruptorMochy(AppIcons.Sol, "Brillo y volumen", "En pantalla completa, desliza arriba o abajo por el borde izquierdo o derecho", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
+                    FilaInterruptorMochy(AppIcons.Adelante, "Adelantar y retroceder", "Desliza a la derecha o a la izquierda sobre el video", Ajustes.gestosAdelantar, Ajustes::cambiarGestosAdelantar)
                 }
                 GrupoAjustes("Doble toque") {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {

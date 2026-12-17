@@ -38,6 +38,8 @@ object Ajustes {
     var volumenEstable by mutableStateOf(false); private set
     /** En pantalla completa, deslizar por el borde izquierdo cambia el brillo y por el derecho el volumen. */
     var gestosBrilloVolumen by mutableStateOf(true); private set
+    /** Deslizar de lado a lado sobre el video para adelantar o retroceder. */
+    var gestosAdelantar by mutableStateOf(true); private set
     /** Estantes de Shorts (4 por estante) mezclados con los videos de Recomendados en Inicio, como en YouTube. */
     var shortsEnInicio by mutableStateOf(true); private set
     /** El actualizador ofrece también las versiones de prueba (rama desarrollo). Desde la 1.0 viene apagado. */
@@ -81,6 +83,7 @@ object Ajustes {
         subtitulos = p.getBoolean("subs", false)
         volumenEstable = p.getBoolean("vol_estable", false)
         gestosBrilloVolumen = p.getBoolean("gestos_brillo_vol", true)
+        gestosAdelantar = p.getBoolean("gestos_adelantar", true)
         shortsEnInicio = p.getBoolean("shorts_inicio", true)
         versionesPrueba = p.getBoolean("versiones_prueba", false)
         modoAmbiente = p.getBoolean("ambiente", true)
@@ -112,6 +115,7 @@ object Ajustes {
     fun cambiarVersionesPrueba(v: Boolean) { versionesPrueba = v; p.edit().putBoolean("versiones_prueba", v).apply() }
     fun cambiarVolumenEstable(v: Boolean) { volumenEstable = v; p.edit().putBoolean("vol_estable", v).apply() }
     fun cambiarGestosBrilloVolumen(v: Boolean) { gestosBrilloVolumen = v; p.edit().putBoolean("gestos_brillo_vol", v).apply() }
+    fun cambiarGestosAdelantar(v: Boolean) { gestosAdelantar = v; p.edit().putBoolean("gestos_adelantar", v).apply() }
     fun cambiarShortsEnInicio(v: Boolean) { shortsEnInicio = v; p.edit().putBoolean("shorts_inicio", v).apply() }
     fun cambiarModoAmbiente(v: Boolean) { modoAmbiente = v; p.edit().putBoolean("ambiente", v).apply() }
     fun cambiarBuffer(v: Int) { buffer = v; p.edit().putInt("buffer", v).apply() }
