@@ -1,0 +1,23 @@
+# Changelog
+
+## 2.0.0 — 2026-12-17
+- **New package `com.mochi.tube` and new signing key «mochi»** (shared by all Mochi Apps; the old key was exposed).
+  Android treats it as a new app: install it fresh and link your YouTube account again. Settings start from zero.
+- New «Control por gestos» section (in Settings and in the video menu): turn brightness/volume and swipe-to-seek on or off separately.
+- With «Versiones de prueba» on, the app checks for a new test build every time it opens and tells you.
+- Fixed: opening another video (or swiping Shorts fast) while one was loading could bring back the previous video.
+- Fixed: switching tabs while Home, a list or Shorts was loading no longer leaves them stuck on «YouTube no responde».
+- Fixed: a dropped connection now shows «Reintentar» in Library, sections, the channel tab, «Del canal» and «Similares», instead of looking empty.
+- Fixed: Shorts no longer stop loading for good after a dropped connection.
+- Fixed: comments from the previous video no longer show up on the new one.
+- Fixed: the updater no longer gets stuck on «Revisando…» or «Bajando…» if you leave Settings; the download keeps going.
+- Fixed: changing the system text size no longer resets the screen or reopens a video from a link.
+- Fixed: in the floating window (PiP), the next video now starts on its own.
+- Fixed: reopening the video that's already playing no longer turns «Repetir» off.
+- Shorts tell you when a like couldn't be saved.
+- The nightly engine update now publishes a test build only; it never releases an official version by itself.
+
+## 1.0.0 — 2026-12-17
+- First official release.
+- Shorts shelves in Recommended.
+- Option to turn off the brightness and volume gestures in the player.

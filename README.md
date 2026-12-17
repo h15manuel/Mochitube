@@ -23,7 +23,7 @@ Requiere Android 8.0 o más nuevo.
 - Kotlin + Jetpack Compose. El reproductor es Media3 (ExoPlayer).
 - Por dentro usa el motor de [SmartTube](https://github.com/yuliskov/SmartTube) (MediaServiceCore y SharedModules, de
   yuliskov). `nucleo/fuentes.sh` lo baja en commits fijos y `nucleo/` lo compila como módulos; no se guarda en el repo.
-- `app/src/main/java/com/mochii/tube/data/Yt.kt` es la única puerta al motor.
+- `app/src/main/java/com/mochi/tube/data/Yt.kt` es la única puerta al motor.
 
 ### Compilar
 

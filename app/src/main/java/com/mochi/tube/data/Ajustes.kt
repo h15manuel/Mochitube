@@ -1,0 +1,148 @@
+package com.mochi.tube.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** Ajustes guardados en el teléfono. Cada uno es un estado de Compose: la pantalla se actualiza sola al cambiarlo. */
+object Ajustes {
+    private lateinit var p: SharedPreferences
+
+    /** Categorías de SponsorBlock, con el nombre que se muestra. */
+    val categorias = linkedMapOf(
+        "sponsor" to "Patrocinios",
+        "selfpromo" to "Autopromoción",
+        "interaction" to "Recordatorios («suscríbete»)",
+        "intro" to "Intros",
+        "outro" to "Cierres y créditos",
+        "preview" to "Avances y resúmenes",
+        "music_offtopic" to "Partes sin música (en videos musicales)",
+        "filler" to "Relleno",
+    )
+    private val porDefecto = setOf("sponsor", "selfpromo", "interaction", "music_offtopic")
+
+    var sponsorBlock by mutableStateOf(true); private set
+    var saltar by mutableStateOf(porDefecto); private set
+    var segundoPlano by mutableStateOf(true); private set
+    var pipAlSalir by mutableStateOf(true); private set
+    /** Altura máxima preferida (0 = automática). */
+    var calidadMax by mutableStateOf(0); private set
+    /** Tope con datos móviles (-1 = igual que en Wi‑Fi). */
+    var calidadMovil by mutableStateOf(-1); private set
+    var velocidad by mutableStateOf(1f); private set
+    /** Audio original del video (true) o doblado al idioma del teléfono si existe (false). */
+    var audioOriginal by mutableStateOf(true); private set
+    var subtitulos by mutableStateOf(false); private set
+    var volumenEstable by mutableStateOf(false); private set
+    /** En pantalla completa, deslizar por el borde izquierdo cambia el brillo y por el derecho el volumen. */
+    var gestosBrilloVolumen by mutableStateOf(true); private set
+    /** Deslizar de lado a lado sobre el video para adelantar o retroceder. */
+    var gestosAdelantar by mutableStateOf(true); private set
+    /** Estantes de Shorts (4 por estante) mezclados con los videos de Recomendados en Inicio, como en YouTube. */
+    var shortsEnInicio by mutableStateOf(true); private set
+    /** El actualizador ofrece también las versiones de prueba (rama desarrollo). Desde la 1.0 viene apagado. */
+    var versionesPrueba by mutableStateOf(false); private set
+    var modoAmbiente by mutableStateOf(true); private set
+    /** Cuánto carga por adelantado: 0 ahorro, 1 normal, 2 alto, 3 máximo. */
+    var buffer by mutableStateOf(1); private set
+    /** Caché de video en disco, en MB (0 = sin caché). Se aplica al volver a abrir la app. */
+    var cacheMb by mutableStateOf(150); private set
+    var hdr by mutableStateOf(true); private set
+    /** Al terminar un video, sigue con el primero de «A continuación» (con 5 s para cancelar). */
+    var autoplay by mutableStateOf(true); private set
+    /** Cuántos segundos salta el doble toque a los costados del video (5, 10, 15 o 30). */
+    var salto by mutableStateOf(10); private set
+    /** Estilo de Inicio (como los 3 de Mochy): 0 «Mochyy» (portada grande), 1 «Lista», 2 «Grilla». */
+    var estiloInicio by mutableStateOf(0); private set
+    /** Esquinas de las miniaturas en dp (Mochy: «Bordes de portada»). */
+    var esquinas by mutableStateOf(25); private set
+    /** Velocidad de las animaciones (0,5× a 2×). */
+    var velAnim by mutableStateOf(1f); private set
+    /** Tiempo total visto en la app, en segundos (para la tarjeta de «Tú»). */
+    var segundosVistos by mutableStateOf(0L); private set
+    /** Día en que se empezó a usar (para «unido el …»). */
+    var desde by mutableStateOf(0L); private set
+    /** Últimas búsquedas, la más nueva primero (solo en este teléfono). */
+    var busquedas by mutableStateOf<List<String>>(emptyList()); private set
+
+    /** Segundos de video cargados por adelantado (mínimo, máximo) según [buffer]: todos mantienen 8 s mínimo (arranque rápido). */
+    val bufferSeg: Pair<Int, Int> get() = when (buffer) { 0 -> 8 to 20; 2 -> 8 to 120; 3 -> 8 to 300; else -> 8 to 50 }
+
+    fun init(context: Context) {
+        p = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+        sponsorBlock = p.getBoolean("sb", true)
+        saltar = p.getStringSet("sb_cat", porDefecto)!!.toSet()
+        segundoPlano = p.getBoolean("bg", true)
+        pipAlSalir = p.getBoolean("pip", true)
+        calidadMax = p.getInt("calidad", 0)
+        calidadMovil = p.getInt("calidad_movil", -1)
+        velocidad = p.getFloat("vel", 1f)
+        audioOriginal = p.getBoolean("audio_orig", true)
+        subtitulos = p.getBoolean("subs", false)
+        volumenEstable = p.getBoolean("vol_estable", false)
+        gestosBrilloVolumen = p.getBoolean("gestos_brillo_vol", true)
+        gestosAdelantar = p.getBoolean("gestos_adelantar", true)
+        shortsEnInicio = p.getBoolean("shorts_inicio", true)
+        versionesPrueba = p.getBoolean("versiones_prueba", false)
+        modoAmbiente = p.getBoolean("ambiente", true)
+        buffer = p.getInt("buffer", 1)
+        cacheMb = p.getInt("cache_mb", 150)
+        hdr = p.getBoolean("hdr", true)
+        autoplay = p.getBoolean("autoplay", true)
+        salto = p.getInt("salto", 10)
+        estiloInicio = p.getInt("estilo_inicio", 0)
+        esquinas = p.getInt("esquinas", 25)
+        velAnim = p.getFloat("vel_anim", 1f)
+        segundosVistos = p.getLong("seg_vistos", 0L)
+        desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
+        busquedas = p.getString("busquedas", "").orEmpty().split('\n').filter { it.isNotBlank() }
+    }
+
+    fun cambiarSponsorBlock(v: Boolean) { sponsorBlock = v; p.edit().putBoolean("sb", v).apply() }
+    fun cambiarCategoria(c: String, v: Boolean) {
+        saltar = if (v) saltar + c else saltar - c
+        p.edit().putStringSet("sb_cat", saltar).apply()
+    }
+    fun cambiarSegundoPlano(v: Boolean) { segundoPlano = v; p.edit().putBoolean("bg", v).apply() }
+    fun cambiarPip(v: Boolean) { pipAlSalir = v; p.edit().putBoolean("pip", v).apply() }
+    fun cambiarCalidadMovil(v: Int) { calidadMovil = v; p.edit().putInt("calidad_movil", v).apply() }
+    fun cambiarCalidad(v: Int) { calidadMax = v; p.edit().putInt("calidad", v).apply() }
+    fun cambiarVelocidad(v: Float) { velocidad = v; p.edit().putFloat("vel", v).apply() }
+    fun cambiarAudioOriginal(v: Boolean) { audioOriginal = v; p.edit().putBoolean("audio_orig", v).apply() }
+    fun cambiarSubtitulos(v: Boolean) { subtitulos = v; p.edit().putBoolean("subs", v).apply() }
+    fun cambiarVersionesPrueba(v: Boolean) { versionesPrueba = v; p.edit().putBoolean("versiones_prueba", v).apply() }
+    fun cambiarVolumenEstable(v: Boolean) { volumenEstable = v; p.edit().putBoolean("vol_estable", v).apply() }
+    fun cambiarGestosBrilloVolumen(v: Boolean) { gestosBrilloVolumen = v; p.edit().putBoolean("gestos_brillo_vol", v).apply() }
+    fun cambiarGestosAdelantar(v: Boolean) { gestosAdelantar = v; p.edit().putBoolean("gestos_adelantar", v).apply() }
+    fun cambiarShortsEnInicio(v: Boolean) { shortsEnInicio = v; p.edit().putBoolean("shorts_inicio", v).apply() }
+    fun cambiarModoAmbiente(v: Boolean) { modoAmbiente = v; p.edit().putBoolean("ambiente", v).apply() }
+    fun cambiarBuffer(v: Int) { buffer = v; p.edit().putInt("buffer", v).apply() }
+    fun cambiarAutoplay(v: Boolean) { autoplay = v; p.edit().putBoolean("autoplay", v).apply() }
+    fun cambiarHdr(v: Boolean) { hdr = v; p.edit().putBoolean("hdr", v).apply() }
+    fun recordarBusqueda(q: String) {
+        val t = q.trim().replace('\n', ' ')
+        if (t.isEmpty()) return
+        busquedas = Busquedas.agregar(busquedas, t)
+        p.edit().putString("busquedas", busquedas.joinToString("\n")).apply()
+    }
+    fun olvidarBusqueda(q: String) { busquedas = busquedas - q; p.edit().putString("busquedas", busquedas.joinToString("\n")).apply() }
+    fun borrarBusquedas() { busquedas = emptyList(); p.edit().remove("busquedas").apply() }
+    fun cambiarSalto(v: Int) { salto = v; p.edit().putInt("salto", v).apply() }
+    fun cambiarEstiloInicio(v: Int) { estiloInicio = v; p.edit().putInt("estilo_inicio", v).apply() }
+    fun cambiarEsquinas(v: Int) { esquinas = v; p.edit().putInt("esquinas", v).apply() }
+    fun cambiarVelAnim(v: Float) { velAnim = v; p.edit().putFloat("vel_anim", v).apply() }
+    fun sumarVisto(ms: Long) {
+        if (ms <= 0 || ms > 6 * 3600_000L || !::p.isInitialized) return
+        segundosVistos += ms / 1000; p.edit().putLong("seg_vistos", segundosVistos).apply()
+    }
+    fun cambiarCache(v: Int) { cacheMb = v; p.edit().putInt("cache_mb", v).apply() }
+}
+
+/** Lista de búsquedas recientes: sin repetidas (sin importar mayúsculas), la nueva arriba, máximo [MAX]. */
+object Busquedas {
+    const val MAX = 12
+    fun agregar(lista: List<String>, q: String): List<String> =
+        (listOf(q) + lista.filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+}

@@ -2,7 +2,8 @@ name: Motor de SmartTube (revisión nocturna)
 
 # Cada noche mira si salió una versión ESTABLE nueva de SmartTube (yuliskov/SmartTube, «Latest release»). Si salió, pone
 # en nucleo/fuentes.sh los commits del motor (MediaServiceCore / SharedModules) que usa esa versión, lo sube y lanza la
-# compilación. Los commits sueltos que yuliskov sube entre versiones estables NO generan actualización.
+# compilación como VERSIÓN DE PRUEBA en `desarrollo`. Nunca toca `main`: la oficial sale solo cuando el dueño la pasa a
+# main (ver CLAUDE.md), así un motor nuevo se prueba antes de llegarle a todos. Los commits sueltos que yuliskov sube entre versiones estables NO generan actualización.
 # A mano (Run workflow) se puede elegir «ultimo»: toma el último motor (HEAD) aunque no haya versión estable nueva.
 # Si la compilación o las pruebas fallan, no se publica nada y la app sigue como estaba (queda el registro en la release «fallo»).
 on:
@@ -35,8 +36,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MODO: ${{ inputs.motor || 'estable' }}
         run: |
-          # La oficial (main) si ya existe; antes de la 1.0, desarrollo.
-          RAMA=$(git ls-remote --heads origin main | grep -q main && echo main || echo desarrollo)
+          # Siempre desarrollo (versión de prueba); a main solo pasa a mano.
+          RAMA=desarrollo
           git checkout -q "$RAMA"
           echo "rama=$RAMA" >> "$GITHUB_OUTPUT"
           F=nucleo/fuentes.sh
