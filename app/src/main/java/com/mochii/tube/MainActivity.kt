@@ -155,14 +155,22 @@ class MainActivity : ComponentActivity() {
                 val sinAnimaciones = remember {
                     android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
                 }
-                // Al abrir: revisa en silencio si hay versión nueva en GitHub (como mucho cada 6 h) y avisa.
-                LaunchedEffect(Unit) {
-                    com.mochii.tube.data.Actualizador.revisar(applicationContext)
-                    com.mochii.tube.data.Actualizador.nueva?.let {
-                        android.widget.Toast.makeText(this@MainActivity, "Hay una versión nueva de Mochi Tube: actualízala en «Tú»", android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
                 CompositionLocalProvider(LocalMotion provides Motion(speed = Ajustes.velAnim, reduce = sinAnimaciones)) { Contenido() }
+            }
+        }
+    }
+
+    // Cada vez que la app vuelve al frente: revisa en silencio si hay versión nueva en GitHub y avisa.
+    // (El Actualizador decide cada cuánto: seguido con «Versiones de prueba», cada 6 h si no.)
+    override fun onResume() {
+        super.onResume()
+        scopeUi.launch {
+            val act = com.mochii.tube.data.Actualizador
+            val antes = act.nueva?.build
+            act.revisar(applicationContext)
+            act.nueva?.takeIf { it.build != antes }?.let {
+                val que = if (it.prueba) "Hay una versión de prueba nueva" else "Hay una versión nueva de Mochi Tube"
+                android.widget.Toast.makeText(this@MainActivity, "$que: actualízala en «Tú»", android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -28,6 +28,8 @@ import java.net.URL
 object Actualizador {
     private const val API = "https://api.github.com/repos/h15manuel/Mochitube/releases?per_page=20"
     private const val REVISAR_CADA_MS = 6 * 60 * 60 * 1000L
+    /** Con «Versiones de prueba» prendido se revisa casi cada vez que se abre la app (para probar al tiro). */
+    private const val REVISAR_CADA_MS_PRUEBAS = 2 * 60 * 1000L
 
     data class Version(val nombre: String, val build: Int, val prueba: Boolean, val apk: String, val notas: String)
 
@@ -47,7 +49,8 @@ object Actualizador {
     /** Revisa en GitHub. [forzar]: aunque haya revisado hace poco (botón «Buscar actualizaciones»). */
     suspend fun revisar(ctx: Context, forzar: Boolean = false) {
         if (estado == Estado.BAJANDO || estado == Estado.INSTALANDO || estado == Estado.REVISANDO) return
-        if (!forzar && System.currentTimeMillis() - ultimaRevision < REVISAR_CADA_MS) return
+        val cada = if (Ajustes.versionesPrueba) REVISAR_CADA_MS_PRUEBAS else REVISAR_CADA_MS
+        if (!forzar && System.currentTimeMillis() - ultimaRevision < cada) return
         estado = Estado.REVISANDO
         ultimaRevision = System.currentTimeMillis()
         val conPruebas = Ajustes.versionesPrueba
