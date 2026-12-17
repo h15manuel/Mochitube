@@ -7,25 +7,25 @@ plugins {
 val ksFile = System.getenv("MOCHI_KS") ?: rootProject.file("../firma/firma.keystore").path
 
 android {
-    namespace = "com.mochii.tube"
+    namespace = "com.mochi.tube"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
-        applicationId = "com.mochii.tube"
+        applicationId = "com.mochi.tube"
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "1.1.0"
+        versionName = "2.0.0"
         // Solo ARM de 64 bits (los teléfonos actuales); ABIS permite otra (por ejemplo, x86_64 para un emulador).
         ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a").split(",").map { it.trim() } }
     }
     signingConfigs {
         create("firma") {
             storeFile = file(ksFile)
-            storePassword = System.getenv("MOCHI_KS_PASS") ?: "android"
-            keyAlias = System.getenv("MOCHI_KEY_ALIAS") ?: "casita"
-            keyPassword = System.getenv("MOCHI_KEY_PASS") ?: "android"
+            storePassword = System.getenv("MOCHI_KS_PASS") ?: ""
+            keyAlias = System.getenv("MOCHI_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("MOCHI_KEY_PASS") ?: ""
         }
     }
     buildTypes {

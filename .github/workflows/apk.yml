@@ -83,7 +83,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           H=$("$BT/apksigner" verify --print-certs "$RUNNER_TEMP/apk/app-release.apk" | grep -m1 "SHA-256" | awk '{print $NF}')
-          [ "$H" = "f654add9ef3b70108e5ad1b3793363012d4578aee6b9f777b9260479d9b7504e" ] || { echo "::error::La APK no salió con la firma de siempre ($H)"; exit 1; }
+          [ "$H" = "0fe893724347c5d38df6572a529ef719ab1beacf882fc8c38f2889cabefbe40f" ] || { echo "::error::La APK no salió con la firma de siempre ($H)"; exit 1; }
 
       - name: Publicar APK
         id: publicar

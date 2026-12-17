@@ -7,7 +7,7 @@ The owner does not write code. Explain everything in plain words. Talk to the ow
 they write in (usually Chilean Spanish). The app's UI text is Spanish (neutral Chilean, using «tú»).
 
 ## What this is
-An Android app (`com.mochii.tube`) for watching YouTube without ads. It runs on the SmartTube engine
+An Android app (`com.mochi.tube`) for watching YouTube without ads. It runs on the SmartTube engine
 (MediaServiceCore, fetched by `nucleo/fuentes.sh`), with a Compose UI based on Mochy Music's design.
 This repository is **public**: never commit keys, passwords or personal data.
 
@@ -65,8 +65,8 @@ This repository is **public**: never commit keys, passwords or personal data.
 
 ## Signing (the most important part)
 - The APK is signed **only** in Actions, with the `MOCHI_*` repository secrets. The workflow checks
-  the certificate fingerprint and fails on purpose if it doesn't match. Never change that
-  fingerprint or the `applicationId`.
+  the certificate fingerprint (key «mochi», SHA-256 `0F:E8:93:72:…:BE:FB:E4:0F`, shared by all Mochi Apps since
+  2.0.0) and fails on purpose if it doesn't match. Never change that fingerprint or the `applicationId` (`com.mochi.tube`).
 - Never generate another key and never commit a `.keystore` / `.jks`. Without the same signature
   Android won't install over the old version and the user loses the app's data.
 
