@@ -159,7 +159,33 @@ object EstadoInicio {
         filas = f.ifEmpty { runCatching { Yt.tendencias() }.getOrDefault(emptyList()) }
         paginas.clear(); elegida = 0
         cargado = true; cargando = false
+        cargarShorts(forzar)
     }
+
+    /** Shorts recomendados para tu cuenta, para los estantes de Recomendados (se piden más al bajar). */
+    var shorts by mutableStateOf<List<Video>>(emptyList()); private set
+    private var filaShorts: Fila? = null
+    private var pidiendoShorts = false
+    private var finShorts = false
+
+    suspend fun cargarShorts(forzar: Boolean = false) {
+        if (pidiendoShorts || (filaShorts != null && !forzar)) return
+        pidiendoShorts = true
+        val f = runCatching { Yt.shorts() }.getOrNull()
+        if (f != null || forzar) { filaShorts = f; shorts = soloShorts(f?.items.orEmpty()); finShorts = f?.raw?.nextPageKey.isNullOrBlank() }
+        pidiendoShorts = false
+    }
+
+    suspend fun masShorts() {
+        val f = filaShorts ?: return cargarShorts()
+        if (pidiendoShorts || finShorts) return
+        pidiendoShorts = true
+        val n = runCatching { Yt.seguir(f) }.getOrNull()
+        if (n != null) { filaShorts = n; shorts = soloShorts(shorts + n.items); finShorts = n.raw?.nextPageKey.isNullOrBlank() } else finShorts = true
+        pidiendoShorts = false
+    }
+
+    private fun soloShorts(l: List<Video>) = l.filter { it.kind == Video.Kind.VIDEO && it.id != null }.distinctBy { it.id }
 
     /** Los chips: las filas que arma YouTube para tu cuenta y, después, las secciones generales (como la app de YouTube). */
     val nombres: List<String> get() = filas.map { it.title.ifBlank { "Para ti" } } + Yt.Seccion.entries.map { it.nombre }
@@ -186,6 +212,18 @@ fun InicioScreen(onOpen: (Video) -> Unit, onBuscar: () -> Unit, onCuenta: () -> 
     val e = EstadoInicio
     val pagina = e.pagina(e.elegida)
     val estilo = Ajustes.estiloInicio
+    // Recomendados (la primera fila) lleva estantes de Shorts como YouTube: los Shorts que vengan mezclados en el feed
+    // y los recomendados para tu cuenta. Los videos normales siguen en la lista; los Shorts van solo en los estantes.
+    val conEstantes = Ajustes.shortsEnInicio && e.elegida == 0 && e.filas.isNotEmpty()
+    val poolShorts = if (!conEstantes || pagina == null) emptyList()
+        else (pagina.items.filter { it.shorts && it.kind == Video.Kind.VIDEO && it.id != null } + e.shorts).distinctBy { it.id }
+    if (conEstantes && pagina != null) {
+        val normales = pagina.items.count { !it.shorts }
+        // Se piden Shorts por adelantado: los que entran en lo cargado y un estante más.
+        LaunchedEffect(normales, poolShorts.size) {
+            if (poolShorts.size < (estantesShorts(normales) + 1) * PorEstante) e.masShorts()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         when {
             !e.cargado || (e.cargando && e.filas.isEmpty()) -> Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
@@ -212,9 +250,10 @@ fun InicioScreen(onOpen: (Video) -> Unit, onBuscar: () -> Unit, onCuenta: () -> 
                         // Solo «Recomendados» (la fila larga) salta los de la portada; en las filas cortas se veían
                         // los 5 en la portada y la lista quedaba vacía.
                         estilo = estilo, saltar = if (estilo == 0 && e.elegida == 0) minOf(EnPortada, pagina.items.size) else 0, arriba = 0.dp,
+                        filtro = if (conEstantes) ({ v: Video -> !v.shorts }) else null, shorts = poolShorts,
                     ) {
                         item(key = "cabecera", contentType = "cabecera") {
-                            if (estilo == 0) Portada(pagina.items.take(EnPortada).filter { it.kind == Video.Kind.VIDEO }, e.nombres.getOrNull(e.elegida), onOpen, onCuenta, Modifier.sangrado(20.dp))
+                            if (estilo == 0) Portada(pagina.items.take(EnPortada).filter { it.kind == Video.Kind.VIDEO && !(conEstantes && it.shorts) }, e.nombres.getOrNull(e.elegida), onOpen, onCuenta, Modifier.sangrado(20.dp))
                             else CabeceraBrillo(pagina.items.take(2).mapNotNull { it.thumb }, onCuenta, Modifier.sangrado(20.dp),
                                 if (estilo == 1) "Empieza a ver" else "Vuelve a entrar")
                         }

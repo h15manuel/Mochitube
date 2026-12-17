@@ -109,9 +109,12 @@ object EstadoShorts {
         pidiendo = false
     }
 
-    /** Abrir un Short tocado en otra pantalla: va primero en la lista. */
-    fun empezarCon(v: Video) {
-        items = listOf(v) + items.filter { it.id != v.id }
+    /**
+     * Abrir un Short tocado en otra pantalla: va primero en la lista. [siguientes] (los otros del estante de Inicio)
+     * van detrás, así al deslizar se sigue con ellos y después con los recomendados.
+     */
+    fun empezarCon(v: Video, siguientes: List<Video> = emptyList()) {
+        items = (listOf(v) + siguientes.filter { it.id != null } + items).distinctBy { it.id }
         pagina = 0
     }
 }

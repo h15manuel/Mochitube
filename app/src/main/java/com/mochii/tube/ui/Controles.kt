@@ -245,8 +245,9 @@ fun ControlesVideo(
                         modo = when {
                             kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f -> if (p == null || p.isCurrentMediaItemLive || p.duration <= 0) -1 else 1
                             !pantallaCompleta -> 4
-                            down.position.x < size.width * 0.3f -> 2
-                            down.position.x > size.width * 0.7f -> 3
+                            // Con los gestos de brillo y volumen apagados (menú del video), los bordes hacen lo del medio.
+                            Ajustes.gestosBrilloVolumen && down.position.x < size.width * 0.3f -> 2
+                            Ajustes.gestosBrilloVolumen && down.position.x > size.width * 0.7f -> 3
                             else -> 5
                         }
                         when (modo) {
@@ -695,6 +696,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                             Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable()
                         }
                         FilaInterruptor(AppIcons.Ambiente, "Modo ambiente", "Luz con los colores del video", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
+                        FilaInterruptor(AppIcons.Sol, "Gestos de brillo y volumen", "En pantalla completa, desliza por los bordes", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)
                     }
                 }
             }
