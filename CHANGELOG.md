@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (in progress)
+## 2.0.0 — 2026-12-17
 - **New package `com.mochi.tube` and new signing key «mochi»** (shared by all Mochi Apps; the old key was exposed).
   Android treats it as a new app: install it fresh and link your YouTube account again. Settings start from zero.
 - New «Control por gestos» section (in Settings and in the video menu): turn brightness/volume and swipe-to-seek on or off separately.
