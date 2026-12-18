@@ -4,9 +4,9 @@
 # una nueva. Para usar el último motor sin esperar: lanzar esa revisión a mano con «ultimo», o cambiar los commits.
 set -euo pipefail
 cd "$(dirname "$0")"
-MSC=ea0e04ad45427eff455eb1f2eb1323c697be4e6a   # MediaServiceCore, 13/12/2026 (revisión nocturna)
+MSC=7fb6662bf655696d34906db906a0a3f766f5d934   # MediaServiceCore, 18/12/2026 (SmartTube 32.99s)
 SHM=3ba376dd50714984705314680d9a28a24c06a96d   # SharedModules, 24/11/2026
-ESTABLE="32.97s"   # Última versión estable de SmartTube que vio la revisión nocturna (15/12/2026)
+ESTABLE="32.99s"   # Última versión estable de SmartTube que vio la revisión nocturna (18/12/2026)
 bajar() { # carpeta repo commit
   local dir="fuente/$1"
   if [ -f "$dir/.commit" ] && [ "$(cat "$dir/.commit")" = "$3" ]; then return; fi
