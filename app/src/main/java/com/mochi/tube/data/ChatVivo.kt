@@ -29,6 +29,23 @@ object Crudo {
 
     class Rechazo(val codigo: Int, val cuerpo: String) : Exception("YouTube respondió $codigo")
 
+    /** Como [post], pero si se cancela la corrutina (cerraste el chat) también se corta el pedido en curso. */
+    suspend fun postCancelable(ruta: String, cuerpo: String, sinCuenta: Boolean = false): JSONObject =
+        kotlinx.coroutines.suspendCancellableCoroutine { c ->
+            val llamada = (if (sinCuenta) anonimo else Puente.cliente()).newCall(
+                Request.Builder().url("https://www.youtube.com/youtubei/v1/$ruta?prettyPrint=false").post(RequestBody.create(json, cuerpo)).build())
+            c.invokeOnCancellation { llamada.cancel() }
+            llamada.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { if (c.isActive) c.resumeWith(Result.failure(e)) }
+                override fun onResponse(call: okhttp3.Call, r: okhttp3.Response) {
+                    val res = runCatching {
+                        r.use { val t = it.body()?.string().orEmpty(); if (!it.isSuccessful) throw Rechazo(it.code(), t.take(400)); JSONObject(t) }
+                    }
+                    if (c.isActive) c.resumeWith(res)
+                }
+            })
+        }
+
     fun post(ruta: String, cuerpo: String, sinCuenta: Boolean = false): JSONObject {
         val req = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/$ruta?prettyPrint=false")
@@ -138,10 +155,10 @@ object ChatVivo {
         while (true) { // se corta al cancelar la tarea (en el delay o en el pedido)
             try {
                 if (cont == null) {
-                    cont = withContext(Dispatchers.IO) { primeraClave(id) }
+                    cont = primeraClave(id)
                     if (cont == null) { error = "Este directo no tiene chat (o el chat está desactivado)."; conectando = false; return }
                 }
-                val r = withContext(Dispatchers.IO) { pedir(cont!!) }
+                val r = pedir(cont!!)
                 val lc = r.optJSONObject("continuationContents")?.optJSONObject("liveChatContinuation")
                 if (lc == null) { error = "El chat terminó."; conectando = false; return }
                 val nuevos = leerAcciones(lc.optJSONArray("actions"))
@@ -149,7 +166,8 @@ object ChatVivo {
                     val vistos = mensajes.mapTo(HashSet()) { it.id }
                     // Los avisos de YouTube (modo lento, solo suscriptores…) se repiten con otro id: uno de cada texto basta.
                     val avisos = mensajes.filter { it.aviso }.mapTo(HashSet()) { it.texto }
-                    mensajes.addAll(nuevos.filter { it.id !in vistos && !(it.aviso && !avisos.add(it.texto)) })
+                    // distinctBy: un id repetido en la misma tanda cerraba la app (la lista usa el id como clave).
+                    mensajes.addAll(nuevos.distinctBy { it.id }.filter { it.id !in vistos && !(it.aviso && !avisos.add(it.texto)) })
                     if (mensajes.size > MAX) mensajes.removeRange(0, mensajes.size - MAX)
                 }
                 conectando = false; error = null; fallos = 0
@@ -184,15 +202,15 @@ object ChatVivo {
             "\"hl\":\"${l.language.ifEmpty { "es" }}\",\"gl\":\"${l.country.ifEmpty { "CL" }}\"}},$datos}"
     }
 
-    private fun pedir(cont: String): JSONObject =
-        Crudo.post("live_chat/get_live_chat", web("\"continuation\":\"$cont\""), sinCuenta)
+    private suspend fun pedir(cont: String): JSONObject =
+        Crudo.postCancelable("live_chat/get_live_chat", web("\"continuation\":${JSONObject.quote(cont)}"), sinCuenta)
 
     /**
      * La clave para empezar a leer («Chat destacado»). Las del menú de la página del video vienen incompletas (YouTube
      * responde 400); la de «Chat en vivo» completa llega en la primera respuesta del chat ([claveTodos]).
      */
-    private fun primeraClave(id: String): String? {
-        val r = Crudo.post("next", web("\"videoId\":\"$id\""), sinCuenta)
+    private suspend fun primeraClave(id: String): String? {
+        val r = Crudo.postCancelable("next", web("\"videoId\":${JSONObject.quote(id)}"), sinCuenta)
         val chat = Crudo.buscar(r, "liveChatRenderer") as? JSONObject ?: return null
         val c = chat.optJSONArray("continuations")?.optJSONObject(0)?.optJSONObject("reloadContinuationData")
         return c?.optString("continuation")?.takeIf { it.isNotEmpty() }
@@ -227,7 +245,7 @@ object ChatVivo {
                     .filter { t -> t.isNotBlank() }.joinToString(" · "), rol = 3)
             }
             item.optJSONObject("liveChatViewerEngagementMessageRenderer")?.let {
-                out += MensajeChat(it.optString("id", "aviso$i"), "", null, Crudo.texto(it.optJSONObject("message")), aviso = true)
+                out += MensajeChat(it.optString("id").ifEmpty { "aviso" + System.nanoTime() }, "", null, Crudo.texto(it.optJSONObject("message")), aviso = true)
             }
         }
         return out
@@ -246,7 +264,7 @@ object ChatVivo {
             }
         }
         return MensajeChat(
-            id = r.optString("id"),
+            id = r.optString("id").ifEmpty { "m" + System.nanoTime() },
             autor = Crudo.texto(r.optJSONObject("authorName")),
             foto = foto(r),
             texto = Crudo.texto(r.optJSONObject("message")),

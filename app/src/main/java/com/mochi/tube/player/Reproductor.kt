@@ -601,12 +601,13 @@ object Reproductor {
 
     /**
      * Qué tan cerca del streamer va el directo (Ajustes › Latencia en directos). ExoPlayer se mantiene a [targetOffset]
-     * del vivo acelerando o frenando un poquito (casi no se nota); si se corta, se aleja solo medio segundo por vez.
+     * del vivo acelerando o frenando un poquito (casi no se nota); si se corta, se aleja solo 1 s por vez. Baja apunta a 5 s:
+     * menos hacía cortarse varias veces al empezar en los directos normales (pedazos de ~2–5 s).
      * Baja: lo más cerca posible (lo limita lo que dura cada pedazo del directo). Normal: lo que pide YouTube.
      * Alta: 30 s atrás, con todo eso cargado por adelantado (aguanta cortes de red largos).
      */
     private fun configVivo(): MediaItem.LiveConfiguration = when (Ajustes.latenciaVivo) {
-        0 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(2_500).setMinOffsetMs(1_000).setMaxOffsetMs(20_000)
+        0 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(5_000).setMinOffsetMs(2_000).setMaxOffsetMs(20_000)
             .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.05f).build()
         2 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(30_000).setMinOffsetMs(20_000)
             .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build()

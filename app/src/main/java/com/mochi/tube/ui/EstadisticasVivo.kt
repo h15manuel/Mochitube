@@ -64,14 +64,16 @@ fun EstadisticasVivo(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var m by remember { mutableStateOf<Medida?>(null) }
     LaunchedEffect(p) {
-        var posAntes = -1L; var horaAntes = 0L
+        var offAntes = -1L; var horaAntes = 0L
         val medidor = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(ctx)
         while (true) {
             val ahora = android.os.SystemClock.elapsedRealtime()
-            val pos = p.currentPosition
-            // Velocidad real: cuánto avanzó el video en el último medio segundo (ExoPlayer acelera solo para alcanzar el vivo).
-            val vel = if (posAntes >= 0 && p.isPlaying && ahora > horaAntes) ((pos - posAntes).toFloat() / (ahora - horaAntes)).takeIf { it in 0.5f..2f } else null
-            posAntes = pos; horaAntes = ahora
+            // Velocidad real: cuánto se acercó al vivo en el último medio segundo (ExoPlayer acelera un poco para alcanzarlo).
+            // Con la posición no sirve: en los directos salta cuando avanza la ventana.
+            val off = p.currentLiveOffset
+            val vel = if (offAntes >= 0 && off != C.TIME_UNSET && p.isPlaying && ahora > horaAntes)
+                (1f + (offAntes - off).toFloat() / (ahora - horaAntes)).takeIf { it in 0.8f..1.2f } else null
+            offAntes = if (off != C.TIME_UNSET) off else -1L; horaAntes = ahora
             val f = p.videoFormat
             m = Medida(
                 latenciaMs = p.currentLiveOffset.takeIf { it != C.TIME_UNSET && it >= 0 },

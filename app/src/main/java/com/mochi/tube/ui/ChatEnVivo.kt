@@ -98,16 +98,18 @@ fun PanelChat(modifier: Modifier = Modifier, lateral: Boolean = false) {
     // Se decide al terminar cada desplazamiento (no al llegar mensajes: al agregarse varios, «abajo» se ve falso un instante).
     var seguir by remember { mutableStateOf(true) }
     var sinLeer by remember { mutableIntStateOf(0) }
-    var visto by remember { mutableIntStateOf(0) }
+    var ultimoVisto by remember { mutableStateOf<String?>(null) }
     val arrastrando by estado.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(arrastrando, estado.isScrollInProgress) {
         if (arrastrando) seguir = false
         else if (!estado.isScrollInProgress && abajo) { seguir = true; sinLeer = 0 }
     }
-    LaunchedEffect(mensajes.size) {
-        val nuevos = (mensajes.size - visto).coerceAtLeast(0)
-        visto = mensajes.size
+    // Por el último mensaje y no por la cantidad: al llegar al tope (300) la cantidad ya no cambia.
+    LaunchedEffect(mensajes.lastOrNull()?.id) {
         if (mensajes.isEmpty()) return@LaunchedEffect
+        val i = mensajes.indexOfLast { it.id == ultimoVisto }
+        val nuevos = if (i < 0) mensajes.size else mensajes.lastIndex - i
+        ultimoVisto = mensajes.last().id
         if (seguir) {
             if (nuevos <= 3) estado.animateScrollToItem(mensajes.lastIndex) else estado.scrollToItem(mensajes.lastIndex)
             sinLeer = 0
