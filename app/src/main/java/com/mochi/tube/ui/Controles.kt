@@ -356,6 +356,15 @@ fun ControlesVideo(
             if (pantallaCompleta) Text(titulo, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
             else Spacer(Modifier.weight(1f))
+            // Chat en vivo (solo en directos): abre o cierra el panel (abajo en vertical, al costado en pantalla completa).
+            val idVivo = Reproductor.actual?.videoId
+            if (vivo && idVivo != null) {
+                BotonVidrio(AppIcons.Chat, if (com.mochi.tube.data.ChatVivo.abierto) "Ocultar chat" else "Mostrar chat", if (pantallaCompleta) 48.dp else 40.dp, visibles) {
+                    if (com.mochi.tube.data.ChatVivo.abierto) com.mochi.tube.data.ChatVivo.ocultar() else com.mochi.tube.data.ChatVivo.abrir(idVivo)
+                    toque++
+                }
+                Spacer(Modifier.width(8.dp))
+            }
             BotonVidrio(AppIcons.Settings, "Ajustes del video", if (pantallaCompleta) 48.dp else 40.dp, visibles) { hoja = true; toque++ }
         }
 

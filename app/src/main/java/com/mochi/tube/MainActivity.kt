@@ -313,6 +313,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // El chat en vivo no se sigue leyendo con la app de fondo (gasta datos); al volver se reconecta solo.
+        if (!isInPictureInPictureMode) com.mochi.tube.data.ChatVivo.cerrar()
         // Sin «Segundo plano», al salir de la app (y sin ventana flotante) se pausa.
         // Los Shorts tampoco siguen sonando en segundo plano: son para mirar.
         if ((!Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) Reproductor.player?.pause()
@@ -343,6 +345,8 @@ class MainActivity : ComponentActivity() {
                 barrasDelSistema(horizontal)
             }
         }
+        // Otro video (o ninguno): el chat del directo anterior se corta.
+        LaunchedEffect(Reproductor.actual?.videoId) { if (com.mochi.tube.data.ChatVivo.videoId != Reproductor.actual?.videoId) com.mochi.tube.data.ChatVivo.cerrar() }
         // Se cerró el video (fin de la cola, error, «X»): la hoja vuelve a mini.
         LaunchedEffect(Reproductor.actual == null) { if (Reproductor.actual == null && videoAbierto) videoAbierto = false }
         // Antes del «return» de la ventana flotante: ahí vive la cuenta regresiva de «A continuación», así el

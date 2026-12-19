@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.semantics
@@ -184,7 +187,9 @@ fun rememberDatosVideo(onOpen: (Video) -> Unit): DatosVideo? {
 @Composable
 fun VideoPantallaCompleta(datos: DatosVideo, onPantallaCompleta: (Boolean) -> Unit, onMinimizar: () -> Unit, onSiguiente: (() -> Unit)? = null) {
     val a = Reproductor.actual ?: return
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    val chat = com.mochi.tube.data.ChatVivo.abierto && com.mochi.tube.data.ChatVivo.videoId == a.videoId
+    Row(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.weight(1f).fillMaxHeight()) {
         VistaVideo(Modifier.fillMaxSize(), controles = false, rellenar = com.mochi.tube.ui.VistaZoom.activo)
         if (!Reproductor.cargando && Reproductor.error == null) ControlesVideo(true, datos.ficha?.title ?: a.title, onPantallaCompleta, onMinimizar, onSiguiente = onSiguiente)
         // Mientras carga o si falló, igual se puede salir de la pantalla completa sin buscar el gesto.
@@ -193,6 +198,12 @@ fun VideoPantallaCompleta(datos: DatosVideo, onPantallaCompleta: (Boolean) -> Un
         AvisoSalto(Modifier.align(Alignment.TopCenter).padding(top = 20.dp))
         BotonSaltarParte(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 72.dp))
         TarjetaSiguiente(datos.auto, Modifier.align(Alignment.BottomEnd).padding(24.dp))
+    }
+    // Chat en vivo al costado (un tercio), sin tapar el video: el video se achica un poco, como en YouTube.
+    androidx.compose.animation.AnimatedVisibility(chat,
+        enter = androidx.compose.animation.expandHorizontally() + fadeIn(), exit = androidx.compose.animation.shrinkHorizontally() + fadeOut()) {
+        PanelChat(Modifier.fillMaxHeight().width(320.dp).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout), lateral = true)
+    }
     }
 }
 
@@ -299,6 +310,11 @@ fun CuerpoVideo(
     }
     Column(Modifier.fillMaxSize()) {
         Spacer(Modifier.height(altoArriba))
+        // Con el chat abierto, el chat ocupa todo lo de abajo del video (como en YouTube).
+        if (com.mochi.tube.data.ChatVivo.abierto && com.mochi.tube.data.ChatVivo.videoId == a.videoId) {
+            PanelChat(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
+            return@Column
+        }
         TarjetaSiguiente(datos.auto, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp))
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(conexion),
@@ -353,6 +369,8 @@ fun CuerpoVideo(
                     }
                 }
             }
+            // Directos: el chat en vivo (como en YouTube, va antes que los comentarios).
+            if (f?.raw?.isLive == true) item(key = "chat") { TarjetaChat(a.videoId) }
             f?.commentsKey?.let { clave -> item { TarjetaComentarios(a.videoId, clave) } }
             if (Reproductor.segmentos.isNotEmpty()) item {
                 Text(
@@ -825,12 +843,14 @@ private object FichaGuardada {
     fun cambiar(videoId: String, cambio: (Ficha) -> Ficha) { if (id == videoId) ficha = ficha?.let(cambio) }
 }
 
-// ------------------------------------------------------------ Comentarios (solo lectura)
+// ------------------------------------------------------------ Comentarios (leer, escribir y responder)
 
 /** Lo ya cargado de los comentarios del video que suena (no se vuelve a pedir al reabrir la hoja). */
-private object ComentariosGuardados {
+internal object ComentariosGuardados {
     var id: String? = null
     val items = androidx.compose.runtime.mutableStateListOf<com.mochi.tube.data.Comentario>()
+    /** Respuestas que escribiste tú, por id del comentario (se muestran aunque YouTube tarde en listarlas). */
+    val propias = androidx.compose.runtime.mutableStateMapOf<String, List<com.mochi.tube.data.Comentario>>()
     var siguiente: String? = null
     var fallo by mutableStateOf(false)
     var cargando by mutableStateOf(false)
@@ -838,7 +858,7 @@ private object ComentariosGuardados {
 
     suspend fun primera(videoId: String, clave: String) {
         if (id == videoId && empezado) return
-        id = videoId; items.clear(); siguiente = null; fallo = false; empezado = true
+        id = videoId; items.clear(); propias.clear(); siguiente = null; fallo = false; empezado = true
         pedir(clave)
     }
 
@@ -868,6 +888,7 @@ private object ComentariosGuardados {
 @Composable
 private fun TarjetaComentarios(videoId: String, clave: String) {
     var hoja by remember { mutableStateOf(false) }
+    var escribir by remember { mutableStateOf(false) }
     LaunchedEffect(videoId) { ComentariosGuardados.primera(videoId, clave) }
     val c = ComentariosGuardados
     val primero = c.items.firstOrNull()
@@ -884,40 +905,80 @@ private fun TarjetaComentarios(videoId: String, clave: String) {
                 c.cargando -> Text("Cargando…", color = Pal.Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
                 else -> Text("Todavía no hay comentarios.", color = Pal.Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
             }
+            // «Agrega un comentario…»: abre la hoja con el teclado listo.
+            Text("Agrega un comentario…", color = Pal.Muted, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF232326)).clickable { escribir = true; hoja = true }.padding(horizontal = 14.dp, vertical = 11.dp))
         }
     }
-    if (hoja) HojaComentarios(videoId, clave) { hoja = false }
+    if (hoja) HojaComentarios(videoId, clave, enfocar = escribir) { hoja = false; escribir = false }
 }
 
 @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun HojaComentarios(videoId: String, clave: String, onCerrar: () -> Unit) {
+internal fun HojaComentarios(videoId: String, clave: String, enfocar: Boolean = false, onCerrar: () -> Unit) {
     val c = ComentariosGuardados
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    // Escribir: el texto, a quién respondes (null = comentario nuevo) y si se está enviando.
+    var texto by remember { mutableStateOf("") }
+    var respondiendo by remember { mutableStateOf<com.mochi.tube.data.Comentario?>(null) }
+    var enviando by remember { mutableStateOf(false) }
+    var estadoArriba by remember { mutableStateOf(false) }
+    val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(enfocar) { if (enfocar) { kotlinx.coroutines.delay(350); runCatching { foco.requestFocus() } } }
+    fun enviar() {
+        val t = texto.trim()
+        val padre = respondiendo
+        if (t.isEmpty() || enviando) return
+        enviando = true
+        scope.launch {
+            val error = Yt.comentar(videoId, t, padre?.id)
+            enviando = false
+            if (error != null) { toast(ctx, error); return@launch }
+            val mio = com.mochi.tube.data.Comentario("propio-" + System.nanoTime(), t, "Tú", null, "Ahora", null, null, null)
+            if (padre == null) { c.items.add(0, mio); estadoArriba = true }
+            else c.propias[padre.id] = c.propias[padre.id].orEmpty() + mio
+            texto = ""; respondiendo = null
+            toast(ctx, if (padre == null) "Comentario publicado" else "Respuesta publicada")
+        }
+    }
     val estado = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(Unit) { if (c.items.isEmpty()) { c.empezado = false; c.primera(videoId, clave) } }
+    // También al abrirla desde un Short: si lo guardado es de otro video, se piden los de este.
+    LaunchedEffect(videoId) { if (c.id != videoId || c.items.isEmpty()) { c.empezado = false; c.primera(videoId, clave) } }
     // Página siguiente al llegar abajo.
     LaunchedEffect(estado) {
         androidx.compose.runtime.snapshotFlow { estado.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 3 } }
             .collect { if (it && c.siguiente != null && !c.cargando) c.mas() }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onCerrar, containerColor = Color(0xFF141416), contentColor = Pal.Text) {
+    LaunchedEffect(estadoArriba) { if (estadoArriba) { estado.animateScrollToItem(0); estadoArriba = false } }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onCerrar, containerColor = Color(0xFF141416), contentColor = Pal.Text,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = enfocar)) {
         Text("Comentarios", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        LazyColumn(state = estado, modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(c.items, key = { it.id }) { k -> FilaComentario(k) }
+        LazyColumn(state = estado, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 560.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(c.items, key = { it.id }) { k -> FilaComentario(k, onResponder = { respondiendo = it; runCatching { foco.requestFocus() } }) }
             when {
                 c.cargando -> item { Cargando() }
                 c.fallo -> item { GhostButton("No cargaron · Reintentar", AppIcons.Refresh, { scope.launch { if (c.items.isEmpty()) { c.empezado = false; c.primera(videoId, clave) } else c.mas() } }) }
-                c.items.isEmpty() -> item { Text("Todavía no hay comentarios.", color = Pal.Muted, fontSize = 13.sp) }
+                c.items.isEmpty() -> item { Text("Todavía no hay comentarios. ¡Sé el primero!", color = Pal.Muted, fontSize = 13.sp) }
             }
         }
+        BarraEscribir(
+            texto, { texto = it }, ::enviar,
+            Modifier.imePadding(),
+            enviando = enviando,
+            respondiendoA = respondiendo?.autor?.ifBlank { "un comentario" },
+            onCancelarRespuesta = { respondiendo = null },
+            foco = foco,
+            aviso = if (!Yt.conCuenta()) "Vincula tu cuenta (Tú › Vincular) para comentar" else null,
+        )
     }
 }
 
 /** Un comentario con su autor, fecha, «me gusta» y, si tiene, sus respuestas desplegables. */
 @Composable
-private fun FilaComentario(k: com.mochi.tube.data.Comentario, respuesta: Boolean = false) {
+private fun FilaComentario(k: com.mochi.tube.data.Comentario, respuesta: Boolean = false, onResponder: ((com.mochi.tube.data.Comentario) -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var abiertas by remember(k.id) { mutableStateOf(false) }
     var respuestas by remember(k.id) { mutableStateOf<List<com.mochi.tube.data.Comentario>?>(null) }
@@ -937,9 +998,18 @@ private fun FilaComentario(k: com.mochi.tube.data.Comentario, respuesta: Boolean
             Text(listOfNotNull(k.autor.takeIf { it.isNotBlank() }, k.fecha?.takeIf { it.isNotBlank() }).joinToString(" · "),
                 color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(k.texto, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 2.dp))
-            if (k.likes != null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.Like, null, Modifier.size(13.dp), tint = Pal.Muted)
-                Text(k.likes, color = Pal.Muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (k.likes != null) {
+                    Icon(AppIcons.Like, null, Modifier.size(13.dp), tint = Pal.Muted)
+                    Text(k.likes, color = Pal.Muted, fontSize = 11.5.sp, modifier = Modifier.padding(start = 4.dp, end = 12.dp))
+                }
+                // «Responder» (solo en comentarios de YouTube, no en los tuyos recién escritos).
+                if (!respuesta && onResponder != null && !k.id.startsWith("propio-")) Text("Responder", color = Pal.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onResponder(k) }.padding(horizontal = 6.dp, vertical = 9.dp))
+            }
+            // Tus respuestas a este comentario (al tiro, sin esperar a YouTube).
+            ComentariosGuardados.propias[k.id]?.let { mias ->
+                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { mias.forEach { r -> FilaComentario(r, respuesta = true) } }
             }
             val clave = k.claveRespuestas
             if (!respuesta && clave != null && k.respuestas != null) {

@@ -1,0 +1,23 @@
+package com.mochi.tube.data;
+
+import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper;
+import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper;
+
+import okhttp3.OkHttpClient;
+
+/**
+ * Puente al motor de SmartTube para pedidos que el motor no trae (chat en vivo, escribir comentarios).
+ * Está en Java a propósito: el cliente del motor es «internal» en Kotlin y desde Kotlin no se ve, pero sí desde Java.
+ * Si una actualización del motor cambia estos nombres, se arregla solo acá.
+ */
+public final class Puente {
+    private Puente() {}
+
+    /** El cliente HTTP del motor: agrega solo la cuenta vinculada (Authorization) y los encabezados de YouTube. */
+    public static OkHttpClient cliente() { return RetrofitOkHttpHelper.getClient(); }
+
+    /** Cuerpo JSON con el contexto del cliente WEB de YouTube más [datos] (un fragmento «"clave":valor»). */
+    public static String consultaWeb(String datos) { return PostDataHelper.createQueryWeb(datos); }
+
+    public static String consultaTV(String datos) { return PostDataHelper.createQueryTV(datos); }
+}

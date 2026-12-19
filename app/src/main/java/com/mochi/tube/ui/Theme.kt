@@ -220,6 +220,8 @@ object AppIcons {
     val Completar = icon("completar", "M17 17L7 7", "M7 15V7h8")
     val Mas = icon("mas", "M5 12h.01M12 12h.01M19 12h.01")
     val Flecha = icon("flecha", "M5 12h14M13 6l6 6-6 6")
+    val Chat = icon("chat", "M4 5h16v11H9l-5 4V5z")
+    val Enviar = icon("enviar", "M4 12l16-8-6 16-3-7-7-1z")
     val Lista = icon("lista", "M4 6h16M4 12h16M4 18h10")
     val Reloj = icon("reloj", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7v5l3 2")
     val Paleta = icon("paleta", "M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z", "M7.5 11h.01M10 7.5h.01M14.5 7.5h.01")

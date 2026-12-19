@@ -214,6 +214,41 @@ object Yt {
         )
     }
 
+    /**
+     * Publica un comentario en un video o Short (o una respuesta a [padre], el id de un comentario). Usa la cuenta
+     * vinculada con el cliente de la tele (el único que YouTube le acepta). Devuelve null si se publicó, o el motivo.
+     * Los «params» que pide YouTube se arman acá: son un protobuf chiquito con el ID del video (como YouTube.js).
+     * Responder puede fallar: YouTube a veces exige una verificación extra que la app de la tele no tiene.
+     */
+    suspend fun comentar(videoId: String, texto: String, padre: String? = null): String? = io {
+        if (!conCuenta()) return@io "Vincula tu cuenta para comentar"
+        val p = java.io.ByteArrayOutputStream()
+        fun varint(v: Int) { var x = v; while (x >= 0x80) { p.write((x and 0x7F) or 0x80); x = x ushr 7 }; p.write(x) }
+        fun cadena(campo: Int, t: String) { val b = t.toByteArray(); varint(campo shl 3 or 2); varint(b.size); p.write(b) }
+        cadena(2, videoId)
+        if (padre != null) cadena(4, padre)
+        varint(5 shl 3 or 2); varint(2); varint(1 shl 3); varint(0) // 5: {1: 0}
+        varint(10 shl 3); varint(7)
+        val params = java.net.URLEncoder.encode(android.util.Base64.encodeToString(p.toByteArray(), android.util.Base64.NO_WRAP), "UTF-8")
+        val ruta = if (padre == null) "comment/create_comment" else "comment/create_comment_reply"
+        val campo = if (padre == null) "createCommentParams" else "createReplyParams"
+        val r = runCatching {
+            Crudo.post(ruta, Puente.consultaTV("\"$campo\":${org.json.JSONObject.quote(params)},\"commentText\":${org.json.JSONObject.quote(texto)}"))
+        }.getOrElse { e ->
+            android.util.Log.w("MochiTube", "Comentar: ${e.message} ${(e as? Crudo.Rechazo)?.cuerpo}")
+            return@io if (padre != null) "YouTube no dejó responder desde esta cuenta. Prueba con un comentario normal."
+            else "No se pudo publicar. Prueba de nuevo."
+        }
+        // YouTube contesta 200 también cuando no publica: hay que mirar qué dice.
+        val texto200 = r.toString()
+        android.util.Log.i("MochiTube", "Comentar: " + texto200.take(300))
+        val error = Crudo.buscar(r, "showErrorAction") ?: Crudo.buscar(r, "errorMessage")
+        val ok = texto200.contains("STATUS_SUCCEEDED") || texto200.contains("createCommentAction") || texto200.contains("createCommentReplyAction")
+        if (error != null || !ok) (error as? org.json.JSONObject)?.let { Crudo.texto(Crudo.buscar(it, "text") as? org.json.JSONObject).ifEmpty { null } }
+            ?: "YouTube no publicó el comentario."
+        else null
+    }
+
     suspend fun noMeGusta(videoId: String, si: Boolean) = io {
         val item = itemCon(videoId)
         if (si) sm.mediaItemService.setDislike(item) else sm.mediaItemService.removeDislike(item)

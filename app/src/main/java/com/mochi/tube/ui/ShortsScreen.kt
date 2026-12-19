@@ -286,6 +286,20 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
                 val si = noGusta
                 scope.launch { runCatching { Yt.noMeGusta(id, si) }.onFailure { noGusta = !si; toast(ctx, "No pude guardarlo. Prueba de nuevo.") } }
             }
+            // Comentarios: la clave sale de la ficha del Short (las listas de Shorts no la traen); se pide al tocar.
+            var hojaComentarios by remember(v.id) { mutableStateOf<String?>(null) }
+            var pidiendoClave by remember(v.id) { mutableStateOf(false) }
+            BotonShort(AppIcons.Chat, "Comentar", Color.White) {
+                val id = v.id ?: return@BotonShort
+                if (pidiendoClave) return@BotonShort
+                pidiendoClave = true
+                scope.launch {
+                    val clave = runCatching { Yt.ficha(id)?.commentsKey }.getOrNull()
+                    pidiendoClave = false
+                    if (clave == null) toast(ctx, "Este Short tiene los comentarios desactivados (o no cargaron).") else hojaComentarios = clave
+                }
+            }
+            hojaComentarios?.let { clave -> v.id?.let { id -> HojaComentarios(id, clave) { hojaComentarios = null } } }
             BotonShort(AppIcons.Share, "Compartir", Color.White) {
                 runCatching {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")

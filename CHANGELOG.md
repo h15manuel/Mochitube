@@ -5,6 +5,8 @@
 - Vertical videos get a taller player (up to 60 % of the screen) so they're not shrunk inside a 16:9 box.
 - Live streams: new «Latencia del directo» setting (Low / Normal / High). Low (the default) keeps you as close to the streamer as the connection allows, speeding up a little to catch up; High stays ~30 s behind with all of it buffered.
 - Live streams: Twitch-style stats box (latency to the streamer, buffer, target, speed, quality, connection, dropped frames). Turn it on in the ⚙ menu or by long-pressing «EN VIVO».
+- Live chat for live streams (read-only): a «Chat en vivo» card under the video with the latest message; the chat button (in the player and in full screen) opens it below the video, or on the side in full screen. Shows Super Chats, moderators, members and YouTube notices. Writing in the chat isn't possible with the linked account (YouTube only allows it from a web sign-in).
+- Write comments on videos and Shorts (and try replying to comments) from the comments sheet; Shorts get a «Comentar» button.
 - Fixed: swiping the mini player up now follows your finger and opens reliably (it often fell back down).
 - Fixed: in full screen, pulling down from the top edge to open the notifications no longer exits full screen; the same for the bottom edge.
 
