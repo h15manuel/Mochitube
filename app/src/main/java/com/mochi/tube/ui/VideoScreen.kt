@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.semantics
@@ -202,7 +204,7 @@ fun VideoPantallaCompleta(datos: DatosVideo, onPantallaCompleta: (Boolean) -> Un
     // Chat en vivo al costado (un tercio), sin tapar el video: el video se achica un poco, como en YouTube.
     androidx.compose.animation.AnimatedVisibility(chat,
         enter = androidx.compose.animation.expandHorizontally() + fadeIn(), exit = androidx.compose.animation.shrinkHorizontally() + fadeOut()) {
-        PanelChat(Modifier.fillMaxHeight().width(320.dp).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout), lateral = true)
+        PanelChat(Modifier.fillMaxHeight().width(320.dp).windowInsetsPadding(WindowInsets.displayCutout), lateral = true)
     }
     }
 }

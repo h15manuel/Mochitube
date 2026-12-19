@@ -128,7 +128,7 @@ fun PanelChat(modifier: Modifier = Modifier, lateral: Boolean = false) {
                     Text(ChatVivo.error ?: "Conectando al chat…", color = Pal.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                 }
             }
-            AnimatedVisibility(sinLeer > 0 && !abajo, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+            androidx.compose.animation.AnimatedVisibility(sinLeer > 0 && !abajo, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
                 enter = scaleIn(LocalMotion.current.bouncy(), 0.8f) + fadeIn(), exit = scaleOut(LocalMotion.current.spring(), 0.8f) + fadeOut()) {
                 Text(
                     "${if (sinLeer > 99) "99+" else sinLeer} mensajes nuevos ↓", color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
