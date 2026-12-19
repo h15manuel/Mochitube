@@ -315,8 +315,7 @@ fun CuerpoVideo(
         // Con el chat abierto, el chat ocupa todo lo de abajo del video (como en YouTube).
         if (com.mochi.tube.data.ChatVivo.abierto && com.mochi.tube.data.ChatVivo.videoId == a.videoId) {
             PanelChat(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
-            return@Column
-        }
+        } else {
         TarjetaSiguiente(datos.auto, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp))
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(conexion),
@@ -425,6 +424,7 @@ fun CuerpoVideo(
                     GhostButton("Reintentar", AppIcons.Refresh, datos.reintentar)
                 }
             } else if (f == null) item { Cargando() }
+        }
         }
     }
 }

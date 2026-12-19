@@ -31,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -90,20 +92,27 @@ fun PanelChat(modifier: Modifier = Modifier, lateral: Boolean = false) {
     val estado = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val mensajes = ChatVivo.mensajes
-    // ¿Está abajo del todo (o casi)? Entonces sigue a los mensajes nuevos.
+    // ¿Está abajo del todo (o casi)?
     val abajo by remember { derivedStateOf { estado.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 2 } } }
+    // Seguir al último mensaje: sí al abrir; si TÚ subes a leer, no (hasta que vuelvas abajo o toques la píldora).
+    // Se decide al terminar cada desplazamiento (no al llegar mensajes: al agregarse varios, «abajo» se ve falso un instante).
+    var seguir by remember { mutableStateOf(true) }
     var sinLeer by remember { mutableIntStateOf(0) }
     var visto by remember { mutableIntStateOf(0) }
+    val arrastrando by estado.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(arrastrando, estado.isScrollInProgress) {
+        if (arrastrando) seguir = false
+        else if (!estado.isScrollInProgress && abajo) { seguir = true; sinLeer = 0 }
+    }
     LaunchedEffect(mensajes.size) {
         val nuevos = (mensajes.size - visto).coerceAtLeast(0)
         visto = mensajes.size
         if (mensajes.isEmpty()) return@LaunchedEffect
-        if (abajo || sinLeer == 0 && estado.firstVisibleItemIndex == 0 && nuevos == mensajes.size) {
+        if (seguir) {
             if (nuevos <= 3) estado.animateScrollToItem(mensajes.lastIndex) else estado.scrollToItem(mensajes.lastIndex)
             sinLeer = 0
         } else sinLeer += nuevos
     }
-    LaunchedEffect(abajo) { if (abajo) sinLeer = 0 }
 
     Column(
         modifier
@@ -128,12 +137,12 @@ fun PanelChat(modifier: Modifier = Modifier, lateral: Boolean = false) {
                     Text(ChatVivo.error ?: "Conectando al chat…", color = Pal.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(sinLeer > 0 && !abajo, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+            androidx.compose.animation.AnimatedVisibility(sinLeer > 0 && !seguir, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
                 enter = scaleIn(LocalMotion.current.bouncy(), 0.8f) + fadeIn(), exit = scaleOut(LocalMotion.current.spring(), 0.8f) + fadeOut()) {
                 Text(
                     "${if (sinLeer > 99) "99+" else sinLeer} mensajes nuevos ↓", color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.heightIn(min = 40.dp).clip(CircleShape).background(Color.White)
-                        .clickable { scope.launch { estado.animateScrollToItem(mensajes.lastIndex.coerceAtLeast(0)) } }
+                        .clickable { seguir = true; sinLeer = 0; scope.launch { estado.scrollToItem(mensajes.lastIndex.coerceAtLeast(0)) } }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                 )
             }

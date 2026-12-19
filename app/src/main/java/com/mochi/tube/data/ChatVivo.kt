@@ -147,7 +147,9 @@ object ChatVivo {
                 val nuevos = leerAcciones(lc.optJSONArray("actions"))
                 if (nuevos.isNotEmpty()) {
                     val vistos = mensajes.mapTo(HashSet()) { it.id }
-                    mensajes.addAll(nuevos.filter { it.id !in vistos })
+                    // Los avisos de YouTube (modo lento, solo suscriptores…) se repiten con otro id: uno de cada texto basta.
+                    val avisos = mensajes.filter { it.aviso }.mapTo(HashSet()) { it.texto }
+                    mensajes.addAll(nuevos.filter { it.id !in vistos && !(it.aviso && !avisos.add(it.texto)) })
                     if (mensajes.size > MAX) mensajes.removeRange(0, mensajes.size - MAX)
                 }
                 conectando = false; error = null; fallos = 0
