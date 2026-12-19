@@ -134,6 +134,7 @@ object ChatVivo {
         conectando = true
         var cont: String? = null
         var fallos = 0
+        var enTodos = false
         while (true) { // se corta al cancelar la tarea (en el delay o en el pedido)
             try {
                 if (cont == null) {
@@ -150,6 +151,8 @@ object ChatVivo {
                     if (mensajes.size > MAX) mensajes.removeRange(0, mensajes.size - MAX)
                 }
                 conectando = false; error = null; fallos = 0
+                // Primera vuelta: se pasa a «Chat en vivo» (todos los mensajes) apenas YouTube da su clave.
+                if (!enTodos) { enTodos = true; claveTodos(lc)?.let { cont = it; continue } }
                 val c = lc.optJSONArray("continuations")?.optJSONObject(0)
                 val datos = c?.optJSONObject("invalidationContinuationData") ?: c?.optJSONObject("timedContinuationData")
                     ?: c?.optJSONObject("reloadContinuationData")
@@ -163,7 +166,7 @@ object ChatVivo {
                 android.util.Log.w("MochiTube", "Chat: ${e.message} ${(e as? Crudo.Rechazo)?.cuerpo?.take(200) ?: ""}")
                 fallos++
                 error = "Chat desconectado. Reintentando…"
-                if (fallos > 3) cont = null
+                if (fallos > 3) { cont = null; enTodos = false }
                 delay((2000L * fallos).coerceAtMost(15_000))
             }
         }
@@ -182,16 +185,23 @@ object ChatVivo {
     private fun pedir(cont: String): JSONObject =
         Crudo.post("live_chat/get_live_chat", web("\"continuation\":\"$cont\""), sinCuenta)
 
-    /** La clave para empezar a leer: la de «Chat en vivo» (todos los mensajes), o la de «Chat destacado». */
+    /**
+     * La clave para empezar a leer («Chat destacado»). Las del menú de la página del video vienen incompletas (YouTube
+     * responde 400); la de «Chat en vivo» completa llega en la primera respuesta del chat ([claveTodos]).
+     */
     private fun primeraClave(id: String): String? {
         val r = Crudo.post("next", web("\"videoId\":\"$id\""), sinCuenta)
         val chat = Crudo.buscar(r, "liveChatRenderer") as? JSONObject ?: return null
-        val menu = (Crudo.buscar(chat, "sortFilterSubMenuRenderer") as? JSONObject)?.optJSONArray("subMenuItems")
-        val todos = menu?.optJSONObject(1) ?: menu?.optJSONObject(0)
-        val deMenu = (todos?.let { Crudo.buscar(it, "reloadContinuationData") } as? JSONObject)?.optString("continuation")
-        if (!deMenu.isNullOrEmpty()) return deMenu
         val c = chat.optJSONArray("continuations")?.optJSONObject(0)?.optJSONObject("reloadContinuationData")
         return c?.optString("continuation")?.takeIf { it.isNotEmpty() }
+    }
+
+    /** La clave de «Chat en vivo» (todos los mensajes, como YouTube con esa opción), del menú del encabezado del chat. */
+    private fun claveTodos(lc: JSONObject): String? {
+        val menu = (Crudo.buscar(lc.optJSONObject("header"), "sortFilterSubMenuRenderer") as? JSONObject)?.optJSONArray("subMenuItems") ?: return null
+        val item = menu.optJSONObject(1) ?: return null
+        if (item.optBoolean("selected")) return null
+        return (Crudo.buscar(item, "reloadContinuationData") as? JSONObject)?.optString("continuation")?.takeIf { it.length > 100 }
     }
 
     private fun foto(o: JSONObject?): String? =
