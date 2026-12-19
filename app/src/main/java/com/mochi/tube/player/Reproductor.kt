@@ -178,9 +178,8 @@ object Reproductor {
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000).build())
             .setTrackSelectorFactory { ctx -> DefaultTrackSelector(ctx) }
         val p = armador.buildExoPlayer(ExoPlayer.Builder(app)
-            // Directos: si se corta por estar muy cerca del vivo, se aleja 1 s (no medio) para no cortarse otra vez enseguida.
-            .setLivePlaybackSpeedControl(androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl.Builder()
-                .setTargetLiveOffsetIncrementOnRebufferMs(1_000).build())
+            // Directos: control de velocidad propio (el de ExoPlayer no dejaba bajar de 13–17 s; ver ControlVivo).
+            .setLivePlaybackSpeedControl(ControlVivo())
             .setHandleAudioBecomingNoisy(true) // pausa si desconectás los auriculares
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -217,6 +216,18 @@ object Reproductor {
                 if (saltoPropio) { saltoPropio = false; return }
                 // Volviste a mano a una parte marcada: esa no se saltea más en este video (como en SmartTube).
                 segmentos.firstOrNull { nuevo.positionMs >= it.startMs && nuevo.positionMs < it.endMs }?.let { ignorados += it }
+            }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                // Latencia baja: al abrir el directo, saltar de una cerca del vivo (1,5 pedazos atrás, mínimo 2,5 s) en vez
+                // de arrancar redondeado a un pedazo entero y acercarse acelerando de a poco.
+                if (!saltoVivoPendiente || Ajustes.latenciaVivo != 0 || !p.isCurrentMediaItemLive || timeline.isEmpty) return
+                val pl = (p.currentManifest as? androidx.media3.exoplayer.hls.HlsManifest)?.mediaPlaylist ?: return
+                val w = timeline.getWindow(p.currentMediaItemIndex, androidx.media3.common.Timeline.Window())
+                if (w.durationMs == C.TIME_UNSET || w.durationMs <= 0) return
+                saltoVivoPendiente = false
+                val atras = (pl.targetDurationUs / 1000 * 3 / 2).coerceAtLeast(2_500)
+                android.util.Log.i("MochiTube", "Directo: pedazos de ${pl.targetDurationUs / 1000} ms, salto a ${atras} ms del final de la ventana")
+                if (w.durationMs > atras) p.seekTo(w.durationMs - atras)
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -437,6 +448,7 @@ object Reproductor {
             if (!vivo) p.setPlaybackSpeed(if (esShort) 1f else Ajustes.velocidad)
             else if (p.playbackParameters.speed != 1f) p.playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
             cuadrosPerdidos = 0
+            saltoVivoPendiente = vivo
             p.repeatMode = if (esShort || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.prepare()
             p.playWhenReady = true
@@ -608,7 +620,7 @@ object Reproductor {
      */
     private fun configVivo(): MediaItem.LiveConfiguration = when (Ajustes.latenciaVivo) {
         0 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(5_000).setMinOffsetMs(2_000).setMaxOffsetMs(20_000)
-            .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.05f).build()
+            .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.08f).build()
         2 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(30_000).setMinOffsetMs(20_000)
             .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build()
         else -> MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build()
@@ -618,6 +630,9 @@ object Reproductor {
     fun aplicarLatencia() {
         if (player?.isCurrentMediaItemLive == true) reintentar()
     }
+
+    /** Al abrir un directo en latencia baja, falta el salto cerca del vivo (ver onTimelineChanged). */
+    private var saltoVivoPendiente = false
 
     /** Cuadros que se saltó el video desde que empezó este video (para las estadísticas). */
     var cuadrosPerdidos by mutableStateOf(0); private set
