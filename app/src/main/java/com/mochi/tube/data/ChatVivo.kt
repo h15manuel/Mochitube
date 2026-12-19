@@ -160,7 +160,7 @@ object ChatVivo {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.w("MochiTube", "Chat: ${e.message}")
+                android.util.Log.w("MochiTube", "Chat: ${e.message} ${(e as? Crudo.Rechazo)?.cuerpo?.take(200) ?: ""}")
                 fallos++
                 error = "Chat desconectado. Reintentando…"
                 if (fallos > 3) cont = null
@@ -169,12 +169,22 @@ object ChatVivo {
         }
     }
 
+    /**
+     * Cuerpo mínimo del cliente WEB. El que arma el motor (PostDataHelper) trae datos de más y YouTube lo rechaza (400)
+     * para el chat; con solo el cliente, el idioma y el país anda.
+     */
+    private fun web(datos: String): String {
+        val l = java.util.Locale.getDefault()
+        return "{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20261218.01.00\"," +
+            "\"hl\":\"${l.language.ifEmpty { "es" }}\",\"gl\":\"${l.country.ifEmpty { "CL" }}\"}},$datos}"
+    }
+
     private fun pedir(cont: String): JSONObject =
-        Crudo.post("live_chat/get_live_chat", Puente.consultaWeb("\"continuation\":\"$cont\""), sinCuenta)
+        Crudo.post("live_chat/get_live_chat", web("\"continuation\":\"$cont\""), sinCuenta)
 
     /** La clave para empezar a leer: la de «Chat en vivo» (todos los mensajes), o la de «Chat destacado». */
     private fun primeraClave(id: String): String? {
-        val r = Crudo.post("next", Puente.consultaWeb("\"videoId\":\"$id\""), sinCuenta)
+        val r = Crudo.post("next", web("\"videoId\":\"$id\""), sinCuenta)
         val chat = Crudo.buscar(r, "liveChatRenderer") as? JSONObject ?: return null
         val menu = (Crudo.buscar(chat, "sortFilterSubMenuRenderer") as? JSONObject)?.optJSONArray("subMenuItems")
         val todos = menu?.optJSONObject(1) ?: menu?.optJSONObject(0)
