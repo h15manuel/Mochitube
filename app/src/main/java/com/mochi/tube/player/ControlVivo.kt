@@ -29,7 +29,17 @@ class ControlVivo : LivePlaybackSpeedControl {
         objetivo = if (override != C.TIME_UNSET) override else ideal
     }
 
+    /**
+     * El próximo «objetivo por salto» lo causa la app (el salto cerca del vivo al abrir): ExoPlayer toma cualquier salto
+     * como «quiero quedarme a esta distancia» y fijaba el objetivo ahí (9,9 s en vez de 5). Ese no cuenta; los tuyos sí.
+     */
+    @Volatile var ignorarProximoSalto = false
+
+    /** Objetivo que se está siguiendo de verdad (ms), para las estadísticas. */
+    val objetivoMs: Long get() = objetivo.let { if (it == C.TIME_UNSET) C.TIME_UNSET else it / 1000 }
+
     override fun setTargetLiveOffsetOverrideUs(us: Long) {
+        if (us != C.TIME_UNSET && ignorarProximoSalto) { ignorarProximoSalto = false; override = C.TIME_UNSET; objetivo = ideal; return }
         override = us
         objetivo = if (us != C.TIME_UNSET) us else ideal
     }

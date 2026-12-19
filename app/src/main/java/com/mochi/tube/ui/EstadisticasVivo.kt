@@ -85,7 +85,7 @@ fun EstadisticasVivo(modifier: Modifier = Modifier, compacto: Boolean = false, a
             m = Medida(
                 latenciaMs = p.currentLiveOffset.takeIf { it != C.TIME_UNSET && it >= 0 },
                 bufferMs = p.totalBufferedDuration,
-                objetivoMs = p.currentMediaItem?.liveConfiguration?.targetOffsetMs?.takeIf { it != C.TIME_UNSET },
+                objetivoMs = Reproductor.controlVivo.objetivoMs.takeIf { it != C.TIME_UNSET && it > 0 },
                 velocidad = vel,
                 calidad = f?.takeIf { it.height > 0 }?.let { "${minOf(it.width, it.height)}p" + if (it.frameRate > 40f) "60" else "" },
                 bitrate = f?.bitrate?.takeIf { it > 0 },
@@ -107,7 +107,8 @@ fun EstadisticasVivo(modifier: Modifier = Modifier, compacto: Boolean = false, a
     if (compacto) {
         // Vertical: el video mide ~216 dp de alto y el recuadro completo no cabía. Franja de una línea arriba, bajo los
         // botones: lo importante primero y el resto deslizando de lado. Con los controles a la vista se atenúa (no se mueve).
-        val alfa by androidx.compose.animation.core.animateFloatAsState(if (atenuado) 0.55f else 0.92f, label = "alfa")
+        // Con los controles a la vista se esconde (el ▶ del centro tapaba los valores); vuelve cuando se van.
+        val alfa by androidx.compose.animation.core.animateFloatAsState(if (atenuado) 0f else 0.92f, label = "alfa")
         Row(
             modifier.fillMaxWidth().heightIn(min = 40.dp).graphicsLayer { alpha = alfa }
                 .clip(RoundedCornerShape(10.dp)).background(Color(0xCC000000)).padding(start = 10.dp)
@@ -130,8 +131,9 @@ fun EstadisticasVivo(modifier: Modifier = Modifier, compacto: Boolean = false, a
         }
         return
     }
+    val alfaCard by androidx.compose.animation.core.animateFloatAsState(if (atenuado) 0f else 1f, label = "alfaCard")
     Column(
-        modifier.widthIn(max = 230.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xCC000000))
+        modifier.widthIn(max = 230.dp).graphicsLayer { alpha = alfaCard }.clip(RoundedCornerShape(14.dp)).background(Color(0xCC000000))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)
             .semantics { contentDescription = "Estadísticas del directo. Latencia ${d.latenciaMs?.let { seg(it) } ?: "desconocida"}" },

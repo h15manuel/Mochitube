@@ -179,7 +179,7 @@ object Reproductor {
             .setTrackSelectorFactory { ctx -> DefaultTrackSelector(ctx) }
         val p = armador.buildExoPlayer(ExoPlayer.Builder(app)
             // Directos: control de velocidad propio (el de ExoPlayer no dejaba bajar de 13–17 s; ver ControlVivo).
-            .setLivePlaybackSpeedControl(ControlVivo())
+            .setLivePlaybackSpeedControl(controlVivo)
             .setHandleAudioBecomingNoisy(true) // pausa si desconectás los auriculares
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -227,7 +227,7 @@ object Reproductor {
                 saltoVivoPendiente = false
                 val atras = (pl.targetDurationUs / 1000 * 3 / 2).coerceAtLeast(2_500)
                 android.util.Log.i("MochiTube", "Directo: pedazos de ${pl.targetDurationUs / 1000} ms, salto a ${atras} ms del final de la ventana")
-                if (w.durationMs > atras) p.seekTo(w.durationMs - atras)
+                if (w.durationMs > atras) { controlVivo.ignorarProximoSalto = true; p.seekTo(w.durationMs - atras) }
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -630,6 +630,9 @@ object Reproductor {
     fun aplicarLatencia() {
         if (player?.isCurrentMediaItemLive == true) reintentar()
     }
+
+    /** Control de velocidad de los directos (uno solo: se reusa si se rearma el reproductor). */
+    val controlVivo = ControlVivo()
 
     /** Al abrir un directo en latencia baja, falta el salto cerca del vivo (ver onTimelineChanged). */
     private var saltoVivoPendiente = false
