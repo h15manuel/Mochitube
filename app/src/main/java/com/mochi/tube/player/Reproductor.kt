@@ -213,6 +213,8 @@ object Reproductor {
             }
             override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, motivo: Int) {
                 if (motivo != Player.DISCONTINUITY_REASON_SEEK) return
+                // El salto ya pasó: si la app había pedido ignorarlo y no se consumió, que no se trague el próximo tuyo.
+                controlVivo.ignorarProximoSalto = false
                 if (saltoPropio) { saltoPropio = false; return }
                 // Volviste a mano a una parte marcada: esa no se saltea más en este video (como en SmartTube).
                 segmentos.firstOrNull { nuevo.positionMs >= it.startMs && nuevo.positionMs < it.endMs }?.let { ignorados += it }
@@ -448,6 +450,7 @@ object Reproductor {
             if (!vivo) p.setPlaybackSpeed(if (esShort) 1f else Ajustes.velocidad)
             else if (p.playbackParameters.speed != 1f) p.playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
             cuadrosPerdidos = 0
+            controlVivo.reiniciar()
             saltoVivoPendiente = vivo
             p.repeatMode = if (esShort || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.prepare()
