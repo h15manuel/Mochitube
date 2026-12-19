@@ -119,6 +119,8 @@ object EstadoShorts {
      * van detrás, así al deslizar se sigue con ellos y después con los recomendados.
      */
     fun empezarCon(v: Video, siguientes: List<Video> = emptyList()) {
+        // Si ya estaba en la lista con sus datos (título, canal), se usa ese (un enlace trae solo el ID).
+        val v = items.firstOrNull { it.id == v.id && it.title.isNotBlank() } ?: v
         items = (listOf(v) + siguientes.filter { it.id != null } + items).distinctBy { it.id }
         pagina = 0
     }
@@ -298,7 +300,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                autorShort(v.author), fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                autorShort(v.author).takeIf { it != "@" } ?: "", fontWeight = FontWeight.Bold, fontSize = 15.sp,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp))
                     .then(v.channelId?.let { id -> Modifier.clickable(onClickLabel = "Abrir el canal") { onCanal(id, v.author) } } ?: Modifier),
             )

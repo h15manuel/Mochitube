@@ -34,7 +34,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -208,6 +210,9 @@ fun HojaReproductor(
             val y = lerp(miniArriba + (altoMini - altoMiniVideo) / 2f, arriba, e)
             r.l = x; r.t = y; r.r = x + w; r.b = y + h
         }
+        // Dónde está la hoja en la pantalla según el MISMO diseño con que se reparten los toques (calcularlo con p y
+        // caida, que ya cambiaron antes del próximo cuadro, hacía que la hoja se midiera a sí misma y temblara).
+        val coordHoja = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val rh = remember { Rect4() }
         val rv = remember { Rect4() }
         val cuerpoActivo by remember { derivedStateOf { hoja.p.value > 0.9f } }
@@ -237,14 +242,16 @@ fun HojaReproductor(
                     val a = 1f - clamp01(p / 0.08f)
                     if (a > 0f) drawRoundRect(Pal.Pelo.copy(alpha = 0.05f * a), size = Size(size.width, altoMini), cornerRadius = CornerRadius(EsquinaMini.toPx()), style = Stroke(2f))
                 }
+                .onPlaced { coordHoja[0] = it }
                 .pointerInput(W, H, miniArriba) {
                     // Observa el dedo (sin quitárselo a nadie) y lo pasa a coordenadas de pantalla.
                     awaitPointerEventScope {
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull() ?: continue
-                            val arribaHoja = lerp(miniArriba, 0f, hoja.p.value) + hoja.caida.value
-                            hoja.dedo(arribaHoja + c.position.y, c.uptimeMillis, c.pressed && !c.previousPressed)
+                            val co = coordHoja[0]?.takeIf { it.isAttached }
+                            val y = co?.localToRoot(c.position)?.y ?: (lerp(miniArriba, 0f, hoja.p.value) + hoja.caida.value + c.position.y)
+                            hoja.dedo(y, c.uptimeMillis, ev.changes.any { it.pressed && !it.previousPressed })
                         }
                     }
                 }
@@ -268,7 +275,7 @@ fun HojaReproductor(
                                 val v0 = tracker.calculateVelocity()
                                 // Vertical: la velocidad del dedo en la PANTALLA (el mini se mueve con el dedo y, medida en
                                 // sus coordenadas, salía casi cero: soltar rápido hacia arriba no abría).
-                                val v = if (eje == 2) Offset(v0.x, hoja.velocidadDedo(v0.y)) else v0
+                                val v = if (eje == 2) androidx.compose.ui.unit.Velocity(v0.x, hoja.velocidadDedo(v0.y)) else v0
                                 when (eje) {
                                     0 -> if (!ch.isConsumed) tocar()
                                     2 -> if (subio) {

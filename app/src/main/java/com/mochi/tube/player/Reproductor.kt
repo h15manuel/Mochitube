@@ -339,7 +339,7 @@ object Reproductor {
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         guardarPosicion()
         actual = EnCurso(videoId, title, author, thumb)
-        segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false; proporcion = 16f / 9f
+        segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
         conectarSesion()
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
