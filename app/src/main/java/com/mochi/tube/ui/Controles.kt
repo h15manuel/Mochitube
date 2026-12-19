@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -127,7 +128,7 @@ fun ControlesVideo(
             player?.let { p ->
                 pos = p.currentPosition; buf = p.bufferedPosition; dur = p.duration.coerceAtLeast(0L)
                 vivo = p.isCurrentMediaItemLive
-                atrasDelVivo = vivo && p.currentLiveOffset != C.TIME_UNSET && p.currentLiveOffset > 20_000
+                atrasDelVivo = vivo && p.currentLiveOffset != C.TIME_UNSET && p.currentLiveOffset > Ajustes.umbralAtrasVivo
                 cargandoBuffer = p.playbackState == Player.STATE_BUFFERING
             }
             delay(200)
@@ -304,6 +305,9 @@ fun ControlesVideo(
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = capa }.background(
             Brush.verticalGradient(0f to Color(0x8C000000), 0.3f to Color(0x1A000000), 0.65f to Color(0x1A000000), 1f to Color(0xB3000000)),
         ))
+        // Estadísticas del directo (⚙ › Estadísticas, o mantener apretado «EN VIVO»): siempre a la vista, aunque se escondan los controles.
+        if (vivo && Ajustes.estadisticasVivo) EstadisticasVivo(Modifier.align(Alignment.TopStart)
+            .padding(start = if (pantallaCompleta) 32.dp else 10.dp, top = if (pantallaCompleta) 76.dp else 48.dp))
 
         AnimatedVisibility(cartel != null, Modifier.align(Alignment.TopCenter).padding(top = if (pantallaCompleta) 28.dp else 14.dp),
             enter = fadeIn(motion.spring()) + scaleIn(motion.bouncy(), 0.8f), exit = fadeOut(motion.spring()) + scaleOut(motion.spring(), 0.8f)) {
@@ -400,7 +404,11 @@ fun ControlesVideo(
                 if (vivo) {
                     Surface(
                         shape = RoundedCornerShape(12.dp), color = if (atrasDelVivo) Color(0x33FFFFFF) else Pal.Live, contentColor = if (atrasDelVivo) Pal.Text else Color(0xFF2A0710),
-                        modifier = if (visibles) Modifier.clickable { player?.seekToDefaultPosition(); toque++ } else Modifier,
+                        modifier = if (visibles) Modifier.combinedClickable(
+                            onClickLabel = if (atrasDelVivo) "Ir al directo" else null,
+                            onLongClickLabel = "Mostrar estadísticas",
+                            onLongClick = { Ajustes.cambiarEstadisticasVivo(!Ajustes.estadisticasVivo); toque++ },
+                        ) { player?.seekToDefaultPosition(); toque++ } else Modifier,
                     ) {
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(if (atrasDelVivo) Pal.Live else Color(0xFF2A0710)))
@@ -591,6 +599,12 @@ private fun BarraProgreso(
 /** Una opción de una pista (calidad, audio o subtítulo). */
 private data class Opcion(val nombre: String, val elegida: Boolean, val aplicar: () -> Unit)
 
+private fun opcionesLatencia() = listOf(
+    0 to "Baja (lo más cerca del streamer)",
+    1 to "Normal (la que pide YouTube)",
+    2 to "Alta (más buffer, menos cortes)",
+).map { (n, t) -> Opcion(t, Ajustes.latenciaVivo == n) { if (Ajustes.latenciaVivo != n) { Ajustes.cambiarLatenciaVivo(n); Reproductor.aplicarLatencia() } } }
+
 /**
  * Hoja de abajo con los ajustes del video que suena, como lista (Calidad, Velocidad, Subtítulos, Pista de audio,
  * Volumen estable, Modo ambiente). Cada fila abre su página con las opciones; se cambia con un deslizamiento suave.
@@ -684,6 +698,9 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                     "velocidad" -> PaginaOpciones("Velocidad", velocidades, { pagina = "" }, ::elegir)
                     "subtitulos" -> PaginaOpciones("Subtítulos", subtitulos, { pagina = "" }, ::elegir,
                         nota = if (grupoTexto.isEmpty()) "Este video no tiene subtítulos." else null)
+                    "latencia" -> PaginaOpciones("Latencia del directo", opcionesLatencia(), { pagina = "" }, ::elegir,
+                        nota = "Baja va lo más cerca posible del streamer, pero necesita buena conexión: si se corta seguido, usa Normal o Alta. " +
+                            "Alta va unos 30 s atrás con todo eso cargado, así aguanta cortes de red. El cambio vuelve a abrir el directo.")
                     "dormir" -> PaginaOpciones("Temporizador", dormirOpciones, { pagina = "" }, ::elegir,
                         nota = "Pausa el video a la hora elegida. Útil para dormirse viendo algo.")
                     "gestos" -> {
@@ -702,6 +719,10 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                         if (!p.isCurrentMediaItemLive) FilaMenu(AppIcons.Velocidad, "Velocidad", vel(Ajustes.velocidad).substringBefore(" ")) { pagina = "velocidad" }
                         FilaMenu(AppIcons.Subtitulos, "Subtítulos", if (grupoTexto.isEmpty()) "No hay" else (subtitulos.firstOrNull { it.elegida } ?: subtitulos.first()).nombre) { pagina = "subtitulos" }
                         if (audios.size > 1) FilaMenu(AppIcons.Audio, "Pista de audio", audios.firstOrNull { it.elegida }?.nombre ?: "Original") { pagina = "audio" }
+                        if (p.isCurrentMediaItemLive) {
+                            FilaMenu(AppIcons.Velocidad, "Latencia del directo", Ajustes.nombreLatencia) { pagina = "latencia" }
+                            FilaInterruptor(AppIcons.Calidad, "Estadísticas", "Latencia con el streamer, buffer y conexión", Ajustes.estadisticasVivo, Ajustes::cambiarEstadisticasVivo)
+                        }
                         FilaMenu(AppIcons.Luna, "Temporizador", textoDormir()) { pagina = "dormir" }
                         if (pantallaCompleta) FilaMenu(AppIcons.Candado, "Bloquear pantalla", "Evita toques sin querer") { Bloqueo.activo = true; onCerrar() }
                         if (!p.isCurrentMediaItemLive && !Reproductor.esShort) FilaInterruptor(AppIcons.Refresh, "Repetir video", "Vuelve a empezar al terminar", Reproductor.repetir) { Reproductor.cambiarRepetir(it) }

@@ -178,12 +178,18 @@ object Reproductor {
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000).build())
             .setTrackSelectorFactory { ctx -> DefaultTrackSelector(ctx) }
         val p = armador.buildExoPlayer(ExoPlayer.Builder(app)
+            // Directos: si se corta por estar muy cerca del vivo, se aleja 1 s (no medio) para no cortarse otra vez enseguida.
+            .setLivePlaybackSpeedControl(androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl.Builder()
+                .setTargetLiveOffsetIncrementOnRebufferMs(1_000).build())
             .setHandleAudioBecomingNoisy(true) // pausa si desconectás los auriculares
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000))
         (p.trackSelector as? DefaultTrackSelector)?.let { selector = it }
+        p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onDroppedVideoFrames(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, n: Int, ms: Long) { cuadrosPerdidos += n }
+        })
         runCatching { precargador?.release() }
         precargador = armador.build()
         fuentesPrecarga.clear()
@@ -427,7 +433,10 @@ object Reproductor {
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
             aplicarPreferencias()
             if (!vivo && inicioMs > 0) p.setMediaSource(fuente, inicioMs) else p.setMediaSource(fuente)
-            p.setPlaybackSpeed(if (vivo || esShort) 1f else Ajustes.velocidad)
+            // En directos no se toca la velocidad: la ajusta ExoPlayer para mantenerse cerca del vivo.
+            if (!vivo) p.setPlaybackSpeed(if (esShort) 1f else Ajustes.velocidad)
+            else if (p.playbackParameters.speed != 1f) p.playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
+            cuadrosPerdidos = 0
             p.repeatMode = if (esShort || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.prepare()
             p.playWhenReady = true
@@ -590,6 +599,28 @@ object Reproductor {
         android.util.Log.i("MochiTube", "Precarga lista ${info.videoId}: video ${video?.iTag} audio ${audio?.iTag}")
     }
 
+    /**
+     * Qué tan cerca del streamer va el directo (Ajustes › Latencia en directos). ExoPlayer se mantiene a [targetOffset]
+     * del vivo acelerando o frenando un poquito (casi no se nota); si se corta, se aleja solo medio segundo por vez.
+     * Baja: lo más cerca posible (lo limita lo que dura cada pedazo del directo). Normal: lo que pide YouTube.
+     * Alta: 30 s atrás, con todo eso cargado por adelantado (aguanta cortes de red largos).
+     */
+    private fun configVivo(): MediaItem.LiveConfiguration = when (Ajustes.latenciaVivo) {
+        0 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(2_500).setMinOffsetMs(1_000).setMaxOffsetMs(20_000)
+            .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.05f).build()
+        2 -> MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(30_000).setMinOffsetMs(20_000)
+            .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build()
+        else -> MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build()
+    }
+
+    /** Cambió la latencia en Ajustes con un directo sonando: se vuelve a abrir en el vivo con la nueva. */
+    fun aplicarLatencia() {
+        if (player?.isCurrentMediaItemLive == true) reintentar()
+    }
+
+    /** Cuadros que se saltó el video desde que empezó este video (para las estadísticas). */
+    var cuadrosPerdidos by mutableStateOf(0); private set
+
     /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController), sin SABR. */
     private fun fuenteDe(info: MediaItemFormatInfo): MediaSource? {
         val datos = fuenteDatos(info)
@@ -616,9 +647,9 @@ object Reproductor {
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())
             }
             info.isLive && info.containsHlsUrl() ->
-                HlsMediaSource.Factory(datos).createMediaSource(item.setUri(info.hlsManifestUrl).build())
+                HlsMediaSource.Factory(datos).createMediaSource(item.setUri(info.hlsManifestUrl).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsDashUrl() ->
-                DashMediaSource.Factory(datos).createMediaSource(item.setUri(info.dashManifestUrl).build())
+                DashMediaSource.Factory(datos).createMediaSource(item.setUri(info.dashManifestUrl).setLiveConfiguration(configVivo()).build())
             info.containsUrlFormats() -> {
                 val url = info.createUrlList()?.firstOrNull() ?: return null
                 ProgressiveMediaSource.Factory(datos).createMediaSource(item.setUri(url).build())

@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.0.1 (in progress)
+## 2.1.0 (in progress)
 - A Shorts link (youtube.com/shorts/…) now opens in the Shorts tab, like YouTube, instead of the regular player.
 - Vertical videos get a taller player (up to 60 % of the screen) so they're not shrunk inside a 16:9 box.
+- Live streams: new «Latencia del directo» setting (Low / Normal / High). Low (the default) keeps you as close to the streamer as the connection allows, speeding up a little to catch up; High stays ~30 s behind with all of it buffered.
+- Live streams: Twitch-style stats box (latency to the streamer, buffer, target, speed, quality, connection, dropped frames). Turn it on in the ⚙ menu or by long-pressing «EN VIVO».
 - Fixed: swiping the mini player up now follows your finger and opens reliably (it often fell back down).
 - Fixed: in full screen, pulling down from the top edge to open the notifications no longer exits full screen; the same for the bottom edge.
 

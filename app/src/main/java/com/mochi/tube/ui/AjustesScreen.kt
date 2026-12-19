@@ -555,6 +555,22 @@ private fun Datos() {
                 fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
+    GrupoAjustes("Directos") {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text("Latencia con el streamer", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Qué tan cerca del vivo vas. En un directo, el buffer nunca puede ser más que la distancia al vivo: más cerca = menos video cargado por delante.",
+                color = Pal.Muted, fontSize = 12.5.sp, lineHeight = 16.sp)
+            Spacer(Modifier.height(12.dp))
+            Segmentado(listOf("Baja", "Normal", "Alta"), Ajustes.latenciaVivo, { Ajustes.cambiarLatenciaVivo(it); com.mochi.tube.player.Reproductor.aplicarLatencia() }, Modifier.fillMaxWidth())
+            Text(when (Ajustes.latenciaVivo) {
+                0 -> "Baja: lo más cerca posible (unos pocos segundos). Necesita buena conexión; si se corta seguido, usa Normal."
+                2 -> "Alta: unos 30 s atrás, con todo eso cargado. Aguanta cortes de red largos."
+                else -> "Normal: la distancia que pide YouTube para ese directo."
+            }, color = Pal.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        FilaInterruptorMochy(null, "Estadísticas en los directos", "Recuadro con la latencia, el buffer y la conexión. También se abre manteniendo apretado «EN VIVO».",
+            Ajustes.estadisticasVivo, Ajustes::cambiarEstadisticasVivo)
+    }
 }
 
 // ---------- Acerca de

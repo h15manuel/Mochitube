@@ -47,6 +47,10 @@ object Ajustes {
     var modoAmbiente by mutableStateOf(true); private set
     /** Cuánto carga por adelantado: 0 ahorro, 1 normal, 2 alto, 3 máximo. */
     var buffer by mutableStateOf(1); private set
+    /** Latencia en directos: 0 baja (lo más cerca del streamer), 1 normal (la que pide YouTube), 2 alta (más buffer). */
+    var latenciaVivo by mutableStateOf(0); private set
+    /** Recuadro con las estadísticas del directo (latencia, buffer, velocidad…), como en Twitch. */
+    var estadisticasVivo by mutableStateOf(false); private set
     /** Caché de video en disco, en MB (0 = sin caché). Se aplica al volver a abrir la app. */
     var cacheMb by mutableStateOf(150); private set
     var hdr by mutableStateOf(true); private set
@@ -88,6 +92,8 @@ object Ajustes {
         versionesPrueba = p.getBoolean("versiones_prueba", false)
         modoAmbiente = p.getBoolean("ambiente", true)
         buffer = p.getInt("buffer", 1)
+        latenciaVivo = p.getInt("latencia_vivo", 0)
+        estadisticasVivo = p.getBoolean("estadisticas_vivo", false)
         cacheMb = p.getInt("cache_mb", 150)
         hdr = p.getBoolean("hdr", true)
         autoplay = p.getBoolean("autoplay", true)
@@ -119,6 +125,12 @@ object Ajustes {
     fun cambiarShortsEnInicio(v: Boolean) { shortsEnInicio = v; p.edit().putBoolean("shorts_inicio", v).apply() }
     fun cambiarModoAmbiente(v: Boolean) { modoAmbiente = v; p.edit().putBoolean("ambiente", v).apply() }
     fun cambiarBuffer(v: Int) { buffer = v; p.edit().putInt("buffer", v).apply() }
+    fun cambiarLatenciaVivo(v: Int) { latenciaVivo = v; p.edit().putInt("latencia_vivo", v).apply() }
+    fun cambiarEstadisticasVivo(v: Boolean) { estadisticasVivo = v; p.edit().putBoolean("estadisticas_vivo", v).apply() }
+    /** Desde cuántos ms atrás del vivo se ofrece «Ir al directo» (según la latencia elegida). */
+    val umbralAtrasVivo: Long get() = when (latenciaVivo) { 0 -> 10_000L; 2 -> 45_000L; else -> 25_000L }
+    /** Nombre corto de la latencia elegida. */
+    val nombreLatencia: String get() = when (latenciaVivo) { 0 -> "Baja"; 2 -> "Alta"; else -> "Normal" }
     fun cambiarAutoplay(v: Boolean) { autoplay = v; p.edit().putBoolean("autoplay", v).apply() }
     fun cambiarHdr(v: Boolean) { hdr = v; p.edit().putBoolean("hdr", v).apply() }
     fun recordarBusqueda(q: String) {
