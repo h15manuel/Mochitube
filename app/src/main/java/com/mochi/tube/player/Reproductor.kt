@@ -227,6 +227,7 @@ object Reproductor {
                 val w = timeline.getWindow(p.currentMediaItemIndex, androidx.media3.common.Timeline.Window())
                 if (w.durationMs == C.TIME_UNSET || w.durationMs <= 0) return
                 saltoVivoPendiente = false
+                controlVivo.colchonUs = (pl.targetDurationUs * 6 / 10).coerceAtLeast(1_000_000L)
                 val atras = (pl.targetDurationUs / 1000 * 3 / 2).coerceAtLeast(2_500)
                 android.util.Log.i("MochiTube", "Directo: pedazos de ${pl.targetDurationUs / 1000} ms, salto a ${atras} ms del final de la ventana")
                 if (w.durationMs > atras) { controlVivo.ignorarProximoSalto = true; p.seekTo(w.durationMs - atras) }

@@ -30,6 +30,12 @@ class ControlVivo : LivePlaybackSpeedControl {
      */
     @Volatile var ignorarProximoSalto = false
 
+    /**
+     * Cuánto buffer guardar siempre (µs). Con pedazos de 5 s, apurarse hasta 1 s de buffer cortaba cada ~80 s (el pedazo
+     * siguiente llega de a 5 s): se guarda el 60 % de un pedazo, mínimo 1 s. Lo fija Reproductor al conocer el directo.
+     */
+    @Volatile var colchonUs = 1_000_000L
+
     private val objetivo: Long get() {
         val base = if (override != C.TIME_UNSET) override else ideal
         return if (base == C.TIME_UNSET) C.TIME_UNSET else base + castigo
@@ -39,7 +45,7 @@ class ControlVivo : LivePlaybackSpeedControl {
     val objetivoMs: Long get() = objetivo.let { if (it == C.TIME_UNSET) C.TIME_UNSET else it / 1000 }
 
     /** Directo nuevo (o reproductor nuevo): sin restos del anterior. */
-    fun reiniciar() { override = C.TIME_UNSET; castigo = 0L; ignorarProximoSalto = false }
+    fun reiniciar() { override = C.TIME_UNSET; castigo = 0L; ignorarProximoSalto = false; colchonUs = 1_000_000L }
 
     override fun setLiveConfiguration(c: MediaItem.LiveConfiguration) {
         ideal = if (c.targetOffsetMs != C.TIME_UNSET) Util.msToUs(c.targetOffsetMs) else C.TIME_UNSET
@@ -57,7 +63,7 @@ class ControlVivo : LivePlaybackSpeedControl {
     override fun getAdjustedPlaybackSpeed(liveOffsetUs: Long, bufferedDurationUs: Long): Float {
         val obj = objetivo
         if (obj == C.TIME_UNSET) return 1f
-        val t = maxOf(obj, liveOffsetUs - bufferedDurationUs + 1_000_000) // nunca menos de 1 s de buffer
+        val t = maxOf(obj, liveOffsetUs - bufferedDurationUs + colchonUs) // nunca menos que el colchón de buffer
         val err = (liveOffsetUs - t) / 1e6f
         if (abs(err) < 0.3f) return 1f
         // En pasos de 0,01×: cambiar la velocidad en cada vuelta hacía reajustar el audio sin parar.
