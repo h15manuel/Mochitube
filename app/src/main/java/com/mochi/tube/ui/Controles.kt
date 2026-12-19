@@ -306,8 +306,15 @@ fun ControlesVideo(
             Brush.verticalGradient(0f to Color(0x8C000000), 0.3f to Color(0x1A000000), 0.65f to Color(0x1A000000), 1f to Color(0xB3000000)),
         ))
         // Estadísticas del directo (⚙ › Estadísticas, o mantener apretado «EN VIVO»): siempre a la vista, aunque se escondan los controles.
-        if (vivo && Ajustes.estadisticasVivo) EstadisticasVivo(Modifier.align(Alignment.TopStart)
-            .padding(start = if (pantallaCompleta) 32.dp else 10.dp, top = if (pantallaCompleta) 76.dp else 48.dp))
+        if (vivo && Ajustes.estadisticasVivo) {
+            // En pantalla completa (o si el video es alto) el recuadro entero; en el reproductor chico, una franja arriba.
+            val compacto = !pantallaCompleta || maxHeight < 300.dp
+            EstadisticasVivo(
+                Modifier.align(Alignment.TopStart).padding(start = if (compacto) 10.dp else 32.dp, end = if (compacto) 10.dp else 0.dp,
+                    top = if (compacto) (if (pantallaCompleta) 72.dp else 46.dp) else 76.dp),
+                compacto = compacto, atenuado = visibles,
+            )
+        }
 
         AnimatedVisibility(cartel != null, Modifier.align(Alignment.TopCenter).padding(top = if (pantallaCompleta) 28.dp else 14.dp),
             enter = fadeIn(motion.spring()) + scaleIn(motion.bouncy(), 0.8f), exit = fadeOut(motion.spring()) + scaleOut(motion.spring(), 0.8f)) {
