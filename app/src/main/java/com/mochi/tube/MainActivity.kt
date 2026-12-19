@@ -206,7 +206,10 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         val id = Enlaces.idDeVideo(texto)
-        if (id != null) abrirVideo(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", Enlaces.segundoInicial(texto) * 1000L)
+        // Un enlace de Short (…/shorts/ID) se abre en la pestaña Shorts, como en YouTube.
+        if (id != null && Enlaces.esShort(texto)) abrir(Video(id, "", "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", 0L, null,
+            live = false, upcoming = false, shorts = true, watched = 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null))
+        else if (id != null) abrirVideo(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", Enlaces.segundoInicial(texto) * 1000L)
         else if (i.action == Intent.ACTION_SEND) irABuscar(texto.trim(), recordar = true)
     }
 
@@ -445,6 +448,12 @@ class MainActivity : ComponentActivity() {
                     val miniDer = if (horizontal) ancho - with(densidad) { (derSeguro + 24.dp).toPx() } else null
                     val miniIzq = miniDer?.let { it - with(densidad) { 380.dp.toPx() } }
                     var vista by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
+                    // Alto del video con la hoja abierta: 16:9, o más alto si el video es vertical (como en YouTube),
+                    // hasta el 60 % de la pantalla. En horizontal queda en 16:9.
+                    val alto169 = ancho * 9f / 16f
+                    val altoVideo by androidx.compose.animation.core.animateFloatAsState(
+                        maxOf(alto169, minOf(ancho / Reproductor.proporcion.coerceAtLeast(0.1f), alto * 0.6f)),
+                        androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f), label = "altoVideo")
                     val siguiente = datos.siguiente
                     fun arrastrar(dy: Float) { val d = hoja.deltaDedo(dy); scopeUi.launch { hoja.arrastrar(d) } }
                     fun soltar(velLocal: Float) {
@@ -458,6 +467,7 @@ class MainActivity : ComponentActivity() {
                         miniArriba = miniArriba,
                         arriba = superior,
                         miniIzq = miniIzq, miniDer = miniDer,
+                        altoVideo = altoVideo,
                         onTocarMini = { videoAbierto = true },
                         onAbierta = { _videoAbierto = it },
                         onCerrarVideo = { Reproductor.cerrar() },
@@ -465,7 +475,7 @@ class MainActivity : ComponentActivity() {
                         fondo = { FondoReproductor(datos, vista) },
                         cuerpo = {
                             CuerpoVideo(
-                                datos, altoArriba = with(densidad) { (superior + ancho * 9f / 16f).toDp() },
+                                datos, altoArriba = with(densidad) { (superior + altoVideo).toDp() },
                                 onOpen = ::abrir, onCanal = { id, n -> pila.add(Destino.Canal(id, n)); videoAbierto = false },
                                 onMinimizar = { videoAbierto = false },
                                 onArrastreAbajo = ::arrastrar, onSoltarAbajo = ::soltar,

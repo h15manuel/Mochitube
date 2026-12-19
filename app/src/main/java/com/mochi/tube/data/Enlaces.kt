@@ -12,6 +12,9 @@ object Enlaces {
     /** youtu.be/ID, watch?v=ID, /shorts/ID, /live/ID, /embed/ID. Null si el texto no trae un video. */
     fun idDeVideo(s: String): String? = id.find(s)?.groupValues?.get(1)
 
+    /** El enlace es de un Short (youtube.com/shorts/ID). */
+    fun esShort(s: String): Boolean = Regex("""/shorts/[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])""").containsMatchIn(s)
+
     /** Segundo de `t=` / `start=` del enlace (`t=90`, `t=90s`, `t=1m30s`, `t=1h2m3s`); 0 si no tiene. */
     fun segundoInicial(s: String): Long {
         val v = tiempo.find(s)?.groupValues?.get(1) ?: return 0

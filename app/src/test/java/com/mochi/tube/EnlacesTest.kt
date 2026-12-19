@@ -27,6 +27,14 @@ class EnlacesTest {
         assertNull(Enlaces.idDeVideo("https://youtu.be/abcdefghijklmnop"))
     }
 
+    @Test fun esShort() {
+        val id = "dQw4w9WgXcQ"
+        org.junit.Assert.assertTrue(Enlaces.esShort("https://youtube.com/shorts/$id?si=abc"))
+        org.junit.Assert.assertTrue(Enlaces.esShort("https://m.youtube.com/shorts/$id"))
+        org.junit.Assert.assertFalse(Enlaces.esShort("https://www.youtube.com/watch?v=$id"))
+        org.junit.Assert.assertFalse(Enlaces.esShort("https://youtu.be/$id"))
+    }
+
     @Test fun segundoInicial() {
         assertEquals(0L, Enlaces.segundoInicial("https://youtu.be/dQw4w9WgXcQ"))
         assertEquals(90L, Enlaces.segundoInicial("https://youtu.be/dQw4w9WgXcQ?t=90"))

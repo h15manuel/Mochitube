@@ -213,7 +213,10 @@ object Reproductor {
                 segmentos.firstOrNull { nuevo.positionMs >= it.startMs && nuevo.positionMs < it.endMs }?.let { ignorados += it }
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                if (videoSize.width > 0) vertical = videoSize.height > videoSize.width
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    vertical = videoSize.height > videoSize.width
+                    proporcion = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
                 // La calidad cambia sola (adaptativa) sin que cambien las pistas: se vuelve a leer la que se ve.
                 p.videoFormat?.let { ultimoVideo = it; calidadActual = textoCalidad(it) }
             }
@@ -318,6 +321,8 @@ object Reproductor {
     var calidadActual by mutableStateOf<String?>(null); private set
     /** El video es vertical (los Shorts se agrandan para llenar la pantalla). */
     var vertical by mutableStateOf(false); private set
+    /** Ancho / alto del video que suena (16:9 hasta saberlo). Con videos verticales el reproductor se alarga. */
+    var proporcion by mutableStateOf(16f / 9f); private set
 
     /**
      * Abre un video. Si es el mismo que ya suena, no lo corta. [inicioMs] es dónde empezar (lo que ya viste o el `t=`
@@ -334,7 +339,7 @@ object Reproductor {
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         guardarPosicion()
         actual = EnCurso(videoId, title, author, thumb)
-        segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
+        segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false; proporcion = 16f / 9f
         conectarSesion()
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }

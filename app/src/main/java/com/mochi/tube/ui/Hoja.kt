@@ -161,6 +161,8 @@ fun HojaReproductor(
     /** Bordes izquierdo y derecho del mini (px); null = centrado con los márgenes de la barra. */
     miniIzq: Float? = null,
     miniDer: Float? = null,
+    /** Alto del video con la hoja abierta (px); null = 16:9. Los videos verticales lo piden más alto. */
+    altoVideo: Float? = null,
     onTocarMini: () -> Unit,
     onAbierta: (Boolean) -> Unit,
     onCerrarVideo: () -> Unit,
@@ -202,7 +204,7 @@ fun HojaReproductor(
             val e = p
             val x = lerp(izq0 + 8f * px, 0f, e)
             val w = lerp(anchoMiniVideo, W, e)
-            val h = w * 9f / 16f
+            val h = lerp(altoMiniVideo, altoVideo ?: (W * 9f / 16f), e)
             val y = lerp(miniArriba + (altoMini - altoMiniVideo) / 2f, arriba, e)
             r.l = x; r.t = y; r.r = x + w; r.b = y + h
         }
@@ -263,7 +265,10 @@ fun HojaReproductor(
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                             tracker.addPosition(ch.uptimeMillis, ch.position)
                             if (!ch.pressed) {
-                                val v = tracker.calculateVelocity()
+                                val v0 = tracker.calculateVelocity()
+                                // Vertical: la velocidad del dedo en la PANTALLA (el mini se mueve con el dedo y, medida en
+                                // sus coordenadas, salía casi cero: soltar rápido hacia arriba no abría).
+                                val v = if (eje == 2) Offset(v0.x, hoja.velocidadDedo(v0.y)) else v0
                                 when (eje) {
                                     0 -> if (!ch.isConsumed) tocar()
                                     2 -> if (subio) {
@@ -307,8 +312,10 @@ fun HojaReproductor(
                                 1 -> { ch.consume(); scope.launch { hoja.lado.snapTo(hoja.lado.value + delta.x) } }
                                 2 -> {
                                     ch.consume()
-                                    if (subio) scope.launch { hoja.arrastrar(delta.y) }
-                                    else scope.launch { hoja.caida.snapTo((hoja.caida.value + delta.y).coerceAtLeast(0f)) }
+                                    // Lo que se movió el dedo en la pantalla: así la hoja lo sigue 1:1 (antes se quedaba atrás).
+                                    val dy = hoja.deltaDedo(delta.y)
+                                    if (subio) scope.launch { hoja.arrastrar(dy) }
+                                    else scope.launch { hoja.caida.snapTo((hoja.caida.value + dy).coerceAtLeast(0f)) }
                                 }
                             }
                         }

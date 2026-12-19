@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2.0.1 (in progress)
+- A Shorts link (youtube.com/shorts/…) now opens in the Shorts tab, like YouTube, instead of the regular player.
+- Vertical videos get a taller player (up to 60 % of the screen) so they're not shrunk inside a 16:9 box.
+- Fixed: swiping the mini player up now follows your finger and opens reliably (it often fell back down).
+- Fixed: in full screen, pulling down from the top edge to open the notifications no longer exits full screen; the same for the bottom edge.
 
 ## 2.0.0 — 2026-12-17
 - **New package `com.mochi.tube` and new signing key «mochi»** (shared by all Mochi Apps; the old key was exposed).

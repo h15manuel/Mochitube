@@ -243,6 +243,9 @@ fun ControlesVideo(
                     total += d
                     if (modo == 0 && total.getDistance() > slop) {
                         modo = when {
+                            // En pantalla completa, lo que empieza pegado al borde de arriba o de abajo es del sistema (bajar las
+                            // notificaciones, la barra de gestos): el video no se mueve ni sale de pantalla completa, como en YouTube.
+                            pantallaCompleta && (down.position.y < 44.dp.toPx() || down.position.y > size.height - 32.dp.toPx()) -> -1
                             // Con «Adelantar y retroceder» apagado (Control por gestos), deslizar de lado no hace nada.
                             kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f -> if (!Ajustes.gestosAdelantar || p == null || p.isCurrentMediaItemLive || p.duration <= 0) -1 else 1
                             !pantallaCompleta -> 4
