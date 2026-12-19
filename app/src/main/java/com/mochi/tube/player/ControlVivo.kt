@@ -28,7 +28,10 @@ class ControlVivo : LivePlaybackSpeedControl {
      * El próximo «objetivo por salto» lo causa la app (el salto cerca del vivo al abrir): ExoPlayer toma cualquier salto
      * como «quiero quedarme a esta distancia» y fijaba el objetivo ahí (9,9 s en vez de 5). Ese no cuenta; los tuyos sí.
      */
-    @Volatile var ignorarProximoSalto = false
+    @Volatile private var ignorarHasta = 0L
+
+    /** Lo llama la app justo antes de su salto: el objetivo que ExoPlayer saque de un salto en los próximos 2 s no cuenta. */
+    fun ignorarProximoSalto() { ignorarHasta = android.os.SystemClock.elapsedRealtime() + 2_000 }
 
     /**
      * Cuánto buffer guardar siempre (µs). Con pedazos de 5 s, apurarse hasta 1 s de buffer cortaba cada ~80 s (el pedazo
@@ -45,7 +48,7 @@ class ControlVivo : LivePlaybackSpeedControl {
     val objetivoMs: Long get() = objetivo.let { if (it == C.TIME_UNSET) C.TIME_UNSET else it / 1000 }
 
     /** Directo nuevo (o reproductor nuevo): sin restos del anterior. */
-    fun reiniciar() { override = C.TIME_UNSET; castigo = 0L; ignorarProximoSalto = false; colchonUs = 1_000_000L }
+    fun reiniciar() { override = C.TIME_UNSET; castigo = 0L; ignorarHasta = 0L; colchonUs = 1_000_000L }
 
     override fun setLiveConfiguration(c: MediaItem.LiveConfiguration) {
         ideal = if (c.targetOffsetMs != C.TIME_UNSET) Util.msToUs(c.targetOffsetMs) else C.TIME_UNSET
@@ -54,7 +57,9 @@ class ControlVivo : LivePlaybackSpeedControl {
     }
 
     override fun setTargetLiveOffsetOverrideUs(us: Long) {
-        if (us != C.TIME_UNSET && ignorarProximoSalto) { ignorarProximoSalto = false; override = C.TIME_UNSET; return }
+        // (Un aviso de «salto» de Android llega ANTES de que ExoPlayer lo procese: por eso una ventana de tiempo y no
+        // «borrar la marca al saltar», que la borraba antes de usarla y el objetivo quedaba fijo en 13,4 s.)
+        if (us != C.TIME_UNSET && android.os.SystemClock.elapsedRealtime() < ignorarHasta) { ignorarHasta = 0L; override = C.TIME_UNSET; return }
         override = us
     }
 

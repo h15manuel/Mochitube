@@ -213,8 +213,6 @@ object Reproductor {
             }
             override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, motivo: Int) {
                 if (motivo != Player.DISCONTINUITY_REASON_SEEK) return
-                // El salto ya pasó: si la app había pedido ignorarlo y no se consumió, que no se trague el próximo tuyo.
-                controlVivo.ignorarProximoSalto = false
                 if (saltoPropio) { saltoPropio = false; return }
                 // Volviste a mano a una parte marcada: esa no se saltea más en este video (como en SmartTube).
                 segmentos.firstOrNull { nuevo.positionMs >= it.startMs && nuevo.positionMs < it.endMs }?.let { ignorados += it }
@@ -230,7 +228,7 @@ object Reproductor {
                 controlVivo.colchonUs = (pl.targetDurationUs * 6 / 10).coerceAtLeast(1_000_000L)
                 val atras = (pl.targetDurationUs / 1000 * 3 / 2).coerceAtLeast(2_500)
                 android.util.Log.i("MochiTube", "Directo: pedazos de ${pl.targetDurationUs / 1000} ms, salto a ${atras} ms del final de la ventana")
-                if (w.durationMs > atras) { controlVivo.ignorarProximoSalto = true; p.seekTo(w.durationMs - atras) }
+                if (w.durationMs > atras) { controlVivo.ignorarProximoSalto(); p.seekTo(w.durationMs - atras) }
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
