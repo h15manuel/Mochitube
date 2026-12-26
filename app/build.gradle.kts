@@ -53,6 +53,8 @@ dependencies {
     implementation(project(":youtubeapi"))
     implementation(project(":interfaces"))
     implementation(project(":sharedutils"))
+    // Mochi Diseño: colores, letra y piezas de todas las Mochi Apps (la tele se arma entera con él).
+    implementation(project(":diseno"))
 
     val bom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(bom)

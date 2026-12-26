@@ -11,7 +11,7 @@ rootProject.name = "MochiTube"
 if (!file("nucleo/fuente/MediaServiceCore/youtubeapi").exists()) {
     throw GradleException("Falta el motor de SmartTube: corré mochi-tube/nucleo/fuentes.sh antes de compilar.")
 }
-include(":app", ":interfaces", ":youtubeapi", ":sharedutils", ":commonsio")
+include(":app", ":diseno", ":interfaces", ":youtubeapi", ":sharedutils", ":commonsio")
 project(":interfaces").projectDir = file("nucleo/interfaces")
 project(":youtubeapi").projectDir = file("nucleo/youtubeapi")
 project(":sharedutils").projectDir = file("nucleo/sharedutils")
