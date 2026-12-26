@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0 (in progress)
+- The same app now also installs on Android TV and TV boxes, including 32-bit ones, and shows up in the TV's menu.
+- On a TV, leaving the app always pauses the video.
+- Other apps can no longer change tabs or search inside Mochi Tube through a hidden test shortcut.
+
 ## 2.1.0 (in progress)
 - A Shorts link (youtube.com/shorts/…) now opens in the Shorts tab, like YouTube, instead of the regular player.
 - Vertical videos get a taller player (up to 60 % of the screen) so they're not shrunk inside a 16:9 box.

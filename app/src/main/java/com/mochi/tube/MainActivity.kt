@@ -62,6 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.mochi.tube.data.Ajustes
+import com.mochi.tube.data.Aparato
 import com.mochi.tube.data.Enlaces
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
@@ -191,15 +192,6 @@ class MainActivity : ComponentActivity() {
     private fun manejar(i: Intent?) {
         i ?: return
         if (i.getBooleanExtra(EXTRA_VER, false) && Reproductor.actual != null) { videoAbierto = true; return }
-        // Pedidos de qa/capturas.sh: «tab:subs», «buscar:texto», «video:ID».
-        i.getStringExtra("pedido")?.let { p ->
-            when {
-                p.startsWith("tab:") -> Tab.entries.firstOrNull { it.name.equals(p.removePrefix("tab:"), true) }?.let { tab = it; videoAbierto = false }
-                p.startsWith("buscar:") -> { irABuscar(p.removePrefix("buscar:"), recordar = false) }
-                p.startsWith("video:") -> abrirVideo(p.removePrefix("video:"), "", "", null)
-            }
-            return
-        }
         val texto = when (i.action) {
             Intent.ACTION_VIEW -> i.dataString
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
@@ -282,7 +274,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Los Shorts no van a ventana flotante (como en YouTube).
-    private fun puedePip() = Ajustes.pipAlSalir && Reproductor.actual != null && Reproductor.reproduciendo && !Reproductor.esShort
+    private fun puedePip() = !Aparato.esTele && Ajustes.pipAlSalir && Reproductor.actual != null && Reproductor.reproduciendo && !Reproductor.esShort
 
     private fun paramsPip(auto: Boolean): PictureInPictureParams = PictureInPictureParams.Builder()
         .setAspectRatio(if (Reproductor.vertical) Rational(9, 16) else Rational(16, 9))
@@ -317,7 +309,8 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) com.mochi.tube.data.ChatVivo.cerrar()
         // Sin «Segundo plano», al salir de la app (y sin ventana flotante) se pausa.
         // Los Shorts tampoco siguen sonando en segundo plano: son para mirar.
-        if ((!Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) Reproductor.player?.pause()
+        // En la tele, salir de la app siempre pausa: nada queda sonando detrás de otra app.
+        if ((Aparato.esTele || !Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) Reproductor.player?.pause()
     }
 
     // ---------- Interfaz ----------

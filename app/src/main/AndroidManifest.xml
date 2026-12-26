@@ -15,7 +15,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove"/>
     <uses-feature android:name="android.hardware.usb.host" android:required="false" tools:node="replace"/>
 
-    <application android:label="Mochi Tube" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+    <!-- Una sola APK para teléfono y tele: ninguna de las dos cosas es obligatoria. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+
+    <application android:label="Mochi Tube" android:icon="@mipmap/ic_launcher" android:banner="@drawable/banner" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/Tube" android:supportsRtl="false"
         android:name=".TubeApp" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
@@ -25,6 +29,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+                <!-- Aparece también en el menú de Android TV. -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
             <!-- Abrir enlaces de YouTube (o compartirlos) directo en Mochi Tube. -->
             <intent-filter>

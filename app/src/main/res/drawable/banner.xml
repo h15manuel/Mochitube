@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Imagen de la app en el menú de Android TV (320×180). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="@color/icon_bg"/><size android:width="320dp" android:height="180dp"/></shape></item>
+    <item android:drawable="@drawable/ic_fg" android:gravity="center" android:width="180dp" android:height="180dp"/>
+</layer-list>

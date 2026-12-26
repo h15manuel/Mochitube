@@ -248,7 +248,7 @@ fun FondoReproductor(datos: DatosVideo?, vista: PlayerView?) {
             RedImagen(a.thumb, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.4f; scaleY = 1.4f; alpha = 0.7f }
                 .blur(70.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle), anchoMax = 240, vacio = Color.Transparent)
         } else if (datos != null) Box(Modifier.fillMaxSize().background(datos.tint.copy(alpha = 0.35f)))
-        val ambiente = if (Ajustes.modoAmbiente) rememberAmbiente(vista) else null
+        val ambiente = if (Ajustes.modoAmbiente && !com.mochi.tube.data.Aparato.esTele) rememberAmbiente(vista) else null
         if (ambiente != null) LuzAmbiente(ambiente)
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.15f), 0.35f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.92f))))
