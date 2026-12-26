@@ -43,6 +43,7 @@ import com.mochi.diseno.Pal
 import com.mochi.diseno.ProgressLine
 import com.mochi.diseno.SectionTitle
 import com.mochi.diseno.anilloPortada
+import com.mochi.diseno.clickFoco
 import com.mochi.diseno.enFila
 import com.mochi.diseno.entraDondeEstaba
 import com.mochi.diseno.quedaEnLaFila
@@ -65,12 +66,17 @@ internal fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, ancho: Dp? = AnchoTarjeta, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
     val source = remember { MutableInteractionSource() }
     val foco = remember { FocusRequester() }
+    val propia = clave(v)
+    // Desde el reproductor no se cambia: al salir hay que volver a la tarjeta de la pantalla, no a un sugerido.
+    fun recordar() { if (!EstadoTele.viendo) { EstadoTele.volver = foco; EstadoTele.ultimaClave = propia } }
+    val recuperar = EstadoTele.recuperar == propia
+    LaunchedEffect(recuperar) { if (recuperar) { kotlinx.coroutines.delay(60); runCatching { foco.requestFocus() }; EstadoTele.recuperar = null } }
     val detalle = listOf(v.author, v.info).filter { it.isNotBlank() }.joinToString(" · ")
     Column(
         modifier.then(if (ancho != null) Modifier.width(ancho) else Modifier.fillMaxWidth()).focusRequester(foco)
             .semantics(mergeDescendants = true) { contentDescription = listOf(v.title, detalle, v.badge.orEmpty()).filter { it.isNotBlank() }.joinToString(". ") }
             .combinedClickable(interactionSource = source, indication = null,
-                onLongClick = { EstadoTele.volver = foco; EstadoTele.menu = v }, onClick = { EstadoTele.volver = foco; onClick() }),
+                onLongClick = { recordar(); EstadoTele.menu = v }, onClick = { recordar(); onClick() }),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).anilloPortada(source, Forma.Chica).clip(Forma.Chica).background(Pal.CardStrong)) {
@@ -119,7 +125,7 @@ fun FilaVideos(fila: FilaTele) {
 @Composable
 private fun FilaCargando(titulo: String) {
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 8.dp).semantics { contentDescription = "Cargando $titulo" },
+        Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 8.dp).semantics { contentDescription = "Cargando $titulo" }.clickFoco(Forma.Chica) {},
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) { repeat(4) { Box(Modifier.width(AnchoTarjeta).aspectRatio(16f / 9f).clip(Forma.Chica).background(Pal.Card)) } }
 }

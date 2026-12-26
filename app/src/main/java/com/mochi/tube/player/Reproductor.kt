@@ -114,7 +114,7 @@ object Reproductor {
         if (hasta < 0) return // se resuelve en onPlaybackStateChanged
         temporizador = scope.launch {
             delay(hasta - System.currentTimeMillis())
-            player?.pause(); dormirA = null
+            sonar(false); dormirA = null
         }
     }
 
@@ -123,11 +123,17 @@ object Reproductor {
     /** El temporizador «al terminar» ya actuó en este video: la reproducción automática no sigue. */
     var dormidoAlTerminar by mutableStateOf(false); private set
 
+    /** Pide sonar o pausar, también si todavía está cargando (se respeta al terminar de cargar). */
+    fun sonar(si: Boolean) {
+        quiereSonar = si
+        if (cargando) player?.playWhenReady = si else if (si != reproduciendo) { if (si) alternar() else player?.pause() }
+    }
+
     /** Play/pausa; si el video terminó, vuelve a empezar (con `play()` solo, ExoPlayer no hace nada al final). */
     fun alternar() {
         val p = player ?: return
         // Mientras carga no hay nada que pausar todavía: se recuerda lo que pediste y se respeta al terminar de cargar.
-        if (cargando) { quiereSonar = !quiereSonar; return }
+        if (cargando) { sonar(!quiereSonar); return }
         when {
             p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
             p.isPlaying -> p.pause()
@@ -203,6 +209,8 @@ object Reproductor {
                 // Al pausar (no en cada corte por buffer) se guarda dónde quedó en el historial de YouTube.
                 if (!isPlaying && p.playbackState == Player.STATE_READY) guardarPosicion()
             }
+            // Pausa que llega de afuera (audífonos, aviso, pantalla de bloqueo) mientras carga: también se respeta.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (cargando) quiereSonar = playWhenReady }
             override fun onPlayerError(e: PlaybackException) {
                 android.util.Log.w("MochiTube", "Error del reproductor", e)
                 reintentarOFallar(e)
@@ -397,6 +405,7 @@ object Reproductor {
         cargando = true; terminado = false; dormidoAlTerminar = false
         player?.stop()
         val p = asegurarPlayer(rearmar = true)
+        p.playWhenReady = quiereSonar
         // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada).
         val preparado = if (esShort) fuentesPrecarga[videoId]?.let { item -> runCatching { precargador?.getMediaSource(item) }.getOrNull() } else null
         if (preparado != null) {

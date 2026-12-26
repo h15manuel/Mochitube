@@ -67,7 +67,7 @@ class Pagina(private val pedir: suspend () -> Fila?) {
             val sig = r.getOrNull()
             if (sig != null) {
                 val ya = items.map { clave(it) }.toHashSet()
-                items.addAll(sig.items.filter { clave(it) !in ya })
+                items.addAll(sig.items.filter { clave(it) !in ya }.distinctBy { clave(it) })
                 ultima = sig
                 fin = sig.raw?.nextPageKey.isNullOrBlank()
             } else if (r.isFailure) errorMas = true // error de red: se puede reintentar

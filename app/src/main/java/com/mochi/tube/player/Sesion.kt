@@ -123,14 +123,15 @@ object Sesion {
             for (s in ESPERA downTo 1) {
                 falta = s
                 delay(1000)
-                if (!corresponde()) { falta = null; soltar(); return@launch }
+                if (!corresponde()) { falta = null; cuenta = null; soltar(); return@launch }
             }
-            falta = null
+            falta = null; cuenta = null
+            mantenerDespierto() // alcanza para pedir el siguiente con la pantalla apagada; vence solo
             pasarAlSiguiente()
         }
     }
 
-    private fun pararCuenta() { cuenta?.cancel(); cuenta = null; falta = null; soltar() }
+    private fun pararCuenta() { falta = null; val c = cuenta ?: return; cuenta = null; c.cancel(); soltar() }
 
     /** Con la pantalla apagada el procesador se duerme al terminar el video y la cuenta no avanzaría. Se suelta solo. */
     @SuppressLint("WakelockTimeout")

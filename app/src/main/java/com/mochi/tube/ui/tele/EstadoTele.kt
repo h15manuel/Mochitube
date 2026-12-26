@@ -41,6 +41,18 @@ object EstadoTele {
     var menu by mutableStateOf<Video?>(null)
     /** La tarjeta que se tocó: al volver del video, el foco cae ahí. */
     var volver: FocusRequester? = null
+    /** Clave de esa tarjeta, y las de cada página abierta: con Atrás, la pantalla se rearma y el foco la busca por aquí. */
+    var ultimaClave: String? = null
+    private val origenes = ArrayDeque<String?>()
+    var recuperar by mutableStateOf<String?>(null)
+
+    fun entrar(p: PaginaTele) { origenes.addLast(ultimaClave); volver = null; pila.add(p) }
+    fun atras(): Boolean {
+        if (pila.isEmpty()) return false
+        pila.removeAt(pila.lastIndex); volver = null; recuperar = origenes.removeLastOrNull()
+        return true
+    }
+    fun irA(t: TabTele) { pila.clear(); origenes.clear(); recuperar = null; volver = null; tab = t }
 
     private var filasDe: List<Fila>? = null
     private var filas: List<FilaTele> = emptyList()
@@ -66,8 +78,8 @@ object EstadoTele {
                 if (v.shorts) { Cola.alAbrir(id); Reproductor.abrir(id, v.title, v.author, v.thumb, short = true) } else Sesion.abrir(v)
                 viendo = true
             }
-            Video.Kind.CHANNEL -> { val c = v.channelId; pila.add(if (c != null) PaginaTele.Canal(c, v.title) else PaginaTele.Lista(v)); viendo = false }
-            Video.Kind.PLAYLIST -> { pila.add(PaginaTele.Lista(v)); viendo = false }
+            Video.Kind.CHANNEL -> { val c = v.channelId; entrar(if (c != null) PaginaTele.Canal(c, v.title) else PaginaTele.Lista(v)); viendo = false }
+            Video.Kind.PLAYLIST -> { entrar(PaginaTele.Lista(v)); viendo = false }
         }
     }
 
@@ -78,7 +90,7 @@ object EstadoTele {
         viendo = true
     }
 
-    fun buscar(texto: String) { cerrarVideo(); pila.clear(); tab = TabTele.BUSCAR; BusquedaTele.buscar(texto) }
+    fun buscar(texto: String) { cerrarVideo(); irA(TabTele.BUSCAR); BusquedaTele.buscar(texto) }
 
     fun cerrarVideo() { viendo = false; Reproductor.cerrar() }
 }

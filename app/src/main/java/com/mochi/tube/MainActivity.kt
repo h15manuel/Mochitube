@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity() {
         // Sin «Segundo plano», al salir de la app (y sin ventana flotante) se pausa.
         // Los Shorts tampoco siguen sonando en segundo plano: son para mirar.
         // En la tele, salir de la app siempre pausa: nada queda sonando detrás de otra app.
-        if ((Aparato.esTele || !Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) Reproductor.player?.pause()
+        if ((Aparato.esTele || !Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) { Reproductor.sonar(false); com.mochi.tube.player.Sesion.cancelarCuenta() }
     }
 
     // ---------- Interfaz ----------

@@ -37,6 +37,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +94,8 @@ fun Hoja(
             ventana?.setWindowAnimations(if (quieta) R.style.HojaQuieta else if (centrada) android.R.style.Animation_Dialog else R.style.Hoja)
         }
         val foco = remember { FocusRequester() }
+        // Tele: si la hoja se abrió con OK todavía apretado, ese OK no elige nada: hay que soltarlo y volver a apretar.
+        var okLimpio by remember { androidx.compose.runtime.mutableStateOf(false) }
         // Tele: el foco parte en la primera opción (en una pregunta, la que no cambia nada).
         LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(120); runCatching { foco.requestFocus() } } }
         var bajada by remember { mutableFloatStateOf(0f) }
@@ -105,6 +113,10 @@ fun Hoja(
             val forma = if (centrada) Forma.Tarjeta else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             Column(
                 Modifier
+                    .then(if (!tele) Modifier else Modifier.onPreviewKeyEvent { e ->
+                        if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) false
+                        else { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) okLimpio = true; !okLimpio }
+                    })
                     .padding(top = 24.dp, bottom = if (centrada) 24.dp else 0.dp)
                     .widthIn(max = if (tele) 520.dp else 560.dp).fillMaxWidth()
                     .onSizeChanged { alto = it.height.toFloat().coerceAtLeast(1f) }

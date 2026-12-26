@@ -30,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +72,7 @@ import com.mochi.tube.ui.RedImagen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 /** La app en la tele: menú arriba, la sección debajo y el video encima de todo. */
 @Composable
 fun TeleApp() {
@@ -80,36 +84,47 @@ fun TeleApp() {
         if (conCuenta && EstadoInicio.cargadoSinCuenta) EstadoInicio.cargar(true)
         if (conCuenta && EstadoBiblio.sinCuenta) EstadoBiblio.cargar(true)
     }
-    LaunchedEffect(Unit) { delay(150); if (!e.viendo) runCatching { menu.requestFocus() } }
-    // Al salir del video el foco vuelve a la tarjeta de donde saliste.
-    LaunchedEffect(e.viendo) { if (!e.viendo) e.volver?.let { delay(80); runCatching { it.requestFocus() } } }
+    val contenido = remember { FocusRequester() }
+    var conFoco by remember { mutableStateOf(false) }
+    var pedirMenu by remember { mutableStateOf(1) }
+    // Al abrir la app y al volver a Inicio, el foco parte en el menú (después de que la pantalla se arma).
+    LaunchedEffect(pedirMenu) { delay(120); if (!e.viendo) runCatching { menu.requestFocus() } }
+    // Nunca queda la pantalla sin foco: al volver del video va a la tarjeta de donde saliste; si lo que tenía el foco
+    // desapareció (cambió la página, terminó de cargar), a lo primero que haya.
+    LaunchedEffect(conFoco, e.viendo, e.menu == null) {
+        if (conFoco || e.viendo || e.menu != null) return@LaunchedEffect
+        delay(80); e.volver?.let { runCatching { it.requestFocus() } }
+        delay(250)
+        repeat(12) { n -> runCatching { (if (n == 11) menu else contenido).requestFocus() }; delay(300) }
+    }
     // El video se cerró por su cuenta (se apagó el Short, terminó la sesión): se vuelve a la lista.
     LaunchedEffect(Reproductor.actual == null) { if (Reproductor.actual == null) e.viendo = false }
     BackHandler(!e.viendo && (e.pila.isNotEmpty() || e.tab != TabTele.INICIO)) {
-        if (e.pila.isNotEmpty()) e.pila.removeAt(e.pila.lastIndex) else { e.tab = TabTele.INICIO; runCatching { menu.requestFocus() } }
+        if (!e.atras()) { e.irA(TabTele.INICIO); pedirMenu++ }
     }
     val guardados = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
-        Column(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }) {
+        Column(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
+            .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = Margen, end = Margen, top = 20.dp, bottom = 8.dp).volverAlElegido(menu).quedaEnLaFila(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 TabTele.entries.forEach { t ->
-                    Pill(t.nombre, e.tab == t, onClick = { e.pila.clear(); e.tab = t }, icono = t.icono, alEnfocar = true,
+                    Pill(t.nombre, e.tab == t, onClick = { e.irA(t) }, icono = t.icono, alEnfocar = true,
                         modifier = if (e.tab == t) Modifier.focusRequester(menu) else Modifier)
                 }
             }
             val pagina = e.pila.lastOrNull()
-            guardados.SaveableStateProvider((pagina ?: e.tab).toString()) {
+            Box(Modifier.fillMaxSize().focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider((pagina ?: e.tab).toString()) {
                 when (pagina) {
                     is PaginaTele.Canal -> CanalTele(pagina)
                     is PaginaTele.Lista -> {
                         val p = remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { pagina.video.raw?.let { Yt.abrirGrupo(it) } } }
                         GrillaVideos(p, pagina.video.title, "Esta lista está vacía.") { v -> Cola.poner(pagina.video.title, p.items.toList()); e.abrir(v) }
                     }
-                    PaginaTele.Cuenta -> CuentaTele { e.pila.remove(PaginaTele.Cuenta) }
+                    PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
                     null -> when (e.tab) {
                         TabTele.INICIO -> InicioTele()
                         TabTele.SUBS -> if (conCuenta) GrillaVideos(EstadoSubs.pagina, "Suscripciones", "Cuando tus canales suban algo, aparece aquí.")
@@ -119,7 +134,7 @@ fun TeleApp() {
                         TabTele.AJUSTES -> AjustesTele()
                     }
                 }
-            }
+            } }
         }
         if (e.viendo && Reproductor.actual != null) ReproductorTele()
         AvisoCorto(Modifier.align(Alignment.TopCenter))
@@ -178,7 +193,7 @@ private fun BuscarTele() {
     }
     LaunchedEffect(b.texto) {
         if (b.texto.isBlank() || b.texto == b.buscado) { sugerencias = emptyList(); return@LaunchedEffect }
-        delay(300); sugerencias = intentar { Yt.sugerenciasBusqueda(b.texto) }.getOrDefault(emptyList()).take(6)
+        delay(300); sugerencias = intentar { Yt.sugerenciasBusqueda(b.texto) }.getOrDefault(emptyList()).distinct().take(6)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(key = "campo") {
@@ -210,7 +225,7 @@ private fun FilaTexto(texto: String, detalle: String?, onClick: () -> Unit) {
 @Composable
 private fun SinCuenta(texto: String) {
     EmptyNote("Todavía no entras con tu cuenta", texto, Modifier.padding(horizontal = Margen, vertical = 8.dp)) {
-        PrimaryButton("Entrar con tu cuenta de YouTube", null, onClick = { EstadoTele.pila.add(PaginaTele.Cuenta) })
+        PrimaryButton("Entrar con tu cuenta de YouTube", null, onClick = { EstadoTele.entrar(PaginaTele.Cuenta) })
     }
 }
 
@@ -341,7 +356,7 @@ private fun MenuDelVideo() {
             })
         }
         val c = v.channelId
-        if (c != null && v.kind != com.mochi.tube.data.Video.Kind.CHANNEL) add(Accion("Ir al canal", AppIcons.Library) { cerrar(); EstadoTele.cerrarVideo(); EstadoTele.pila.add(PaginaTele.Canal(c, v.author)) })
+        if (c != null && v.kind != com.mochi.tube.data.Video.Kind.CHANNEL) add(Accion("Ir al canal", AppIcons.Library) { cerrar(); EstadoTele.cerrarVideo(); EstadoTele.entrar(PaginaTele.Canal(c, v.author)) })
     }
     HojaMenu(v.title, acciones, ::cerrar)
 }

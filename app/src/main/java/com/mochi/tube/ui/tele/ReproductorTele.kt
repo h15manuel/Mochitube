@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,6 +98,7 @@ fun ReproductorTele() {
     var destino by remember(actual.videoId) { mutableStateOf<Long?>(null) }   // a dónde se está adelantando
     var pos by remember(actual.videoId) { mutableLongStateOf(0L) }
     var dur by remember(actual.videoId) { mutableLongStateOf(0L) }
+    var conFoco by remember { mutableStateOf(false) }
     var okAbajo by remember { mutableStateOf(false) }
     var descartada by remember(actual.videoId) { mutableStateOf<Any?>(null) } // la parte opcional que no quisiste saltar
     val parte = r.opcionalAhora?.takeIf { it != descartada }
@@ -117,10 +119,14 @@ fun ReproductorTele() {
     LaunchedEffect(controles, tecla, r.reproduciendo, hoja) { if (controles && hoja.isEmpty() && r.reproduciendo) { delay(5000); controles = false } }
     // Quién tiene el foco: la cuenta del siguiente, el botón «Saltar», los controles o el video.
     val dueno = when { r.error != null -> "error"; falta != null -> "sigue"; controles -> "controles"; parte != null -> "saltar"; else -> "video" }
-    LaunchedEffect(dueno, hoja.isEmpty()) {
+    // Si lo enfocado desaparece (cambió el video y se fue la fila de sugeridos), se vuelve a pedir.
+    LaunchedEffect(dueno, hoja.isEmpty(), conFoco) {
         if (hoja.isNotEmpty()) return@LaunchedEffect
-        delay(60)
-        runCatching { when (dueno) { "sigue", "error" -> botonSigue; "controles" -> if (focoEnOpciones) botonOpciones else botonPausa; "saltar" -> botonSaltar; else -> raiz }.requestFocus() }
+        repeat(8) {
+            delay(60)
+            runCatching { when (dueno) { "sigue", "error" -> botonSigue; "controles" -> if (focoEnOpciones) botonOpciones else botonPausa; "saltar" -> botonSaltar; else -> raiz }.requestFocus() }
+            if (conFoco) return@LaunchedEffect
+        }
     }
 
     BackHandler {
@@ -135,15 +141,15 @@ fun ReproductorTele() {
     Box(
         Modifier.fillMaxSize().background(Pal.Bg)
             // El foco no se escapa a las pantallas de abajo.
-            .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+            .onFocusChanged { conFoco = it.hasFocus }.focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
             .onPreviewKeyEvent { e ->
                 val baja = e.type == KeyEventType.KeyDown
                 if (baja) tecla++
                 // Teclas de reproducción del control: valen siempre.
                 when (e.key) {
                     Key.MediaPlayPause -> { if (baja) r.alternar(); return@onPreviewKeyEvent true }
-                    Key.MediaPlay -> { if (baja && !r.reproduciendo) r.alternar(); return@onPreviewKeyEvent true }
-                    Key.MediaPause, Key.MediaStop -> { if (baja && r.reproduciendo) r.alternar(); return@onPreviewKeyEvent true }
+                    Key.MediaPlay -> { if (baja) r.sonar(true); return@onPreviewKeyEvent true }
+                    Key.MediaPause, Key.MediaStop -> { if (baja) r.sonar(false); return@onPreviewKeyEvent true }
                     Key.MediaFastForward -> { if (baja) adelantar(Ajustes.salto); return@onPreviewKeyEvent true }
                     Key.MediaRewind -> { if (baja) adelantar(-Ajustes.salto); return@onPreviewKeyEvent true }
                     Key.MediaNext -> { if (baja) Sesion.pasarAlSiguiente(actual.videoId); return@onPreviewKeyEvent true }
@@ -155,7 +161,7 @@ fun ReproductorTele() {
                         dueno == "saltar" -> false
                         // Se actúa al soltar: así ese mismo OK no aprieta el botón que acaba de aparecer.
                         baja -> { okAbajo = true; true }
-                        okAbajo -> { okAbajo = false; if (!r.cargando) r.alternar(); focoEnOpciones = false; controles = true; true }
+                        okAbajo -> { okAbajo = false; r.alternar(); focoEnOpciones = false; controles = true; true }
                         else -> true
                     }
                     Key.DirectionLeft -> { if (baja) adelantar(-Ajustes.salto); true }
@@ -185,7 +191,7 @@ fun ReproductorTele() {
             titulo = Sesion.ficha?.title ?: actual.title, autor = Sesion.ficha?.author ?: actual.author, soloBarra = !controles,
             pos = destino ?: pos, dur = dur, vivo = vivo, adelantando = destino != null,
             botonPausa = botonPausa, botonOpciones = botonOpciones, onAdelantar = ::adelantar, onOpciones = { hoja = "opciones" },
-            onCanal = { id, n -> salir(); EstadoTele.volver = null; EstadoTele.pila.add(PaginaTele.Canal(id, n)) },
+            onCanal = { id, n -> salir(); EstadoTele.entrar(PaginaTele.Canal(id, n)) },
         )
 
         if (parte != null && !controles && falta == null) GhostButton("Saltar ${nombreDeParte(parte.category)}", AppIcons.Avanza,
