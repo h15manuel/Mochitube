@@ -71,7 +71,7 @@ fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, ancho: Dp? = AnchoTarj
     fun recordar() { if (!EstadoTele.viendo) { EstadoTele.volver = foco; EstadoTele.ultimaClave = propia } }
     val recuperar = EstadoTele.recuperar == propia
     LaunchedEffect(recuperar) { if (recuperar) { kotlinx.coroutines.delay(60); runCatching { foco.requestFocus() }; EstadoTele.recuperar = null } }
-    val detalle = listOf(v.author, v.info).filter { it.isNotBlank() }.joinToString(" · ")
+    val detalle = com.mochi.tube.data.Enlaces.lineaInfo(v.author, v.info)
     Column(
         modifier.then(if (ancho != null) Modifier.width(ancho) else Modifier.fillMaxWidth()).focusRequester(foco)
             .semantics(mergeDescendants = true) { contentDescription = listOf(v.title, detalle, v.badge.orEmpty()).filter { it.isNotBlank() }.joinToString(". ") }
@@ -86,7 +86,7 @@ fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, ancho: Dp? = AnchoTarj
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Forma.Completa).background(Pal.Velo).padding(horizontal = 8.dp, vertical = 2.dp))
             if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomStart), height = 4.dp)
         }
-        Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
