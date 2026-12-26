@@ -6,6 +6,7 @@ import com.mochi.tube.data.Aparato
 import com.mochi.tube.data.Imagenes
 import com.mochi.tube.data.Yt
 import com.mochi.tube.player.Reproductor
+import com.mochi.tube.player.Sesion
 
 class TubeApp : Application() {
     override fun onCreate() {
@@ -15,5 +16,6 @@ class TubeApp : Application() {
         Imagenes.init(this)
         Yt.init(this)
         Reproductor.init(this)
+        Sesion.init(this)
     }
 }

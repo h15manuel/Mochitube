@@ -90,6 +90,12 @@ object Enlaces {
         return vistos.joinToString(" · ")
     }
 
+    /** Qué suena después de [actual]: lo que agregaste a la cola, el próximo de la lista o el primer sugerido normal. */
+    fun elegirSiguiente(actual: String, agregados: List<Video>, lista: List<Video>, sugeridos: List<Video>): Video? =
+        agregados.firstOrNull { it.id != actual }
+            ?: siguienteEnCola(lista, actual)
+            ?: sugeridos.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts && !it.live && !it.upcoming && it.id != null && it.id != actual }
+
     /** El que sigue a [actual] en una lista (cola): el próximo video normal después de él, o null. */
     fun siguienteEnCola(cola: List<Video>, actual: String): Video? {
         val i = cola.indexOfFirst { it.id == actual }
@@ -103,7 +109,10 @@ object Enlaces {
  * la reproducción automática sigue con el próximo de la lista en vez de una sugerencia de YouTube.
  */
 object Cola {
-    var videos: List<Video> = emptyList(); private set
+    /** Se avisa cada vez que cambia (la reproducción automática vuelve a mirar qué sigue). */
+    internal var alCambiar: (() -> Unit)? = null
+
+    var videos by androidx.compose.runtime.mutableStateOf<List<Video>>(emptyList()); private set
     var nombre: String = ""; private set
     private var recienPuesta = false
 
@@ -113,9 +122,9 @@ object Cola {
     /** Lo que marcaste con «Reproducir a continuación» (va antes que la lista y las sugerencias). */
     var agregados by androidx.compose.runtime.mutableStateOf<List<Video>>(emptyList()); private set
 
-    fun agregarSiguiente(v: Video) { agregados = listOf(v) + agregados.filter { it.id != v.id } }
-    fun agregarAlFinal(v: Video) { agregados = agregados.filter { it.id != v.id } + v }
-    fun quitar(id: String?) { agregados = agregados.filter { it.id != id } }
+    fun agregarSiguiente(v: Video) { agregados = listOf(v) + agregados.filter { it.id != v.id }; alCambiar?.invoke() }
+    fun agregarAlFinal(v: Video) { agregados = agregados.filter { it.id != v.id } + v; alCambiar?.invoke() }
+    fun quitar(id: String?) { agregados = agregados.filter { it.id != id }; alCambiar?.invoke() }
 
     /** Al abrir un video: si no vino de la lista ni es parte de ella (el próximo de la cola), la cola se vacía. */
     fun alAbrir(id: String?) {

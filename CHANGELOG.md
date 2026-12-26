@@ -2,6 +2,8 @@
 
 ## 3.0.0 (in progress)
 - The same app now also installs on Android TV and TV boxes, including 32-bit ones, and shows up in the TV's menu.
+- Autoplay now also moves on to the next video with the screen off or the app in the background.
+- Pausing while a video is still loading is respected, and «Reintentar» goes back to the minute you were at.
 - On a TV, leaving the app always pauses the video.
 - Other apps can no longer change tabs or search inside Mochi Tube through a hidden test shortcut.
 

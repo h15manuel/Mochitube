@@ -1,0 +1,30 @@
+package com.mochi.tube
+
+import com.mochi.tube.data.Enlaces
+import com.mochi.tube.data.Video
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SiguienteTest {
+    private fun v(id: String?, shorts: Boolean = false, live: Boolean = false, upcoming: Boolean = false, kind: Video.Kind = Video.Kind.VIDEO) =
+        Video(id, id.orEmpty(), "", "", null, 0L, null, live, upcoming, shorts, 0, null, null, kind, null)
+
+    @Test fun loAgregadoVaPrimero() =
+        assertEquals("cola", Enlaces.elegirSiguiente("a", listOf(v("cola")), listOf(v("a"), v("lista")), listOf(v("sug")))?.id)
+
+    @Test fun despuesLaLista() =
+        assertEquals("lista", Enlaces.elegirSiguiente("a", emptyList(), listOf(v("a"), v("lista")), listOf(v("sug")))?.id)
+
+    @Test fun alFinalDeLaListaSigueUnSugerido() =
+        assertEquals("sug", Enlaces.elegirSiguiente("b", emptyList(), listOf(v("a"), v("b")), listOf(v("sug")))?.id)
+
+    @Test fun nuncaRepiteElQueSuena() =
+        assertNull(Enlaces.elegirSiguiente("a", listOf(v("a")), listOf(v("a")), listOf(v("a"))))
+
+    @Test fun saltaShortsDirectosCanalesYSinId() =
+        assertEquals("ok", Enlaces.elegirSiguiente("a", emptyList(), emptyList(), listOf(
+            v("s", shorts = true), v("l", live = true), v("u", upcoming = true), v("c", kind = Video.Kind.CHANNEL), v(null), v("ok")))?.id)
+
+    @Test fun sinNadaNoHaySiguiente() = assertNull(Enlaces.elegirSiguiente("a", emptyList(), emptyList(), emptyList()))
+}

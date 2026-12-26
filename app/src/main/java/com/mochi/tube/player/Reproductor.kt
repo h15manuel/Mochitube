@@ -126,6 +126,8 @@ object Reproductor {
     /** Play/pausa; si el video terminó, vuelve a empezar (con `play()` solo, ExoPlayer no hace nada al final). */
     fun alternar() {
         val p = player ?: return
+        // Mientras carga no hay nada que pausar todavía: se recuerda lo que pediste y se respeta al terminar de cargar.
+        if (cargando) { quiereSonar = !quiereSonar; return }
         when {
             p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
             p.isPlaying -> p.pause()
@@ -210,6 +212,7 @@ object Reproductor {
                 terminado = estado == Player.STATE_ENDED
                 // «Al terminar el video»: no sigue con el próximo (la reproducción automática lo respeta).
                 if (terminado && dormirA == -1L) dormirA = null.also { dormidoAlTerminar = true }
+                Sesion.revisar()
             }
             override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, motivo: Int) {
                 if (motivo != Player.DISCONTINUITY_REASON_SEEK) return
@@ -316,6 +319,10 @@ object Reproductor {
     // ---------- Abrir videos ----------
 
     private var reintentos = 0
+    /** Lo último que pediste: sonar o quedar en pausa. Cargar y reintentar lo respetan. */
+    private var quiereSonar = true
+    /** Desde dónde se pidió empezar: si falla antes de sonar, «Reintentar» vuelve ahí y no al principio. */
+    private var inicioPedido = 0L
 
     /** Abre un video. Si es el mismo que ya suena, no lo corta. */
     /** Lo que suena es un Short (se repite en bucle y no va al mini reproductor). */
@@ -357,11 +364,13 @@ object Reproductor {
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         guardarPosicion()
         actual = EnCurso(videoId, title, author, thumb)
+        quiereSonar = true; inicioPedido = if (short) 0L else inicioMs.coerceAtLeast(0L)
         segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
         conectarSesion()
+        Sesion.alAbrir(videoId)
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
-        cargar(videoId, if (short) 0L else inicioMs.coerceAtLeast(0L))
+        cargar(videoId, inicioPedido)
     }
 
     /** Abierto desde un enlace, el video no trae título ni canal: se completan cuando llega la ficha. */
@@ -375,13 +384,13 @@ object Reproductor {
     /** Reintenta desde donde se cortó (o desde el principio si no llegó a sonar). */
     fun reintentar() {
         val a = actual ?: return
-        error = null; reintentos = 0
+        error = null; reintentos = 0; quiereSonar = true
         cargar(a.videoId, posicionDe(a.videoId))
     }
 
     /** Posición del video [videoId] en el reproductor, si es el que está cargado. */
     private fun posicionDe(videoId: String): Long =
-        player?.takeIf { it.currentMediaItem?.mediaId == videoId && !it.isCurrentMediaItemLive }?.currentPosition ?: 0L
+        player?.takeIf { it.currentMediaItem?.mediaId == videoId && !it.isCurrentMediaItemLive }?.currentPosition?.takeIf { it > 0 } ?: inicioPedido
 
     private fun cargar(videoId: String, inicioMs: Long = 0L) {
         carga?.cancel()
@@ -453,7 +462,7 @@ object Reproductor {
             saltoVivoPendiente = vivo
             p.repeatMode = if (esShort || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.prepare()
-            p.playWhenReady = true
+            p.playWhenReady = quiereSonar
             cargando = false
             vigilar()
             if (Ajustes.sponsorBlock && !vivo) {
@@ -483,6 +492,7 @@ object Reproductor {
         if (reintentos++ < 2) {
             // Los enlaces de YouTube vencen o un cliente deja de andar: pedir los formatos de nuevo (y con otro cliente).
             Yt.probarOtroCliente()
+            quiereSonar = player?.playWhenReady ?: true // si estaba en pausa, sigue en pausa
             cargar(id, posicionDe(id))
         } else {
             cargando = false
@@ -727,6 +737,7 @@ object Reproductor {
         carga?.cancel(); vigilancia?.cancel(); precarga?.cancel()
         player?.stop(); player?.clearMediaItems()
         cargando = false; actual = null; error = null; segmentos = emptyList(); esShort = false
+        Sesion.alCerrar()
     }
 }
 

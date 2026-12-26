@@ -93,6 +93,7 @@ import com.mochi.tube.data.Ficha
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
 import com.mochi.tube.player.Reproductor
+import com.mochi.tube.player.Sesion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -150,38 +151,22 @@ class DatosVideo(
 )
 
 /**
- * Carga la ficha del video que suena y arma la reproducción automática. Vive UNA sola vez (en la hoja), así la cuenta
- * regresiva no se duplica entre la hoja y la pantalla completa.
+ * Junta lo que las partes del video miran de [Sesion] (ficha, siguiente, cuenta) y el color de la miniatura. Se llama UNA
+ * sola vez, en la hoja.
  */
 @Composable
 fun rememberDatosVideo(onOpen: (Video) -> Unit): DatosVideo? {
     val a = Reproductor.actual ?: return null
-    // La ficha queda guardada mientras suena el mismo video: al reabrir desde el mini se ve al tiro.
-    var ficha by remember(a.videoId) { mutableStateOf(FichaGuardada.de(a.videoId)) }
-    var fichaFallo by remember(a.videoId) { mutableStateOf(false) }
-    var fichaIntento by remember(a.videoId) { mutableStateOf(0) }
     var tint by remember { mutableStateOf(Color(0xFF3A3A40)) }
-    LaunchedEffect(a.videoId, fichaIntento) {
-        fichaFallo = false
-        if (ficha != null && fichaIntento == 0) return@LaunchedEffect
-        ficha = runCatching { Yt.ficha(a.videoId) }.getOrNull()
-        ficha?.let { FichaGuardada.guardar(a.videoId, it) }
-        fichaFallo = ficha == null
-        ficha?.let {
-            Reproductor.completarDatos(a.videoId, it.title, it.author)
-            if (Reproductor.actual?.videoId == a.videoId) Reproductor.capitulos = com.mochi.tube.data.Enlaces.capitulos(it.description.orEmpty())
-        }
-    }
     // Color de la miniatura para teñir el fondo del reproductor.
     LaunchedEffect(a.thumb) { a.thumb?.let { com.mochi.tube.data.Imagenes.cargar(it) }?.let { tint = colorDe(it) } }
-    // Lo que sigue al terminar: el próximo de la lista de la que vino, o el primer video normal de «A continuación».
-    val deLista = com.mochi.tube.data.Enlaces.siguienteEnCola(com.mochi.tube.data.Cola.videos, a.videoId)
-    val siguiente = com.mochi.tube.data.Cola.agregados.firstOrNull { it.id != a.videoId } ?: deLista ?: ficha?.suggestions.orEmpty().flatMap { it.items }
-        .firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts && !it.live && !it.upcoming && it.id != a.videoId }
-    val auto = rememberSiguienteAuto(siguiente, onOpen, if (deLista != null) com.mochi.tube.data.Cola.nombre else null)
+    // La ficha, el siguiente y la cuenta viven en Sesion: aquí solo se miran.
+    val siguiente = Sesion.siguiente
+    val falta = Sesion.falta
+    val auto = if (falta != null && siguiente != null) Siguiente(siguiente, falta, { onOpen(siguiente) }, Sesion::cancelarCuenta, Sesion.listaDelSiguiente) else null
     return DatosVideo(
-        a.videoId, ficha, fichaFallo, { fichaIntento++ },
-        { f -> ficha = f; FichaGuardada.guardar(a.videoId, f) }, siguiente, auto, tint,
+        a.videoId, Sesion.ficha, Sesion.fichaFallo, Sesion::reintentarFicha,
+        { f -> Sesion.cambiarFicha(a.videoId) { f } }, siguiente, auto, tint,
     )
 }
 
@@ -555,7 +540,7 @@ private fun Acciones(videoId: String, f: Ficha?) {
                     antes == 1 -> Yt.meGusta(videoId, false)
                     antes == 2 -> Yt.noMeGusta(videoId, false)
                 }
-            }.onSuccess { FichaGuardada.cambiar(videoId) { it.copy(likeStatus = nuevo) } }
+            }.onSuccess { Sesion.cambiarFicha(videoId) { it.copy(likeStatus = nuevo) } }
                 .onFailure { estado = antes; toast(ctx, "No pude guardarlo. Prueba de nuevo.") }
         }
     }
@@ -792,25 +777,6 @@ internal fun suscriptores(s: String): String =
 /** Cuenta regresiva de la reproducción automática: [video] a abrir, segundos que [falta], [cancelar]. */
 class Siguiente(val video: Video, val falta: Int, val ver: () -> Unit, val cancelar: () -> Unit, val lista: String?)
 
-/**
- * Reproducción automática: al terminar el video cuenta 5 s y abre el primero de «A continuación». Vive en la pantalla del
- * video (no en la lista), así sigue contando aunque la lista esté bajada. Null si no corresponde.
- */
-@Composable
-private fun rememberSiguienteAuto(siguiente: Video?, onOpen: (Video) -> Unit, lista: String? = null): Siguiente? {
-    val a = Reproductor.actual ?: return null
-    var cancelado by remember(a.videoId) { mutableStateOf(false) }
-    val activo = Reproductor.terminado && Ajustes.autoplay && siguiente != null && !cancelado && !Reproductor.esShort && !Reproductor.dormidoAlTerminar
-    var falta by remember(a.videoId) { mutableStateOf(5) }
-    LaunchedEffect(activo, siguiente?.id) {
-        if (!activo || siguiente == null) return@LaunchedEffect
-        falta = 5
-        while (falta > 0) { delay(1000); falta-- }
-        onOpen(siguiente)
-    }
-    return if (activo && siguiente != null) Siguiente(siguiente, falta, { onOpen(siguiente) }, { cancelado = true }, lista) else null
-}
-
 /** Tarjetita «A continuación en 5 s» con la miniatura: tocarla abre el video ya; «Cancelar» la saca. */
 @Composable
 private fun TarjetaSiguiente(s: Siguiente?, modifier: Modifier) {
@@ -833,16 +799,6 @@ private fun TarjetaSiguiente(s: Siguiente?, modifier: Modifier) {
             }
         }
     }
-}
-
-/** La última ficha cargada (una sola, la del video que suena), para no pedirla de nuevo al reabrir la hoja. */
-private object FichaGuardada {
-    private var id: String? = null
-    private var ficha: Ficha? = null
-    fun de(videoId: String): Ficha? = if (id == videoId) ficha else null
-    fun guardar(videoId: String, f: Ficha) { id = videoId; ficha = f }
-    /** Me gusta o suscripción cambiados: la copia guardada también, para que al reabrir no vuelva lo viejo. */
-    fun cambiar(videoId: String, cambio: (Ficha) -> Ficha) { if (id == videoId) ficha = ficha?.let(cambio) }
 }
 
 // ------------------------------------------------------------ Comentarios (leer, escribir y responder)
