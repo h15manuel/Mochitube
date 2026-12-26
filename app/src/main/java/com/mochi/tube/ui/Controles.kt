@@ -613,28 +613,16 @@ private fun BarraProgreso(
 }
 
 /** Una opción de una pista (calidad, audio o subtítulo). */
-private data class Opcion(val nombre: String, val elegida: Boolean, val aplicar: () -> Unit)
+internal data class Opcion(val nombre: String, val elegida: Boolean, val aplicar: () -> Unit)
 
-private fun opcionesLatencia() = listOf(
-    0 to "Baja (lo más cerca del streamer)",
-    1 to "Normal (la que pide YouTube)",
-    2 to "Alta (más buffer, menos cortes)",
-).map { (n, t) -> Opcion(t, Ajustes.latenciaVivo == n) { if (Ajustes.latenciaVivo != n) { Ajustes.cambiarLatenciaVivo(n); Reproductor.aplicarLatencia() } } }
+/** Todo lo que se puede elegir del video que suena. Lo usan la hoja del teléfono y las opciones de la tele. */
+internal class OpcionesVideo(val calidades: List<Opcion>, val audios: List<Opcion>, val subtitulos: List<Opcion>, val velocidades: List<Opcion>, val dormir: List<Opcion>, val hayTexto: Boolean)
 
-/**
- * Hoja de abajo con los ajustes del video que suena, como lista (Calidad, Velocidad, Subtítulos, Pista de audio,
- * Volumen estable, Modo ambiente). Cada fila abre su página con las opciones; se cambia con un deslizamiento suave.
- */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+private fun vel(v: Float) = (if (v % 1f == 0f) v.toInt().toString() else v.toString().replace('.', ',')) + "×" + if (v == 1f) " (normal)" else ""
+
 @OptIn(UnstableApi::class)
-@Composable
-private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
-    val p = Reproductor.player ?: return onCerrar()
-    var version by remember { mutableIntStateOf(0) } // sube al elegir algo, para volver a leer las pistas
-    var pagina by remember { mutableStateOf("") }
+internal fun opcionesDeVideo(p: androidx.media3.exoplayer.ExoPlayer, pistas: androidx.media3.common.Tracks): OpcionesVideo {
     val params = p.trackSelectionParameters
-    val pistas = remember(version, p.currentTracks) { p.currentTracks }
-
     // Calidad: una opción por altura.
     val grupoVideo = pistas.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
     // Una opción por calidad: altura, 60 fps y HDR (como YouTube: «1080p60 HDR»).
@@ -685,7 +673,6 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
         }
     }.sortedBy { it.nombre.contains("automátic") }
 
-    fun vel(v: Float) = (if (v % 1f == 0f) v.toInt().toString() else v.toString().replace('.', ',')) + "×" + if (v == 1f) " (normal)" else ""
     val ahoraDormir = Reproductor.dormirA
     val dormirOpciones = listOf(
         Opcion("Desactivado", ahoraDormir == null) { Reproductor.dormir(null) },
@@ -693,6 +680,30 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
     ) + listOf(15, 30, 45, 60, 90).map { m -> Opcion("En $m minutos", false) { Reproductor.dormir(m) } }
 
     val velocidades = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map { v -> Opcion(vel(v), Ajustes.velocidad == v) { Reproductor.velocidad(v) } }
+    return OpcionesVideo(calidades, audios, subtitulos, velocidades, dormirOpciones, grupoTexto.isNotEmpty())
+}
+
+private fun opcionesLatencia() = listOf(
+    0 to "Baja (lo más cerca del streamer)",
+    1 to "Normal (la que pide YouTube)",
+    2 to "Alta (más buffer, menos cortes)",
+).map { (n, t) -> Opcion(t, Ajustes.latenciaVivo == n) { if (Ajustes.latenciaVivo != n) { Ajustes.cambiarLatenciaVivo(n); Reproductor.aplicarLatencia() } } }
+
+/**
+ * Hoja de abajo con los ajustes del video que suena, como lista (Calidad, Velocidad, Subtítulos, Pista de audio,
+ * Volumen estable, Modo ambiente). Cada fila abre su página con las opciones; se cambia con un deslizamiento suave.
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
+    val p = Reproductor.player ?: return onCerrar()
+    var version by remember { mutableIntStateOf(0) } // sube al elegir algo, para volver a leer las pistas
+    var pagina by remember { mutableStateOf("") }
+    val pistas = remember(version, p.currentTracks) { p.currentTracks }
+
+    val o = opcionesDeVideo(p, pistas)
+    val calidades = o.calidades; val audios = o.audios; val subtitulos = o.subtitulos; val velocidades = o.velocidades; val dormirOpciones = o.dormir
 
     ModalBottomSheet(onDismissRequest = onCerrar, containerColor = Color(0xFF141416), contentColor = Pal.Text,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -713,7 +724,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                         nota = if (calidades.size <= 2) "YouTube dio una sola calidad para este video." else "Automática elige según tu conexión. El tope por defecto está en Ajustes › Reproducción.")
                     "velocidad" -> PaginaOpciones("Velocidad", velocidades, { pagina = "" }, ::elegir)
                     "subtitulos" -> PaginaOpciones("Subtítulos", subtitulos, { pagina = "" }, ::elegir,
-                        nota = if (grupoTexto.isEmpty()) "Este video no tiene subtítulos." else null)
+                        nota = if (!o.hayTexto) "Este video no tiene subtítulos." else null)
                     "latencia" -> PaginaOpciones("Latencia del directo", opcionesLatencia(), { pagina = "" }, ::elegir,
                         nota = "Baja va lo más cerca posible del streamer, pero necesita buena conexión: si se corta seguido, usa Normal o Alta. " +
                             "Alta va unos 30 s atrás con todo eso cargado, así aguanta cortes de red. El cambio vuelve a abrir el directo.")
@@ -733,7 +744,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                     else -> {
                         if (calidades.size > 1) FilaMenu(AppIcons.Calidad, "Calidad", (calidades.firstOrNull { it.elegida } ?: calidades.first()).nombre) { pagina = "calidad" }
                         if (!p.isCurrentMediaItemLive) FilaMenu(AppIcons.Velocidad, "Velocidad", vel(Ajustes.velocidad).substringBefore(" ")) { pagina = "velocidad" }
-                        FilaMenu(AppIcons.Subtitulos, "Subtítulos", if (grupoTexto.isEmpty()) "No hay" else (subtitulos.firstOrNull { it.elegida } ?: subtitulos.first()).nombre) { pagina = "subtitulos" }
+                        FilaMenu(AppIcons.Subtitulos, "Subtítulos", if (!o.hayTexto) "No hay" else (subtitulos.firstOrNull { it.elegida } ?: subtitulos.first()).nombre) { pagina = "subtitulos" }
                         if (audios.size > 1) FilaMenu(AppIcons.Audio, "Pista de audio", audios.firstOrNull { it.elegida }?.nombre ?: "Original") { pagina = "audio" }
                         if (p.isCurrentMediaItemLive) {
                             FilaMenu(AppIcons.Velocidad, "Latencia del directo", Ajustes.nombreLatencia) { pagina = "latencia" }

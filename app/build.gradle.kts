@@ -77,6 +77,9 @@ dependencies {
     implementation("androidx.media3:media3-database:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
 
+    // Código QR para entrar con la cuenta en la tele.
+    implementation("com.google.zxing:core:3.5.3")
+
     // Pruebas de JVM (lo que no depende de Android: enlaces, textos, arreglo del MPD).
     testImplementation("junit:junit:4.13.2")
 }

@@ -91,6 +91,8 @@ import com.mochi.tube.ui.SuscripcionesScreen
 import com.mochi.tube.ui.VincularDialog
 import com.mochi.tube.ui.VistaVideo
 import com.mochi.tube.ui.toast
+import com.mochi.tube.ui.tele.EstadoTele
+import com.mochi.tube.ui.tele.TeleApp
 import kotlinx.coroutines.launch
 import com.mochi.tube.ui.*
 import androidx.compose.animation.slideInHorizontally
@@ -157,7 +159,12 @@ class MainActivity : ComponentActivity() {
                 val sinAnimaciones = remember {
                     android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
                 }
-                CompositionLocalProvider(LocalMotion provides Motion(speed = Ajustes.velAnim, reduce = sinAnimaciones)) { Contenido() }
+                CompositionLocalProvider(LocalMotion provides Motion(speed = Ajustes.velAnim, reduce = sinAnimaciones)) {
+                    if (Aparato.esTele) CompositionLocalProvider(com.mochi.diseno.LocalEsTele provides true, com.mochi.diseno.LocalMotion provides com.mochi.diseno.Motion(reduce = sinAnimaciones)) {
+                        com.mochi.diseno.MochiTema { TeleApp() }
+                        LaunchedEffect(Reproductor.reproduciendo) { pantallaPrendida(Reproductor.reproduciendo) }
+                    } else Contenido()
+                }
             }
         }
     }
@@ -182,6 +189,17 @@ class MainActivity : ComponentActivity() {
         scopeUi.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
+    // La tele necesita saber con qué flecha llegó el foco a cada fila (ver TeclaTele).
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) com.mochi.diseno.TeclaTele.registrar(event.keyCode)
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun pantallaPrendida(si: Boolean) {
+        if (si) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         manejar(intent)
@@ -198,6 +216,11 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         val id = Enlaces.idDeVideo(texto)
+        if (Aparato.esTele) {
+            if (id != null) EstadoTele.abrirEnlace(id, Enlaces.segundoInicial(texto) * 1000L, Enlaces.esShort(texto))
+            else if (i.action == Intent.ACTION_SEND) EstadoTele.buscar(texto)
+            return
+        }
         // Un enlace de Short (…/shorts/ID) se abre en la pestaña Shorts, como en YouTube.
         if (id != null && Enlaces.esShort(texto)) abrir(Video(id, "", "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", 0L, null,
             live = false, upcoming = false, shorts = true, watched = 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null))
