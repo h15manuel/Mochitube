@@ -77,6 +77,9 @@ object EstadoTele {
     fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir) }
     fun olvidar(clave: String) { paginas.remove(clave) }
 
+    /** Sube cada vez que el foco llega a la barra: la pantalla vuelve arriba. */
+    var alaBarra by mutableStateOf(0)
+
     fun abrir(v: Video) {
         when (v.kind) {
             Video.Kind.VIDEO -> {

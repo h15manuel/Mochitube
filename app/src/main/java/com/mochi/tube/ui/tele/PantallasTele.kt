@@ -21,12 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,13 +84,10 @@ import com.mochi.diseno.Pal
 import com.mochi.diseno.Pill
 import com.mochi.diseno.PrimaryButton
 import com.mochi.diseno.SectionTitle
-import com.mochi.diseno.coloresCampo
 import com.mochi.diseno.elegirAlEnfocar
 import com.mochi.diseno.enFila
 import com.mochi.diseno.focusRing
 import com.mochi.diseno.quedaEnLaFila
-import com.mochi.diseno.tecladoConOk
-import com.mochi.diseno.tecladoOpciones
 import com.mochi.diseno.toast
 import com.mochi.diseno.tonoLimpio
 import com.mochi.diseno.volverAlElegido
@@ -204,6 +199,7 @@ private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, on
         Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f + 0.5f * fondo), 0.7f to Color.Black.copy(alpha = 0.25f + 0.6f * fondo), 1f to Color.Transparent))
             // El contenido pasa por debajo de la barra y Android no lo veía «más abajo»: ↓ se lleva el foco a mano.
             .onPreviewKeyEvent { k -> if (k.key != Key.DirectionDown) false else { if (k.type == KeyEventType.KeyDown) onBajar(); true } }
+            .onFocusChanged { if (it.hasFocus && com.mochi.diseno.TeclaTele.vertical()) EstadoTele.alaBarra++ }
             .volverAlElegido(menu).quedaEnLaFila().padding(start = Margen, end = Margen, top = 16.dp, bottom = 22.dp),
     ) {
         Text("Mochi Tube", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, modifier = Modifier.align(Alignment.CenterStart))
@@ -253,7 +249,7 @@ private fun InicioTele() {
     // Sin cuenta, YouTube no arma un Inicio propio: la portada y las filas salen de las secciones generales.
     val primera = filas.firstOrNull() ?: e.secciones.first()
     LaunchedEffect(primera, EstadoInicio.cargado) { if (EstadoInicio.cargado) primera.pagina.primera() }
-    val ideas = primera.pagina.items.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming && it.id != null }.take(6)
+    val ideas = primera.pagina.items.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming && !it.live && it.id != null }.sortedBy { it.watched > 0 }.take(6)
     val seguir = EstadoBiblio.historial.filter { minutosQueQuedan(it) != null && !it.shorts }.take(15)
     ListaTele(arriba = 0.dp, espacio = 20.dp) {
         item(key = "portada") { PortadaTele(ideas, cargando = !EstadoInicio.cargado || !primera.pagina.listo && !primera.pagina.error) }
@@ -286,7 +282,7 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
                 drawContent()
                 drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.06f), 0.62f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-            }, grande = true) { b -> EstadoTele.tinte = Color(tonoLimpio(colorDe(b).toArgb())) }
+            }, grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) }
         Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 450.dp)) {
             Text(fecha, color = Pal.MutedImagen, fontSize = Letra.Detalle)
             Text(hola, style = MaterialTheme.typography.headlineSmall)
@@ -313,7 +309,7 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
 @Composable
 private fun Invitacion(titulo: String, texto: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(Pal.Card)) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-36).dp).size(210.dp).clip(Formas.Galleta).background(Tonos.Rosa.copy(alpha = 0.6f)))
+        Box(Modifier.matchParentSize()) { Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-36).dp).size(210.dp).clip(Formas.Galleta).background(Tonos.Rosa.copy(alpha = 0.6f))) }
         Column(Modifier.padding(28.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(titulo, style = MaterialTheme.typography.headlineSmall)
             Text(texto, color = Pal.Muted, fontSize = Letra.Texto)
@@ -327,8 +323,15 @@ private fun TituloGrande(t: String, modifier: Modifier = Modifier) = Text(t, sty
 
 /** El color de arriba toma el de la primera imagen de la pantalla. */
 @Composable
-private fun TinteDe(url: String?) {
-    LaunchedEffect(url) { if (url != null) com.mochi.tube.data.Imagenes.cargar(url, 480)?.let { EstadoTele.tinte = Color(tonoLimpio(colorDe(it).toArgb())) } }
+private fun TinteDe(url: String?, respaldo: Color) {
+    LaunchedEffect(url) { EstadoTele.tinte = (if (url == null) null else com.mochi.tube.data.Imagenes.cargar(url, 480))?.let { tinteVivo(it, respaldo) } ?: respaldo }
+}
+
+/** Una imagen gris no da color: se usa el de la sección, para que ninguna pantalla quede en negro plano. */
+private fun tinteVivo(b: android.graphics.Bitmap, respaldo: Color): Color {
+    val c = tonoLimpio(colorDe(b).toArgb())
+    val (h, s, l) = com.mochi.diseno.aHsl(c)
+    return if (s < 0.12f) respaldo else Color(com.mochi.diseno.deHsl(h, s.coerceAtLeast(0.40f), l.coerceAtLeast(0.28f)))
 }
 
 // ------------------------------------------------------------ Suscripciones
@@ -349,10 +352,10 @@ private fun SubsTele(conCuenta: Boolean) {
     LaunchedEffect(Unit) { EstadoSubs.cargarCanales() }
     val vivos = p.items.filter { it.live }
     val nuevos = p.items.filter { !it.live && !it.upcoming && !it.shorts }
-    TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb)
+    TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb, Tonos.Violeta)
     ListaTele {
         item(key = "titulo") { TituloGrande("Suscripciones") }
-        val canales = EstadoSubs.canales.distinctBy { clave(it) }
+        val canales = EstadoSubs.canales.filter { !it.thumb.isNullOrBlank() && it.title.isNotBlank() }.distinctBy { clave(it) }
         if (canales.isNotEmpty()) item(key = "canales") {
             FilaTelePura(clave(canales.first()), espacio = 14.dp) { m -> items(canales, key = { clave(it) }) { CirculoCanal(it, Modifier.enFila(m, clave(it))) } }
         }
@@ -377,7 +380,7 @@ private fun CanalTele(c: PaginaTele.Canal) {
     LaunchedEffect(c.id, intento) { filas = null; filas = EstadoTele.aFilas(intentar { Yt.canal(c.id) }.getOrDefault(emptyList()), "Videos") }
     val foto = EstadoSubs.canales.firstOrNull { it.channelId == c.id || it.title == c.nombre }?.thumb
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
-    TinteDe(foto ?: primero?.thumb)
+    TinteDe(foto ?: primero?.thumb, Tonos.Azul)
     ListaTele(arriba = 28.dp) {
         item(key = "nombre") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -399,7 +402,7 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
     val scope = rememberCoroutineScope()
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
     val abrir = { v: Video -> if (deLista) Cola.poner(titulo, p.items.toList()); EstadoTele.abrir(v) }
-    TinteDe(p.items.firstOrNull()?.thumb)
+    TinteDe(p.items.firstOrNull()?.thumb, Tonos.Agua)
     ListaTele(arriba = 28.dp, espacio = 12.dp) {
         item(key = "titulo") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -454,16 +457,11 @@ private fun BuscarTele() {
         if (b.texto == b.buscado) { sugerencias = emptyList(); return@LaunchedEffect }
         delay(300); sugerencias = intentar { Yt.sugerenciasBusqueda(b.texto) }.getOrDefault(emptyList()).distinct().take(8)
     }
-    if (primero != null) TinteDe(primero?.thumb)
+    TinteDe(primero?.thumb, Tonos.Azul)
     ListaTele {
         item(key = "titulo") { TituloGrande("Buscar") }
         item(key = "campo") {
-            val source = remember { MutableInteractionSource() }
-            TextField(
-                b.texto, { b.texto = it.replace('\n', ' ').take(100) }, Modifier.fillMaxWidth().padding(horizontal = Margen).focusRing(source, Forma.Completa).tecladoConOk(), singleLine = true, interactionSource = source,
-                shape = Forma.Completa, colors = coloresCampo(), placeholder = { Text("¿Qué quieres ver?", color = Pal.Muted) }, leadingIcon = { Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                keyboardOptions = tecladoOpciones(ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { teclado?.hide(); b.buscar(b.texto) }),
-            )
+            CampoTele(b.texto, "¿Qué quieres ver?", { b.texto = it.replace('\n', ' ').take(100) }, Modifier.padding(horizontal = Margen), AppIcons.Search, ImeAction.Search) { b.buscar(b.texto) }
         }
         val opciones = sugerencias.ifEmpty { if (b.buscado.isEmpty()) Ajustes.busquedas.take(8) else emptyList() }
         if (opciones.isNotEmpty()) item(key = "opciones") {
@@ -526,15 +524,15 @@ private fun TuTele(conCuenta: Boolean) {
     val historial = remember { FilaTele("Lo que viste", EstadoTele.pagina("historial") { Yt.historial() }) }
     val listas = remember { FilaTele("Tus listas", EstadoTele.pagina("listas") { Yt.listas() }) }
     val cuenta = EstadoBiblio.cuenta
-    TinteDe(cuenta?.foto)
+    TinteDe(cuenta?.foto, Tonos.Agua)
     ListaTele {
         item(key = "cuenta") {
             Box(Modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(Pal.Card)) {
-                Box(Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-50).dp).size(230.dp).clip(Formas.Galleta).background(EstadoTele.tinte.copy(alpha = 0.7f)))
+                Box(Modifier.matchParentSize()) { Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp).size(190.dp).clip(Formas.Galleta).background(EstadoTele.tinte)) }
                 Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     RedImagen(cuenta?.foto, Modifier.size(88.dp).clip(Forma.Completa), anchoMax = 300, vacio = Pal.CardStrong)
                     Column {
-                        Text(Ajustes.apodo.ifBlank { cuenta?.nombre ?: "Tu cuenta" }, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Ajustes.apodo.ifBlank { cuenta?.nombre?.split(' ')?.joinToString(" ") { x -> x.replaceFirstChar { it.uppercase() } } ?: "Tu cuenta" }, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Solo si ya hay un dato de verdad: lo cuenta esta tele, no tu cuenta.
                         val horas = Ajustes.segundosVistos / 3600
                         Text(if (horas >= 1) "Llevas $horas ${if (horas == 1L) "hora" else "horas"} viendo en esta tele" else "Tu rincón en la tele", color = Pal.Muted, fontSize = Letra.Texto)

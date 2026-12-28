@@ -33,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +112,8 @@ fun ListaTele(estado: LazyListState = rememberLazyListState(), arriba: Dp = Bajo
             else -> 0f
         }
     } }
+    val antes = remember { intArrayOf(EstadoTele.alaBarra) }
+    LaunchedEffect(EstadoTele.alaBarra) { if (EstadoTele.alaBarra != antes[0]) { antes[0] = EstadoTele.alaBarra; estado.animateScrollToItem(0) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
         LazyColumn(Modifier.fillMaxSize(), estado, contentPadding = PaddingValues(top = arriba, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(espacio), content = content)
     }
@@ -168,7 +171,8 @@ fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, tamano: Tamano = Taman
             }
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
                 Miniatura(v, Modifier.fillMaxSize(), grande = tamano == Tamano.GRANDE)
-                Marca(v, Modifier.align(Alignment.BottomEnd))
+                // Con la barra de avance sobra la duración: ya dice cuánto queda.
+                if (minutosQueQuedan(v) == null) Marca(v, Modifier.align(Alignment.BottomEnd))
                 if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp), height = 4.dp)
             }
         }
@@ -285,4 +289,38 @@ fun BotonRedondo(icono: ImageVector, nombre: String, onClick: () -> Unit, modifi
 @Composable
 fun BotonAtras(onClick: () -> Unit) = FocoSurface(onClick, Modifier.size(48.dp).semantics { contentDescription = "Volver" }, shape = Forma.Completa, color = Pal.Alta) {
     Box(contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.Back, contentDescription = null, modifier = Modifier.size(20.dp)) }
+}
+
+/**
+ * Un campo para escribir con el control. Es un botón hasta que aprietas OK: recién ahí aparece el teclado. Un campo de texto de
+ * verdad abría el teclado al pasar y no soltaba las flechas.
+ */
+@Composable
+fun CampoTele(texto: String, ayuda: String, onTexto: (String) -> Unit, modifier: Modifier = Modifier, icono: ImageVector? = null, accion: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Done, onListo: () -> Unit = {}) {
+    var escribiendo by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val boton = remember { FocusRequester() }
+    val campo = remember { FocusRequester() }
+    val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun salir() { teclado?.hide(); escribiendo = false }
+    var volvio by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(escribiendo) {
+        if (escribiendo) { volvio = true; kotlinx.coroutines.delay(60); runCatching { campo.requestFocus() }; teclado?.show() }
+        else if (volvio) { volvio = false; kotlinx.coroutines.delay(60); runCatching { boton.requestFocus() } }
+    }
+    val dentro: @Composable (@Composable () -> Unit) -> Unit = { c ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (icono != null) Icon(icono, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(20.dp))
+            Box(Modifier.weight(1f)) { if (texto.isEmpty()) Text(ayuda, color = Pal.Muted, fontSize = Letra.Texto, maxLines = 1); c() }
+        }
+    }
+    if (!escribiendo) FocoSurface({ escribiendo = true }, modifier.fillMaxWidth().focusRequester(boton), shape = Forma.Completa, color = Pal.CardStrong) { dentro { Text(texto, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+    else {
+        androidx.activity.compose.BackHandler { salir() }
+        androidx.compose.foundation.text.BasicTextField(
+            texto, onTexto, modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.Alta).focusRequester(campo), singleLine = true,
+            textStyle = com.mochi.diseno.letra(color = Pal.Text, fontSize = Letra.Texto), cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.Text),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = accion),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions { salir(); onListo() }, decorationBox = { dentro(it) },
+        )
+    }
 }

@@ -192,13 +192,10 @@ private fun Audio() = Columnas({
 @Composable
 private fun Personal() {
     var texto by remember { mutableStateOf(Ajustes.apodo) }
-    val teclado = LocalSoftwareKeyboardController.current
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Bloque("Inicio") {
         Text("¿Cómo te llamo?", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
         Text("El nombre con que te saluda Inicio. Si lo dejas vacío, uso el de tu cuenta", color = Pal.Muted, fontSize = Letra.Detalle)
-        TextField(texto, { texto = it.replace('\n', ' ').take(24); Ajustes.cambiarApodo(texto) }, Modifier.fillMaxWidth().padding(top = 6.dp).focusRing(source, Forma.Completa).tecladoConOk(), singleLine = true, interactionSource = source,
-            shape = Forma.Completa, colors = coloresCampo(), placeholder = { Text("Tu apodo", color = Pal.Muted) }, keyboardOptions = tecladoOpciones(ImeAction.Done), keyboardActions = KeyboardActions(onDone = { teclado?.hide() }))
+        CampoTele(texto, "Tu apodo", { texto = it.replace('\n', ' ').take(24); Ajustes.cambiarApodo(texto) }, Modifier.padding(top = 6.dp))
     }
 }
 
