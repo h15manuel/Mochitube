@@ -76,6 +76,7 @@ object Remoto {
             tele = t; fase = Fase.ENVIANDO; conectar(t)
         }
         envio?.cancel()
+        ultimoAviso = android.os.SystemClock.uptimeMillis() // un pedido nuevo vuelve a dar plazo
         pedidoEnCurso = nuevo.pedido; porAbrir = nuevo
         val plazo = if (Dispositivos.control.permitido(t.id)) 60_000L else 30_000L // encenderla toma su tiempo
         envio = scope.launch {
@@ -97,6 +98,8 @@ object Remoto {
                     val p = Reproductor.player
                     if (!short && sonando && !estado.vivo && Reproductor.actual?.videoId == id && p?.currentMediaItem?.mediaId == id && kotlin.math.abs(p.currentPosition - estado.ms) > 3_000)
                         ordenes.trySend(Orden.Ir(p.currentPosition))
+                    // El temporizador se va con el video: con el celular dormido, aquí podría no cumplirse.
+                    Reproductor.dormirA?.let { h -> ordenes.trySend(Orden.Dormir(if (h < 0) -1 else ((h - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(1))); Reproductor.dormir(null) }
                     Reproductor.cerrar()
                 }
                 fase = Fase.REMOTO
@@ -177,11 +180,11 @@ object Remoto {
     private fun conectar(t: Vinculado) {
         hilo?.cancel()
         val cola = ordenes
-        ultimoAviso = System.currentTimeMillis(); sinConexion = false
+        ultimoAviso = android.os.SystemClock.uptimeMillis(); sinConexion = false
         hilo = scope.launch {
-            launch { while (true) { delay(1000); if (System.currentTimeMillis() - ultimoAviso > 10_000) sinConexion = true
+            launch { while (true) { delay(1000); if (android.os.SystemClock.uptimeMillis() - ultimoAviso > 10_000) sinConexion = true
                 // Cinco minutos sin saber de ella: se deja de insistir (gasta batería).
-                if (fase == Fase.REMOTO && System.currentTimeMillis() - ultimoAviso > 300_000) { aviso = "Se perdió la conexión con la tele"; soltar(); return@launch } } }
+                if (fase == Fase.REMOTO && android.os.SystemClock.uptimeMillis() - ultimoAviso > 300_000) { aviso = "Se perdió la conexión con la tele"; soltar(); return@launch } } }
             while (true) {
                 val r = intentar { withContext(Dispatchers.IO) { conversar(t, cola) } }
                 val e = r.exceptionOrNull()
@@ -215,7 +218,7 @@ object Remoto {
                 try {
                     while (true) {
                         val e = Mensajes.estado(c.canal.recibir())
-                        withContext(Dispatchers.Main) { estado = e; ultimoAviso = System.currentTimeMillis(); sinConexion = false; rechazos = 0 }
+                        withContext(Dispatchers.Main) { estado = e; ultimoAviso = android.os.SystemClock.uptimeMillis(); sinConexion = false; rechazos = 0 }
                     }
                 } finally { manda.cancel(); cierra.cancel() }
             }

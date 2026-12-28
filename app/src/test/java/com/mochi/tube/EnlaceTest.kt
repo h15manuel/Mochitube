@@ -95,6 +95,7 @@ class EnlaceTest {
 
     @Test fun losNumerosTienenTopeYLosTextosQuedanLimpios() {
         assertEquals(Orden.Volumen(100), Mensajes.orden("""{"c":"volumen","nivel":900}""".toByteArray()))
+        assertEquals(Orden.Dormir(21_600), Mensajes.orden("""{"c":"dormir","seg":999999}""".toByteArray())); assertEquals(Orden.Dormir(-1), Mensajes.orden(Mensajes.escribir(Orden.Dormir(-1))))
         assertEquals(Orden.Ir(0), Mensajes.orden("""{"c":"ir","ms":-5}""".toByteArray()))
         assertEquals("ab", Mensajes.limpio("a\n\u202Eb", 10))
     }

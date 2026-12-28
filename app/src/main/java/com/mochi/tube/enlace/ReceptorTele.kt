@@ -73,6 +73,7 @@ object ReceptorTele {
             is Orden.Volumen -> audio().let { a -> a.setStreamVolume(AudioManager.STREAM_MUSIC, o.nivel * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 100, AudioManager.FLAG_SHOW_UI) }
             is Orden.Agregar -> if (Cola.agregados.size < 100) Cola.agregarAlFinal(video(o.video))
             is Orden.Buscar -> EstadoTele.buscar(o.texto)
+            is Orden.Dormir -> r.dormirEn(if (o.seg < 0) -1L else if (o.seg == 0) null else o.seg * 1000L)
             Orden.Cerrar -> EstadoTele.cerrarVideo()
             Orden.Hola, Orden.Chao -> {}
         }

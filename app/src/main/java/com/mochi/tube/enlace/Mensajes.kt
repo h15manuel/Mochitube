@@ -18,6 +18,8 @@ sealed interface Orden {
     data class Volumen(val nivel: Int) : Orden
     data class Agregar(val video: EnCola) : Orden
     data class Buscar(val texto: String) : Orden
+    /** El temporizador para dormir viaja con el video: -1 al terminar, 0 apagado, o segundos. Lo cumple la tele sola. */
+    data class Dormir(val seg: Int) : Orden
     data object Cerrar : Orden
     /** «Sigo aquí»: mantiene viva la conexión. */
     data object Hola : Orden
@@ -60,6 +62,7 @@ object Mensajes {
         is Orden.Volumen -> JSONObject().put("c", "volumen").put("nivel", o.nivel)
         is Orden.Agregar -> video(o.video).put("c", "agregar")
         is Orden.Buscar -> JSONObject().put("c", "buscar").put("texto", o.texto)
+        is Orden.Dormir -> JSONObject().put("c", "dormir").put("seg", o.seg)
         Orden.Cerrar -> JSONObject().put("c", "cerrar")
         Orden.Hola -> JSONObject().put("c", "hola")
         Orden.Chao -> JSONObject().put("c", "chao")
@@ -82,6 +85,7 @@ object Mensajes {
             "volumen" -> Orden.Volumen(j.getInt("nivel").coerceIn(0, 100))
             "agregar" -> Orden.Agregar(leerVideo(j))
             "buscar" -> Orden.Buscar(limpio(j.optString("texto"), 100).ifEmpty { throw MensajeRaro("texto") })
+            "dormir" -> Orden.Dormir(j.getInt("seg").coerceIn(-1, 6 * 3600))
             "cerrar" -> Orden.Cerrar
             "hola" -> Orden.Hola
             "chao" -> Orden.Chao

@@ -107,9 +107,12 @@ object Reproductor {
     private var temporizador: Job? = null
 
     /** Pausa en [minutos] (0 = al terminar este video, null = apagar el temporizador). */
-    fun dormir(minutos: Int?) {
+    fun dormir(minutos: Int?) = dormirEn(when (minutos) { null -> null; 0 -> -1L; else -> minutos * 60_000L })
+
+    /** Lo mismo en milisegundos: -1 = al terminar el video, null = apagado. */
+    fun dormirEn(ms: Long?) {
         temporizador?.cancel(); temporizador = null
-        dormirA = when (minutos) { null -> null; 0 -> -1L; else -> System.currentTimeMillis() + minutos * 60_000L }
+        dormirA = when { ms == null -> null; ms < 0 -> -1L; else -> System.currentTimeMillis() + ms }
         val hasta = dormirA ?: return
         if (hasta < 0) return // se resuelve en onPlaybackStateChanged
         temporizador = scope.launch {

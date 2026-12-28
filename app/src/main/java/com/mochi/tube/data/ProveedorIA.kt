@@ -52,15 +52,21 @@ class ProveedorIA : ContentProvider() {
             // Android no aplica android:permission a call(): se revisa aquí, junto con el paquete.
             c.enforceCallingPermission(PERMISO, "Solo apps con la llave mochi")
             if (callingPackage != PUENTE) throw SecurityException("Solo Mochi Puente")
-            if (Aparato.esTele || !Ajustes.ia) throw SecurityException("En Mochi Tube › Configuración › Dispositivos, activa «Permitir que la IA controle esta app»")
             if (method !in METODOS) throw SecurityException("Acción no permitida")
             val raw = extras?.getString("args") ?: "{}"
             if (raw.length > 2000) throw IllegalArgumentException("Pedido demasiado largo")
             val a = JSONObject(raw)
             // El reproductor vive en el hilo principal: se le pide ahí, con plazo.
-            val t = FutureTask { when (method) { "control" -> control(a); "cola" -> cola(a); "tele" -> tele(a); else -> estado() } }
+            // El interruptor se mira también ahí: con la app recién despertada, los ajustes todavía se están leyendo.
+            val t = FutureTask {
+                if (Aparato.esTele || !Ajustes.ia) throw SecurityException("En Mochi Tube › Configuración › Dispositivos, activa «Permitir que la IA controle esta app»")
+                if (a.optBoolean("sinTele") && method != "estado" && (method == "tele" || Remoto.fase != Remoto.Fase.LOCAL)) throw SecurityException("Las teles están apagadas para esta IA en Mochi Puente")
+                when (method) { "control" -> control(a); "cola" -> cola(a); "tele" -> tele(a); else -> estado() }
+            }
             Handler(Looper.getMainLooper()).post(t)
-            out.putString("json", t.get(5, TimeUnit.SECONDS).toString())
+            // Si no alcanza, se cancela: que no se cumpla tarde y repetido.
+            val r = try { t.get(5, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { t.cancel(false); throw e }
+            out.putString("json", r.toString())
         } catch (e: Exception) {
             val x = (e as? java.util.concurrent.ExecutionException)?.cause ?: e
             out.putString("error", if (x is java.util.concurrent.TimeoutException) "Mochi Tube está ocupado" else x.message ?: "No se pudo")
@@ -90,7 +96,7 @@ class ProveedorIA : ContentProvider() {
         val seg = a.optInt("segundos").coerceIn(-3600, 86_400)
         val p = Reproductor.player
         when (a.optString("accion")) {
-            "pausa" -> if (remoto) Remoto.sonar(false) else Reproductor.sonar(false)
+            "pausa" -> if (Remoto.fase == Remoto.Fase.ENVIANDO) { Remoto.desconectar(); Reproductor.sonar(false) } else if (remoto) Remoto.sonar(false) else Reproductor.sonar(false)
             "seguir" -> if (remoto) Remoto.sonar(true) else Reproductor.sonar(true)
             "siguiente" -> if (remoto) Remoto.siguiente() else if (!Sesion.pasarAlSiguiente()) throw IllegalStateException("No hay un video siguiente")
             "adelantar" -> if (remoto) Remoto.saltar(seg) else p?.takeIf { it.duration > 0 }?.let { it.seekTo((it.currentPosition + seg * 1000L).coerceIn(0, it.duration)) }
@@ -103,6 +109,7 @@ class ProveedorIA : ContentProvider() {
     private fun video(a: JSONObject): EnCola = EnCola(a.optString("id").takeIf(Mensajes::idValido) ?: throw IllegalArgumentException("Falta el id del video"), Mensajes.limpio(a.optString("titulo"), 90), Mensajes.limpio(a.optString("canal"), 40))
 
     private fun cola(a: JSONObject): JSONObject {
+        if (remoto && Remoto.sinConexion) throw IllegalStateException("Se perdió la conexión con la tele")
         if (a.optString("accion") == "agregar") {
             val v = video(a)
             if (remoto) Remoto.agregar(v.id, v.titulo, v.autor)
