@@ -258,26 +258,26 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
         }
         if (soloBarra) return@Column
         Row(Modifier.fillMaxWidth().padding(horizontal = Margen).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(if (r.reproduciendo) "Pausa" else "Seguir", if (r.reproduciendo) Iconos.Pause else AppIcons.Play, onClick = { r.alternar() }, modifier = Modifier.focusRequester(botonPausa))
-            if (Sesion.siguiente != null) GhostButton("Siguiente", Iconos.SiguienteLleno, onClick = { Sesion.pasarAlSiguiente(id) })
-            GhostButton("Opciones", AppIcons.Settings, onClick = onOpciones, modifier = Modifier.focusRequester(botonOpciones))
+            BotonRedondo(if (r.reproduciendo) Iconos.Pause else AppIcons.Play, if (r.reproduciendo) "Pausa" else "Seguir", { r.alternar() }, Modifier.focusRequester(botonPausa), principal = true)
+            if (Sesion.siguiente != null) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { Sesion.pasarAlSiguiente(id) })
+            BotonRedondo(AppIcons.Settings, "Opciones", onOpciones, Modifier.focusRequester(botonOpciones))
             if (Yt.conCuenta() && ficha != null) {
                 val megusta = ficha.likeStatus == 1
-                GhostButton(if (megusta) "Te gusta" else "Me gusta", if (megusta) Iconos.CorazonLleno else Iconos.Like, onClick = {
+                BotonRedondo(if (megusta) Iconos.CorazonLleno else Iconos.Like, if (megusta) "Te gusta" else "Me gusta", {
                     scope.launch {
                         if (intentar { Yt.meGusta(id, !megusta) }.isSuccess) Sesion.cambiarFicha(id) { it.copy(likeStatus = if (megusta) 0 else 1) }
                         else toast(ctx, "No pude guardarlo. Prueba de nuevo")
                     }
-                })
+                }, activo = megusta)
                 val canal = ficha.channelId
-                if (canal != null) GhostButton(if (ficha.subscribed) "Suscrito" else "Suscribirme", if (ficha.subscribed) AppIcons.Check else AppIcons.Plus, onClick = {
+                if (canal != null) BotonRedondo(if (ficha.subscribed) AppIcons.Check else AppIcons.Plus, if (ficha.subscribed) "Suscrito" else "Suscribirme", {
                     scope.launch {
                         if (intentar { Yt.suscribir(canal, !ficha.subscribed) }.isSuccess) Sesion.cambiarFicha(id) { it.copy(subscribed = !ficha.subscribed) }
                         else toast(ctx, "No pude guardarlo. Prueba de nuevo")
                     }
-                })
+                }, activo = ficha.subscribed)
             }
-            ficha?.channelId?.let { c -> GhostButton("Canal", AppIcons.Library, onClick = { onCanal(c, ficha.author) }) }
+            ficha?.channelId?.let { c -> BotonRedondo(AppIcons.Library, "Ir al canal", { onCanal(c, ficha.author) }) }
         }
         val sugeridos = remember(ficha) {
             ficha?.suggestions.orEmpty().flatMap { it.items }.distinctBy { clave(it) }.takeIf { it.isNotEmpty() }

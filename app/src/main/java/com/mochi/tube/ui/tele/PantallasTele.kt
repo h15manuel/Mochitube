@@ -1,25 +1,37 @@
 package com.mochi.tube.ui.tele
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,39 +41,59 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mochi.diseno.Accion
+import com.mochi.diseno.AnimeBackground
 import com.mochi.diseno.AppIcons
 import com.mochi.diseno.AvisoCorto
 import com.mochi.diseno.EmptyNote
 import com.mochi.diseno.FocoSurface
 import com.mochi.diseno.Forma
 import com.mochi.diseno.GhostButton
-import com.mochi.diseno.HojaConfirmar
 import com.mochi.diseno.HojaMenu
 import com.mochi.diseno.Letra
+import com.mochi.diseno.LocalMotion
 import com.mochi.diseno.Pal
 import com.mochi.diseno.Pill
 import com.mochi.diseno.PrimaryButton
-import com.mochi.diseno.ToggleRow
+import com.mochi.diseno.SectionTitle
 import com.mochi.diseno.coloresCampo
+import com.mochi.diseno.elegirAlEnfocar
+import com.mochi.diseno.enFila
+import com.mochi.diseno.focusRing
 import com.mochi.diseno.quedaEnLaFila
 import com.mochi.diseno.tecladoConOk
 import com.mochi.diseno.tecladoOpciones
 import com.mochi.diseno.toast
+import com.mochi.diseno.tonoLimpio
 import com.mochi.diseno.volverAlElegido
-import com.mochi.tube.data.Actualizador
 import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Cola
 import com.mochi.tube.data.Red
+import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
 import com.mochi.tube.data.intentar
 import com.mochi.tube.player.Reproductor
@@ -69,11 +101,12 @@ import com.mochi.tube.ui.EstadoBiblio
 import com.mochi.tube.ui.EstadoInicio
 import com.mochi.tube.ui.EstadoSubs
 import com.mochi.tube.ui.RedImagen
+import com.mochi.tube.ui.colorDe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** La app en la tele: la barra arriba, la sección pasando por debajo y el video encima de todo. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-/** La app en la tele: menú arriba, la sección debajo y el video encima de todo. */
 @Composable
 fun TeleApp() {
     val e = EstadoTele
@@ -115,38 +148,34 @@ fun TeleApp() {
         if (!e.atras()) { e.irA(TabTele.INICIO); pedirMenu++ }
     }
     val guardados = rememberSaveableStateHolder()
-    Box(Modifier.fillMaxSize().background(Pal.Bg)) {
+    val pagina = e.pila.lastOrNull()
+    val pantalla = (pagina ?: e.tab).toString()
+    // Con contenido pasando por debajo, la barra se oscurece; arriba del todo deja ver la imagen.
+    var bajado by remember(pantalla) { mutableFloatStateOf(0f) }
+    val sigue = remember(pantalla) { object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f); return Offset.Zero }
+    } }
+    AnimeBackground(e.tinte, 0.8f, LocalMotion.current.reduce, alto = 0.55f, pantalla = pantalla) {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
-        Column(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
+        Box(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
             .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = Margen, end = Margen, top = 20.dp, bottom = 8.dp).volverAlElegido(menu).quedaEnLaFila(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TabTele.entries.forEach { t ->
-                    Pill(t.nombre, e.tab == t, onClick = { e.irA(t) }, icono = t.icono, alEnfocar = true,
-                        modifier = if (e.tab == t) Modifier.focusRequester(menu) else Modifier)
-                }
-            }
-            val pagina = e.pila.lastOrNull()
-            Box(Modifier.fillMaxSize().focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider((pagina ?: e.tab).toString()) {
+            Box(Modifier.fillMaxSize().nestedScroll(sigue).focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
                 when (pagina) {
                     is PaginaTele.Canal -> CanalTele(pagina)
-                    is PaginaTele.Lista -> {
-                        val p = remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { pagina.video.raw?.let { Yt.abrirGrupo(it) } } }
-                        GrillaVideos(p, pagina.video.title, "Esta lista está vacía.") { v -> Cola.poner(pagina.video.title, p.items.toList()); e.abrir(v) }
-                    }
+                    is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { pagina.video.raw?.let { Yt.abrirGrupo(it) } } }, deLista = true)
+                    is PaginaTele.Seccion -> ListaDeVideos(pagina.s.nombre, e.seccion(pagina.s).pagina, deLista = false)
                     PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
+                    PaginaTele.Ajustes -> AjustesPortada()
+                    is PaginaTele.Grupo -> AjustesPagina(pagina.g)
                     null -> when (e.tab) {
                         TabTele.INICIO -> InicioTele()
-                        TabTele.SUBS -> if (conCuenta) GrillaVideos(EstadoSubs.pagina, "Suscripciones", "Cuando tus canales suban algo, aparece aquí.")
-                            else SinCuenta("Entra con tu cuenta para ver los videos nuevos de tus canales.")
+                        TabTele.SUBS -> SubsTele(conCuenta)
                         TabTele.BUSCAR -> BuscarTele()
-                        TabTele.TU -> TuTele()
-                        TabTele.AJUSTES -> AjustesTele()
+                        TabTele.TU -> TuTele(conCuenta)
                     }
                 }
             } }
+            if (pagina == null) BarraTele(e.tab, bajado > 40f, menu)
         }
         if (e.viendo && Reproductor.actual != null) ReproductorTele()
         AvisoCorto(Modifier.align(Alignment.TopCenter))
@@ -154,38 +183,237 @@ fun TeleApp() {
     MenuDelVideo()
 }
 
+/** El nombre a la izquierda, las secciones en una cápsula al centro y Ajustes a la derecha: la barra de Mochi Play. */
 @Composable
-private fun InicioTele() {
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Red.vuelta) { EstadoInicio.cargar(EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) }
-    val filas = remember(EstadoInicio.filas) { EstadoTele.filasDeInicio(EstadoInicio.filas) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Sin cuenta, YouTube no arma un Inicio propio: no es una falla, se ofrecen las secciones generales.
-        if (EstadoInicio.cargado && EstadoInicio.filas.isEmpty() && !Yt.conCuenta()) item(key = "entra") { SinCuenta("Así Inicio te muestra videos para ti. Mientras tanto, puedes mirar lo de abajo.") }
-        else if (EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) item(key = "nota") {
-            EmptyNote("YouTube no responde ahora", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
-                GhostButton("Reintentar", null, onClick = { scope.launch { EstadoInicio.cargar(true) } })
+private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester) {
+    val fondo by animateFloatAsState(if (oscura) 1f else 0f, label = "barra")
+    val capsula = lerp(Pal.BarraSobreImagen, Pal.Bar, fondo)
+    val abierta = lerp(Pal.ElegidoSobreImagen, Pal.Alta, fondo)
+    Box(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f + 0.5f * fondo), 0.7f to Color.Black.copy(alpha = 0.25f + 0.6f * fondo), 1f to Color.Transparent))
+            .volverAlElegido(menu).quedaEnLaFila().padding(start = Margen, end = Margen, top = 16.dp, bottom = 22.dp),
+    ) {
+        Text("Mochi Tube", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, modifier = Modifier.align(Alignment.CenterStart))
+        Row(Modifier.align(Alignment.Center).clip(Forma.Tarjeta).background(capsula).border(1.dp, Pal.Linea, Forma.Tarjeta).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TabTele.entries.forEach { t ->
+                val elegida = t == actual
+                val source = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = { EstadoTele.irA(t) }, shape = Forma.Portada, color = if (elegida) abierta else Color.Transparent, contentColor = Pal.Text, interactionSource = source,
+                    modifier = Modifier.height(44.dp).then(if (elegida) Modifier.focusRequester(menu) else Modifier).elegirAlEnfocar(elegida) { EstadoTele.irA(t) }.focusRing(source, Forma.Portada),
+                ) {
+                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(t.icono, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(t.nombre, fontSize = Letra.Texto, fontWeight = if (elegida) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
         }
-        items(filas, key = { "${it.titulo}-${System.identityHashCode(it)}" }) { FilaVideos(it) }
+        val source = remember { MutableInteractionSource() }
+        Surface(onClick = { EstadoTele.ultimaClave = null; EstadoTele.entrar(PaginaTele.Ajustes) }, shape = Forma.Completa, color = capsula, contentColor = Pal.Text, interactionSource = source,
+            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRing(source, Forma.Completa).semantics { contentDescription = "Ajustes" }) {
+            Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Settings, contentDescription = null, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Inicio
+
+/** Lo que se dice al entrar, según la hora. */
+internal fun saludo(hora: Int, nombre: String): Pair<String, String> {
+    val n = if (nombre.isBlank()) "" else ", $nombre"
+    return when (hora) {
+        in 0..4 -> (if (nombre.isBlank()) "¿Todavía en pie? 👀" else "¿Sigues en pie$n? 👀") to "Un video y a dormir, ¿prometido? 💤"
+        in 5..11 -> "Buenos días$n ☀️" to "Algo corto para partir el día"
+        in 12..19 -> "Buenas tardes$n 👋" to "Aquí hay algo para ti"
+        else -> "Buenas noches$n 🌙" to "Hora de descansar un rato"
     }
 }
 
 @Composable
-private fun CanalTele(c: PaginaTele.Canal) {
+private fun InicioTele() {
     val scope = rememberCoroutineScope()
-    var filas by remember(c.id) { mutableStateOf<List<FilaTele>?>(null) }
-    var intento by remember { mutableStateOf(0) }
-    LaunchedEffect(c.id, intento) { filas = null; filas = EstadoTele.aFilas(intentar { Yt.canal(c.id) }.getOrDefault(emptyList()), "Videos") }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "nombre") { Text(c.nombre, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = Margen)) }
-        val f = filas
-        if (f == null) item(key = "carga") { Text("Cargando…", color = Pal.Muted, modifier = Modifier.padding(horizontal = Margen)) }
-        else if (f.isEmpty()) item(key = "nota") {
-            EmptyNote("No pude cargar este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { intento++ } }) }
-        } else items(f, key = { System.identityHashCode(it) }) { FilaVideos(it) }
+    val e = EstadoTele
+    LaunchedEffect(Red.vuelta) { EstadoInicio.cargar(EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) }
+    LaunchedEffect(Yt.conCuenta()) { EstadoBiblio.cargar() }
+    val filas = remember(EstadoInicio.filas) { e.filasDeInicio(EstadoInicio.filas) }
+    // Sin cuenta, YouTube no arma un Inicio propio: la portada y las filas salen de las secciones generales.
+    val primera = filas.firstOrNull() ?: e.secciones.first()
+    LaunchedEffect(primera, EstadoInicio.cargado) { if (EstadoInicio.cargado) primera.pagina.primera() }
+    val ideas = primera.pagina.items.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming && it.id != null }.take(6)
+    val seguir = EstadoBiblio.historial.filter { minutosQueQuedan(it) != null && !it.shorts }.take(15)
+    ListaTele(arriba = 0.dp, espacio = 20.dp) {
+        item(key = "portada") { PortadaTele(ideas, cargando = !EstadoInicio.cargado || !primera.pagina.listo && !primera.pagina.error) }
+        if (primera.pagina.error) item(key = "nota") {
+            EmptyNote("YouTube no responde ahora", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
+                GhostButton("Reintentar", null, onClick = { scope.launch { EstadoInicio.cargar(true); primera.pagina.primera(true) } })
+            }
+        }
+        if (seguir.isNotEmpty()) item(key = "seguir") { FilaDe("Seguir viendo", seguir) }
+        if (EstadoInicio.cargado && !Yt.conCuenta()) item(key = "entra") { Invitacion("Que Inicio sea tuyo", "Entra con tu cuenta y aquí aparece lo que te gusta, tu historial y tus canales.") }
+        // Se turnan los dos tamaños, para que ninguna pantalla sea igual a la anterior.
+        itemsIndexed(filas, key = { _, f -> System.identityHashCode(f) }) { i, f -> FilaVideos(f, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
+        itemsIndexed(e.secciones.filter { it !== primera || filas.isNotEmpty() }, key = { _, f -> "s-" + f.titulo }) { i, f -> FilaVideos(f, if ((i + filas.size) % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
     }
 }
+
+/** La portada: una idea grande a la derecha, que se funde a negro, con el saludo y el título sobre la parte oscura. */
+@Composable
+private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
+    var cual by remember { mutableIntStateOf(0) }
+    val v = ideas.getOrNull(cual % ideas.size.coerceAtLeast(1))
+    val cal = remember { java.util.Calendar.getInstance() }
+    val nombre = Ajustes.apodo.ifBlank { EstadoBiblio.cuenta?.nombre?.substringBefore(' ').orEmpty() }
+    val (hola, frase) = saludo(cal.get(java.util.Calendar.HOUR_OF_DAY), nombre)
+    val fecha = remember { java.text.SimpleDateFormat("EEEE d 'de' MMMM", java.util.Locale("es", "CL")).format(cal.time).replaceFirstChar { it.uppercase() } }
+    Box(Modifier.fillMaxWidth().height(392.dp)) {
+        if (v != null) Miniatura(v, Modifier.align(Alignment.TopEnd).height(372.dp).aspectRatio(16f / 9f)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.18f to Color.Black.copy(alpha = 0.25f), 0.5f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
+                drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            }, grande = true) { b -> EstadoTele.tinte = Color(tonoLimpio(colorDe(b).toArgb())) }
+        Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 470.dp)) {
+            Text(fecha, color = Pal.MutedImagen, fontSize = Letra.Detalle)
+            Text(hola, style = MaterialTheme.typography.headlineSmall)
+            Text(frase, color = Pal.MutedImagen, fontSize = Letra.Detalle)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp))
+            if (v == null) {
+                if (cargando) repeat(2) { i -> Box(Modifier.padding(bottom = 10.dp).width(if (i == 0) 380.dp else 240.dp).height(30.dp).clip(Forma.Completa).background(Pal.CardStrong)) }
+                else Text("Baja para elegir algo", style = MaterialTheme.typography.headlineMedium)
+            } else {
+                Text(v.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(linea(v), color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 18.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val foco = remember { FocusRequester() }
+                    PrimaryButton("Ver ahora", AppIcons.Play, onClick = { EstadoTele.volver = foco; EstadoTele.ultimaClave = null; EstadoTele.abrir(v) }, modifier = Modifier.focusRequester(foco))
+                    if (ideas.size > 1) GhostButton("Otra idea", AppIcons.Refresh, onClick = { cual++ })
+                    GhostButton("Más", AppIcons.More, onClick = { EstadoTele.menu = v })
+                }
+            }
+        }
+    }
+}
+
+/** Invitación a entrar con la cuenta: una tarjeta con su forma de color, no un aviso de error. */
+@Composable
+private fun Invitacion(titulo: String, texto: String) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(Pal.Card)) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-36).dp).size(210.dp).clip(Formas.Galleta).background(Tonos.Rosa.copy(alpha = 0.6f)))
+        Column(Modifier.padding(28.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(titulo, style = MaterialTheme.typography.headlineSmall)
+            Text(texto, color = Pal.Muted, fontSize = Letra.Texto)
+            GhostButton("Entrar con tu cuenta de YouTube", null, onClick = { EstadoTele.entrar(PaginaTele.Cuenta) }, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun TituloGrande(t: String, modifier: Modifier = Modifier) = Text(t, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(horizontal = Margen))
+
+/** El color de arriba toma el de la primera imagen de la pantalla. */
+@Composable
+private fun TinteDe(url: String?) {
+    LaunchedEffect(url) { if (url != null) com.mochi.tube.data.Imagenes.cargar(url, 480)?.let { EstadoTele.tinte = Color(tonoLimpio(colorDe(it).toArgb())) } }
+}
+
+// ------------------------------------------------------------ Suscripciones
+
+@Composable
+private fun SubsTele(conCuenta: Boolean) {
+    if (!conCuenta) {
+        ListaTele {
+            item { TituloGrande("Suscripciones") }
+            item { Invitacion("Tus canales, todos juntos", "Entra con tu cuenta y aquí ves lo nuevo de cada uno y quién está en vivo.") }
+            item { FilaVideos(EstadoTele.seccion(Yt.Seccion.EN_VIVO), Tamano.GRANDE) }
+        }
+        return
+    }
+    val p = EstadoSubs.pagina
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Red.vuelta) { p.primera(forzar = p.error) }
+    LaunchedEffect(Unit) { EstadoSubs.cargarCanales() }
+    val vivos = p.items.filter { it.live }
+    val nuevos = p.items.filter { !it.live && !it.upcoming && !it.shorts }
+    TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb)
+    ListaTele {
+        item(key = "titulo") { TituloGrande("Suscripciones") }
+        val canales = EstadoSubs.canales.distinctBy { clave(it) }
+        if (canales.isNotEmpty()) item(key = "canales") {
+            FilaTelePura(clave(canales.first()), espacio = 14.dp) { m -> items(canales, key = { clave(it) }) { CirculoCanal(it, Modifier.enFila(m, clave(it))) } }
+        }
+        when {
+            p.items.isEmpty() && p.error -> item(key = "nota") { EmptyNote("No pude cargar tus canales", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) } }
+            p.items.isEmpty() && !p.listo -> item(key = "carga") { FilaCargando("lo nuevo", Tamano.GRANDE) }
+            p.items.isEmpty() -> item(key = "nada") { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece aquí.", Modifier.padding(horizontal = Margen)) }
+        }
+        if (vivos.isNotEmpty()) item(key = "vivo") { FilaDe("En vivo ahora", vivos, Tamano.GRANDE) }
+        if (nuevos.isNotEmpty()) item(key = "nuevo") { FilaDe("Lo nuevo", nuevos.take(10), if (vivos.isEmpty()) Tamano.GRANDE else Tamano.NORMAL) }
+        if (nuevos.size > 10) item(key = "antes") { FilaDe("Un poco antes", nuevos.drop(10).take(12), if (vivos.isEmpty()) Tamano.NORMAL else Tamano.GRANDE) }
+        if (nuevos.size > 22) item(key = "mas") { FilaDe("Más de tus canales", nuevos.drop(22), alFinal = { p.mas() }) }
+    }
+}
+
+// ------------------------------------------------------------ Un canal, una lista, una sección
+
+@Composable
+private fun CanalTele(c: PaginaTele.Canal) {
+    var filas by remember(c.id) { mutableStateOf<List<FilaTele>?>(null) }
+    var intento by remember { mutableIntStateOf(0) }
+    LaunchedEffect(c.id, intento) { filas = null; filas = EstadoTele.aFilas(intentar { Yt.canal(c.id) }.getOrDefault(emptyList()), "Videos") }
+    val foto = EstadoSubs.canales.firstOrNull { it.channelId == c.id || it.title == c.nombre }?.thumb
+    val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
+    TinteDe(foto ?: primero?.thumb)
+    ListaTele(arriba = 28.dp) {
+        item(key = "nombre") {
+            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                BotonAtras { EstadoTele.atras() }
+                if (foto != null || primero != null) RedImagen(foto ?: primero?.thumb, Modifier.size(84.dp).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
+                Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val f = filas
+        if (f == null) item(key = "carga") { FilaCargando("los videos", Tamano.GRANDE) }
+        else if (f.isEmpty()) item(key = "nota") {
+            EmptyNote("No pude cargar este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { intento++ }) }
+        } else itemsIndexed(f, key = { _, x -> System.identityHashCode(x) }) { i, x -> FilaVideos(x, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
+    }
+}
+
+@Composable
+private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
+    val abrir = { v: Video -> if (deLista) Cola.poner(titulo, p.items.toList()); EstadoTele.abrir(v) }
+    TinteDe(p.items.firstOrNull()?.thumb)
+    ListaTele(arriba = 28.dp, espacio = 12.dp) {
+        item(key = "titulo") {
+            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                BotonAtras { EstadoTele.atras() }
+                Text(titulo, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (p.items.isEmpty()) item(key = "nota") {
+            when {
+                p.error -> EmptyNote("No pude cargar los videos", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) }
+                p.listo -> EmptyNote("Todavía no hay nada", "Lo que guardes aquí va a aparecer en esta pantalla.", Modifier.padding(horizontal = Margen))
+                else -> FilaCargando(titulo, Tamano.GRANDE)
+            }
+        }
+        p.items.firstOrNull()?.let { v -> item(key = "primero") { VideoDestacado(v, if (deLista) "Parte por aquí" else "Lo primero", onClick = { abrir(v) }) } }
+        val resto = p.items.drop(1).chunked(2)
+        itemsIndexed(resto, key = { _, par -> clave(par.first()) }) { i, par ->
+            if (i >= resto.size - 2) LaunchedEffect(p.items.size) { p.mas() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                par.forEach { v -> VideoEnLista(v, Modifier.weight(1f)) { abrir(v) } }
+                if (par.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Buscar
 
 /** Lo que se está buscando (se conserva al cambiar de sección). */
 object BusquedaTele {
@@ -199,65 +427,110 @@ private fun BuscarTele() {
     val b = BusquedaTele
     val teclado = LocalSoftwareKeyboardController.current
     var filas by remember { mutableStateOf<List<FilaTele>?>(emptyList()) }
+    var primero by remember { mutableStateOf<Video?>(null) }
     var sugerencias by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(b.buscado, Red.vuelta) {
-        if (b.buscado.isEmpty()) return@LaunchedEffect
-        filas = null
-        filas = EstadoTele.aFilas(intentar { Yt.buscar(b.buscado) }.getOrDefault(emptyList()), "Resultados")
+        if (b.buscado.isEmpty()) { filas = emptyList(); primero = null; return@LaunchedEffect }
+        filas = null; primero = null
+        val r = intentar { Yt.buscar(b.buscado) }.getOrDefault(emptyList())
+        primero = r.firstOrNull()?.items?.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts }
+        filas = EstadoTele.aFilas(r, "Más resultados")
     }
     LaunchedEffect(b.texto) {
-        if (b.texto.isBlank() || b.texto == b.buscado) { sugerencias = emptyList(); return@LaunchedEffect }
-        delay(300); sugerencias = intentar { Yt.sugerenciasBusqueda(b.texto) }.getOrDefault(emptyList()).distinct().take(6)
+        if (b.texto.isBlank()) { sugerencias = emptyList(); b.buscado = ""; return@LaunchedEffect }
+        if (b.texto == b.buscado) { sugerencias = emptyList(); return@LaunchedEffect }
+        delay(300); sugerencias = intentar { Yt.sugerenciasBusqueda(b.texto) }.getOrDefault(emptyList()).distinct().take(8)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (primero != null) TinteDe(primero?.thumb)
+    ListaTele {
+        item(key = "titulo") { TituloGrande("Buscar") }
         item(key = "campo") {
+            val source = remember { MutableInteractionSource() }
             TextField(
-                b.texto, { b.texto = it.replace('\n', ' ').take(100) }, Modifier.fillMaxWidth().padding(horizontal = Margen).tecladoConOk(), singleLine = true,
-                shape = Forma.Completa, colors = coloresCampo(), placeholder = { Text("¿Qué quieres ver? Aprieta OK para escribir", color = Pal.Muted) },
+                b.texto, { b.texto = it.replace('\n', ' ').take(100) }, Modifier.fillMaxWidth().padding(horizontal = Margen).focusRing(source, Forma.Completa).tecladoConOk(), singleLine = true, interactionSource = source,
+                shape = Forma.Completa, colors = coloresCampo(), placeholder = { Text("¿Qué quieres ver?", color = Pal.Muted) }, leadingIcon = { Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 keyboardOptions = tecladoOpciones(ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { teclado?.hide(); b.buscar(b.texto) }),
             )
         }
-        val opciones = sugerencias.ifEmpty { if (b.buscado.isEmpty()) Ajustes.busquedas.take(6) else emptyList() }
-        items(opciones, key = { "s-$it" }) { s -> FilaTexto(s, null) { teclado?.hide(); b.buscar(s) } }
+        val opciones = sugerencias.ifEmpty { if (b.buscado.isEmpty()) Ajustes.busquedas.take(8) else emptyList() }
+        if (opciones.isNotEmpty()) item(key = "opciones") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (sugerencias.isEmpty()) SectionTitle("Hace poco buscaste", Modifier.padding(horizontal = Margen))
+                FilaTelePura(opciones.first(), espacio = 8.dp) { m -> items(opciones, key = { it }) { s -> Pill(s, false, onClick = { teclado?.hide(); b.buscar(s) }, modifier = Modifier.enFila(m, s)) } }
+            }
+        }
         val f = filas
-        if (f == null) item(key = "carga") { Text("Buscando «${b.buscado}»…", color = Pal.Muted, modifier = Modifier.padding(horizontal = Margen)) }
-        else if (f.isEmpty() && b.buscado.isNotEmpty()) item(key = "nada") { EmptyNote("No encontré nada", "Prueba con otras palabras o revisa el internet.", Modifier.padding(horizontal = Margen)) }
-        else items(f, key = { System.identityHashCode(it) }) { FilaVideos(it) }
-    }
-}
-
-@Composable
-private fun FilaTexto(texto: String, detalle: String?, onClick: () -> Unit) {
-    FocoSurface(onClick, Modifier.fillMaxWidth().padding(horizontal = Margen), shape = Forma.Portada, color = Pal.Card) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(texto, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
-            if (detalle != null) Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle)
+        when {
+            b.buscado.isEmpty() -> item(key = "categorias") { Categorias() }
+            f == null -> item(key = "carga") { FilaCargando("resultados", Tamano.GRANDE) }
+            f.isEmpty() -> item(key = "nada") { EmptyNote("No encontré nada con «${b.buscado}»", "Prueba con otras palabras o revisa el internet.", Modifier.padding(horizontal = Margen)) }
+            else -> {
+                primero?.let { v -> item(key = "primero") { VideoDestacado(v, "Lo que más se parece") } }
+                itemsIndexed(f, key = { _, x -> System.identityHashCode(x) }) { i, x -> FilaVideos(x, if (i % 2 == 0) Tamano.NORMAL else Tamano.GRANDE) }
+            }
         }
     }
 }
 
+/** Las secciones de YouTube como tarjetas de color con una portada inclinada en la esquina. */
 @Composable
-private fun SinCuenta(texto: String) {
-    EmptyNote("Todavía no entras con tu cuenta", texto, Modifier.padding(horizontal = Margen, vertical = 8.dp)) {
-        PrimaryButton("Entrar con tu cuenta de YouTube", null, onClick = { EstadoTele.entrar(PaginaTele.Cuenta) })
+private fun Categorias() {
+    val tonos = listOf(Tonos.Violeta, Tonos.Azul, Tonos.Agua, Tonos.Rojo, Tonos.Celeste, Tonos.Verde)
+    Column(Modifier.padding(horizontal = Margen), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Para mirar un rato", style = MaterialTheme.typography.titleLarge)
+        Yt.Seccion.entries.chunked(3).forEach { fila ->
+            Row(Modifier.quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                fila.forEach { s ->
+                    val p = EstadoTele.seccion(s).pagina
+                    LaunchedEffect(p) { p.primera() }
+                    FocoSurface({ EstadoTele.ultimaClave = null; EstadoTele.entrar(PaginaTele.Seccion(s)) }, Modifier.weight(1f).height(124.dp), shape = Forma.Tarjeta, color = tonos[s.ordinal % tonos.size]) {
+                        Box(Modifier.fillMaxSize().clip(Forma.Tarjeta)) {
+                            p.items.firstOrNull { !it.shorts }?.let { v ->
+                                Miniatura(v, Modifier.align(Alignment.BottomEnd).offset(x = 26.dp, y = 18.dp).rotate(14f).width(150.dp).aspectRatio(16f / 9f).clip(Forma.Portada))
+                            }
+                            Text(s.nombre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(20.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
+// ------------------------------------------------------------ Tú
+
 @Composable
-private fun TuTele() {
-    if (!Yt.conCuenta()) { SinCuenta("Así ves tu historial, tus listas y los videos de tus canales."); return }
+private fun TuTele(conCuenta: Boolean) {
+    if (!conCuenta) {
+        ListaTele {
+            item { TituloGrande("Tú") }
+            item { Invitacion("Este es tu lugar", "Con tu cuenta aquí ves lo que dejaste a medias, tu historial y tus listas.") }
+            item { FilaVideos(EstadoTele.seccion(Yt.Seccion.MUSICA), Tamano.GRANDE) }
+        }
+        return
+    }
     LaunchedEffect(Unit) { EstadoBiblio.cargar() }
-    val historial = remember { FilaTele("Historial", EstadoTele.pagina("historial") { Yt.historial() }) }
+    val historial = remember { FilaTele("Lo que viste", EstadoTele.pagina("historial") { Yt.historial() }) }
     val listas = remember { FilaTele("Tus listas", EstadoTele.pagina("listas") { Yt.listas() }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val cuenta = EstadoBiblio.cuenta
+    TinteDe(cuenta?.foto)
+    ListaTele {
         item(key = "cuenta") {
-            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                RedImagen(EstadoBiblio.cuenta?.foto, Modifier.size(56.dp).clip(Forma.Completa), anchoMax = 200, vacio = Pal.CardStrong)
-                Text(EstadoBiblio.cuenta?.nombre ?: "Tu cuenta", style = MaterialTheme.typography.headlineSmall)
+            Box(Modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(Pal.Card)) {
+                Box(Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-50).dp).size(230.dp).clip(Formas.Galleta).background(EstadoTele.tinte.copy(alpha = 0.7f)))
+                Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    RedImagen(cuenta?.foto, Modifier.size(88.dp).clip(Forma.Completa), anchoMax = 300, vacio = Pal.CardStrong)
+                    Column {
+                        Text(Ajustes.apodo.ifBlank { cuenta?.nombre ?: "Tu cuenta" }, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Solo si ya hay un dato de verdad: lo cuenta esta tele, no tu cuenta.
+                        val horas = Ajustes.segundosVistos / 3600
+                        Text(if (horas >= 1) "Llevas $horas ${if (horas == 1L) "hora" else "horas"} viendo en esta tele" else "Tu rincón en la tele", color = Pal.Muted, fontSize = Letra.Texto)
+                    }
+                }
             }
         }
         item(key = "historial") { FilaVideos(historial) }
-        item(key = "listas") { FilaVideos(listas) }
+        item(key = "listas") { FilaVideos(listas, Tamano.GRANDE) }
     }
 }
 
@@ -278,7 +551,7 @@ private fun CuentaTele(onListo: () -> Unit) {
             }
         }.onFailure { error = true }
     }
-    Row(Modifier.fillMaxSize().padding(horizontal = Margen, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = Margen, vertical = 48.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Entrar con tu cuenta de YouTube", style = MaterialTheme.typography.headlineMedium)
             if (error) EmptyNote("YouTube no dio un código ahora", "Espera un momento y prueba de nuevo.") { GhostButton("Probar de nuevo", null, onClick = { intento++ }) }
@@ -294,66 +567,9 @@ private fun CuentaTele(onListo: () -> Unit) {
     }
 }
 
-@Composable
-private fun AjustesTele() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var elegir by remember { mutableStateOf(false) }
-    var salir by remember { mutableStateOf(false) }
-    val calidades = listOf(0 to "Automática", 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p")
-    val a = Actualizador
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = Margen), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Ajustes", style = MaterialTheme.typography.headlineSmall) }
-        item { FilaAjuste("Calidad máxima", calidades.firstOrNull { it.first == Ajustes.calidadMax }?.second ?: "${Ajustes.calidadMax}p") { elegir = true } }
-        item { ToggleRow("Seguir con el próximo video", "Al terminar, espera 5 segundos y sigue solo", Ajustes.autoplay, onChange = Ajustes::cambiarAutoplay) }
-        item { ToggleRow("Saltar publicidad dentro de los videos", "Usa SponsorBlock, hecho por la comunidad", Ajustes.sponsorBlock, onChange = Ajustes::cambiarSponsorBlock) }
-        item { ToggleRow("Subtítulos", "Mostrarlos cuando el video los tenga", Ajustes.subtitulos, onChange = Ajustes::cambiarSubtitulos) }
-        item { ToggleRow("Audio original", "En vez del doblaje automático", Ajustes.audioOriginal, onChange = Ajustes::cambiarAudioOriginal) }
-        item { ToggleRow("Volumen parejo", "Sube lo bajo y baja lo fuerte", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() } }
-        item { ToggleRow("HDR", "Si tu tele lo admite", Ajustes.hdr, onChange = Ajustes::cambiarHdr) }
-        item { ToggleRow("Versiones de prueba", "Llegan antes, pero pueden fallar", Ajustes.versionesPrueba, onChange = Ajustes::cambiarVersionesPrueba) }
-        item {
-            val estado = when (a.estado) {
-                Actualizador.Estado.REVISANDO -> "Revisando…"
-                Actualizador.Estado.AL_DIA -> "Tienes la última versión"
-                Actualizador.Estado.HAY -> "Hay una versión nueva: aprieta OK para instalarla"
-                Actualizador.Estado.BAJANDO -> "Bajando… ${(a.progreso * 100).toInt()} %"
-                Actualizador.Estado.INSTALANDO -> "Abriendo el instalador…"
-                Actualizador.Estado.ERROR -> a.mensaje
-                Actualizador.Estado.NADA -> "Versión ${a.buildInstalado(ctx)}"
-            }
-            FilaAjuste("Buscar actualizaciones", estado) { scope.launch { if (a.nueva != null) a.instalar(ctx) else a.revisar(ctx, forzar = true) } }
-        }
-        if (Yt.conCuenta()) item { FilaAjuste("Salir de tu cuenta", "") { salir = true } }
-        item {
-            Text("Diseño basado en Mochy Music, de realidkroo. Motor de SmartTube, de yuliskov. SponsorBlock, de Ajay Ramachandran.",
-                color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(top = 10.dp))
-        }
-    }
-    if (elegir) HojaMenu("Calidad máxima", calidades.map { (h, n) -> Accion(n, elegida = Ajustes.calidadMax == h) { Ajustes.cambiarCalidad(h); Reproductor.aplicarPreferencias(); elegir = false } }) { elegir = false }
-    if (salir) HojaConfirmar("¿Salir de tu cuenta?", "Tus listas e historial siguen en YouTube.", "Salir", { salir = false }) {
-        salir = false
-        scope.launch {
-            intentar { Yt.salir() }
-            EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas")
-            EstadoBiblio.cargar(true); EstadoInicio.cargar(true)
-        }
-    }
-}
-
-@Composable
-private fun FilaAjuste(texto: String, detalle: String, onClick: () -> Unit) {
-    FocoSurface(onClick, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.Card) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(texto, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
-            Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle)
-        }
-    }
-}
-
 /** OK mantenido sobre un video. */
 @Composable
-private fun MenuDelVideo() {
+internal fun MenuDelVideo() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()   // antes del return: guardar sigue aunque el menú ya se cerró
     val v = EstadoTele.menu ?: return

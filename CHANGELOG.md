@@ -3,6 +3,7 @@
 ## 3.0.0 (in progress)
 - The same app now also installs on Android TV and TV boxes, including 32-bit ones, and shows up in the TV's menu.
 - A whole new interface for the TV, made for the remote: Home, Subscriptions, Search, You and Settings, plus its own player (OK pauses, left/right skips, up shows chapters, down shows options and what's next).
+- The TV now looks and feels like Mochi Play: a greeting, a big cover with its color fading down, «Seguir viendo» with the minutes left, your channels in circles, colorful categories in Search, and Settings as cards.
 - Sign in on the TV with a code or by pointing your phone at the QR.
 - Autoplay now also moves on to the next video with the screen off or the app in the background.
 - Pausing while a video is still loading is respected, and «Reintentar» goes back to the minute you were at.

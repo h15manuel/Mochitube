@@ -66,6 +66,8 @@ object Ajustes {
     var velAnim by mutableStateOf(1f); private set
     /** Tiempo total visto en la app, en segundos (para la tarjeta de «Tú»). */
     var segundosVistos by mutableStateOf(0L); private set
+    /** Cómo te saluda la tele (vacío = el nombre de tu cuenta). */
+    var apodo by mutableStateOf(""); private set
     /** Día en que se empezó a usar (para «unido el …»). */
     var desde by mutableStateOf(0L); private set
     /** Últimas búsquedas, la más nueva primero (solo en este teléfono). */
@@ -101,6 +103,7 @@ object Ajustes {
         estiloInicio = p.getInt("estilo_inicio", 0)
         esquinas = p.getInt("esquinas", 25)
         velAnim = p.getFloat("vel_anim", 1f)
+        apodo = p.getString("apodo", "").orEmpty()
         segundosVistos = p.getLong("seg_vistos", 0L)
         desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
         busquedas = p.getString("busquedas", "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -131,6 +134,7 @@ object Ajustes {
     val umbralAtrasVivo: Long get() = when (latenciaVivo) { 0 -> 10_000L; 2 -> 45_000L; else -> 25_000L }
     /** Nombre corto de la latencia elegida. */
     val nombreLatencia: String get() = when (latenciaVivo) { 0 -> "Baja"; 2 -> "Alta"; else -> "Normal" }
+    fun cambiarApodo(v: String) { apodo = v.trim().take(24); p.edit().putString("apodo", apodo).apply() }
     fun cambiarAutoplay(v: Boolean) { autoplay = v; p.edit().putBoolean("autoplay", v).apply() }
     fun cambiarHdr(v: Boolean) { hdr = v; p.edit().putBoolean("hdr", v).apply() }
     fun recordarBusqueda(q: String) {

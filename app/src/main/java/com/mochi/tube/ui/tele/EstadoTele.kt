@@ -18,14 +18,17 @@ import com.mochi.tube.ui.Pagina
 /** Las secciones del menú de arriba. */
 enum class TabTele(val nombre: String, val icono: ImageVector) {
     INICIO("Inicio", AppIcons.Home), SUBS("Suscripciones", AppIcons.Library), BUSCAR("Buscar", AppIcons.Search),
-    TU("Tú", AppIcons.Video), AJUSTES("Ajustes", AppIcons.Settings),
+    TU("Tú", AppIcons.Video),
 }
 
 /** Páginas que se abren encima de una sección; Atrás las va sacando. */
 sealed class PaginaTele {
     data class Canal(val id: String, val nombre: String) : PaginaTele()
     data class Lista(val video: Video) : PaginaTele()
+    data class Seccion(val s: Yt.Seccion) : PaginaTele()
     data object Cuenta : PaginaTele()
+    data object Ajustes : PaginaTele()
+    data class Grupo(val g: GrupoAjustes) : PaginaTele()
 }
 
 /** Una fila de Inicio o de una búsqueda, que sigue cargando hacia la derecha. */
@@ -56,12 +59,15 @@ object EstadoTele {
 
     private var filasDe: List<Fila>? = null
     private var filas: List<FilaTele> = emptyList()
-    private val secciones by lazy { Yt.Seccion.entries.map { s -> FilaTele(s.nombre, Pagina { Yt.seccion(s) }) } }
+    /** Color de arriba: sale de la imagen principal de la pantalla. */
+    var tinte by mutableStateOf(androidx.compose.ui.graphics.Color(com.mochi.diseno.deHsl(340f, 0.45f, 0.26f)))
+    val secciones by lazy { Yt.Seccion.entries.map { s -> FilaTele(s.nombre, Pagina { Yt.seccion(s) }) } }
+    fun seccion(s: Yt.Seccion) = secciones[s.ordinal]
 
-    /** Lo de tu cuenta y, debajo, las secciones generales de YouTube (cada una se pide al llegar a ella). */
+    /** Las filas que YouTube arma para tu cuenta. */
     fun filasDeInicio(f: List<Fila>): List<FilaTele> {
         if (filasDe !== f) { filasDe = f; filas = aFilas(f, "Recomendados") }
-        return filas + secciones
+        return filas
     }
 
     fun aFilas(f: List<Fila>, sinNombre: String): List<FilaTele> =

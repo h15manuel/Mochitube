@@ -3,26 +3,35 @@ package com.mochi.tube.ui.tele
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -30,12 +39,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mochi.diseno.EmptyNote
+import com.mochi.diseno.FocoSurface
 import com.mochi.diseno.Forma
 import com.mochi.diseno.GhostButton
 import com.mochi.diseno.Letra
@@ -48,108 +61,228 @@ import com.mochi.diseno.enFila
 import com.mochi.diseno.entraDondeEstaba
 import com.mochi.diseno.quedaEnLaFila
 import com.mochi.diseno.rememberMemoriaFila
+import com.mochi.tube.data.Enlaces
 import com.mochi.tube.data.Red
 import com.mochi.tube.data.Video
 import com.mochi.tube.ui.Pagina
 import com.mochi.tube.ui.RedImagen
 import kotlinx.coroutines.launch
 
-/** Margen de las pantallas de la tele (algunas recortan los bordes). */
+/** Margen de las pantallas de la tele (algunas recortan los bordes) y alto que ocupa la barra de arriba. */
 val Margen = 40.dp
-private val AnchoTarjeta = 212.dp
+val BajoLaBarra = 92.dp
+
+/** Tres tamaños y nada más: la grande manda, la normal acompaña y el círculo es para los canales. */
+enum class Tamano(val ancho: Dp) { GRANDE(316.dp), NORMAL(212.dp) }
 
 internal fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 
-/** Miniatura con título y canal. OK la abre; OK mantenido abre su menú. */
+/** Una sola línea bajo el título: quién y un dato. Sin @usuario ni nombres repetidos. */
+internal fun linea(v: Video): String {
+    val min = minutosQueQuedan(v)
+    val partes = Enlaces.lineaInfo(v.author, v.info).split(" · ").filter { it.isNotBlank() && !it.startsWith("@") }
+    return if (min != null) "Quedan $min min" else partes.take(2).joinToString(" · ")
+}
+
+/** Solo con datos de verdad: lo visto y lo que dura. */
+internal fun minutosQueQuedan(v: Video): Int? =
+    if (v.watched !in 1..94 || v.durationMs < 60_000 || v.live) null else ((v.durationMs * (100 - v.watched) / 100 + 59_999) / 60_000).toInt()
+
+/** La miniatura grande de YouTube (1280×720) si existe; si no, la de siempre. */
+@Composable
+fun Miniatura(v: Video, modifier: Modifier = Modifier, grande: Boolean = false, onColor: ((android.graphics.Bitmap) -> Unit)? = null) {
+    Box(modifier.background(Pal.CardStrong)) {
+        RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = if (grande) 640 else 480, onColor = onColor, vacio = Pal.CardStrong)
+        val id = v.id
+        if (grande && id != null) RedImagen("https://i.ytimg.com/vi/$id/maxresdefault.jpg", Modifier.fillMaxSize(), anchoMax = 1280, vacio = androidx.compose.ui.graphics.Color.Transparent)
+    }
+}
+
+/** Lista vertical de una pantalla: lo enfocado nunca queda tapado por la barra ni pegado al borde de abajo. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, ancho: Dp? = AnchoTarjeta, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
-    val source = remember { MutableInteractionSource() }
+fun ListaTele(estado: LazyListState = rememberLazyListState(), arriba: Dp = BajoLaBarra, espacio: Dp = 24.dp, content: LazyListScope.() -> Unit) {
+    val d = LocalDensity.current
+    val sube = with(d) { (arriba + 48.dp).toPx() }; val baja = with(d) { 72.dp.toPx() }
+    val espec = remember(sube, baja) { object : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+            offset < sube -> offset - sube
+            offset + size > containerSize - baja -> minOf(offset + size - (containerSize - baja), offset - sube)
+            else -> 0f
+        }
+    } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
+        LazyColumn(Modifier.fillMaxSize(), estado, contentPadding = PaddingValues(top = arriba, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(espacio), content = content)
+    }
+}
+
+/** De lado: la tarjeta enfocada queda con el margen de la pantalla. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FilaTelePura(primera: String, estado: LazyListState = rememberLazyListState(), espacio: Dp = 16.dp, content: LazyListScope.(com.mochi.diseno.MemoriaFila) -> Unit) {
+    val m = with(LocalDensity.current) { Margen.toPx() }
+    val espec = remember(m) { object : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+            offset < m -> offset - m
+            offset + size > containerSize - m -> offset + size - (containerSize - m)
+            else -> 0f
+        }
+    } }
+    val memoria = rememberMemoriaFila()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
+        LazyRow(Modifier.fillMaxWidth().entraDondeEstaba(memoria, primera).quedaEnLaFila(), estado,
+            contentPadding = PaddingValues(horizontal = Margen, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(espacio)) { content(memoria) }
+    }
+}
+
+/** Todo lo que comparte una tarjeta: abre con OK, menú con OK mantenido y recuerda su lugar para cuando vuelvas. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tarjeta(v: Video, source: MutableInteractionSource, onClick: () -> Unit): Modifier {
     val foco = remember { FocusRequester() }
     val propia = clave(v)
-    // Desde el reproductor no se cambia: al salir hay que volver a la tarjeta de la pantalla, no a un sugerido.
     fun recordar() { if (!EstadoTele.viendo) { EstadoTele.volver = foco; EstadoTele.ultimaClave = propia } }
     val recuperar = EstadoTele.recuperar == propia
     LaunchedEffect(recuperar) { if (recuperar) { kotlinx.coroutines.delay(60); runCatching { foco.requestFocus() }; EstadoTele.recuperar = null } }
-    val detalle = com.mochi.tube.data.Enlaces.lineaInfo(v.author, v.info)
-    Column(
-        modifier.then(if (ancho != null) Modifier.width(ancho) else Modifier.fillMaxWidth()).focusRequester(foco)
-            .semantics(mergeDescendants = true) { contentDescription = listOf(v.title, detalle, v.badge.orEmpty()).filter { it.isNotBlank() }.joinToString(". ") }
-            .combinedClickable(interactionSource = source, indication = null,
-                onLongClick = { recordar(); EstadoTele.menu = v }, onClick = { recordar(); onClick() }),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).anilloPortada(source, Forma.Chica).clip(Forma.Chica).background(Pal.CardStrong)) {
-            RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = 480, vacio = Pal.CardStrong)
-            val marca = if (v.live) "EN VIVO" else v.badge
-            if (!marca.isNullOrBlank()) Text(marca, fontSize = Letra.Detalle, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Forma.Completa).background(Pal.Velo).padding(horizontal = 8.dp, vertical = 2.dp))
-            if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomStart), height = 4.dp)
+    return this.focusRequester(foco)
+        .semantics(mergeDescendants = true) { contentDescription = listOf(v.title, linea(v), v.badge.orEmpty()).filter { it.isNotBlank() }.joinToString(". ") }
+        .combinedClickable(interactionSource = source, indication = null, onLongClick = { recordar(); EstadoTele.menu = v }, onClick = { recordar(); onClick() })
+}
+
+@Composable
+private fun Marca(v: Video, modifier: Modifier) {
+    val t = if (v.live) "En vivo" else v.badge
+    if (!t.isNullOrBlank()) Text(t, fontSize = Letra.Detalle, maxLines = 1, modifier = modifier.padding(10.dp).clip(Forma.Completa).background(Pal.Velo).padding(horizontal = 10.dp, vertical = 3.dp))
+}
+
+/** Miniatura con su título y una línea. Las listas de videos llevan dos portadas asomadas detrás. */
+@Composable
+fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, tamano: Tamano = Tamano.NORMAL, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
+    val source = remember { MutableInteractionSource() }
+    val lista = v.kind == Video.Kind.PLAYLIST
+    Column(modifier.width(tamano.ancho).tarjeta(v, source, onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = if (lista) 12.dp else 0.dp)) {
+            if (lista) {
+                Box(Modifier.align(Alignment.TopCenter).offset(y = (-12).dp).fillMaxWidth(0.80f).aspectRatio(16f / 9f).clip(Forma.Portada).background(Pal.CardStrong))
+                Box(Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).fillMaxWidth(0.90f).aspectRatio(16f / 9f).clip(Forma.Portada).background(Pal.Alta))
+            }
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+                Miniatura(v, Modifier.fillMaxSize(), grande = tamano == Tamano.GRANDE)
+                Marca(v, Modifier.align(Alignment.BottomEnd))
+                if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp), height = 4.dp)
+            }
         }
-        Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(v.title, style = if (tamano == Tamano.GRANDE) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val l = linea(v)
+        if (l.isNotBlank()) Text(l, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Una fila de videos. Al entrar con ↑ ↓ el foco cae donde estabas; ← y → no se salen de ella. */
+/** Un canal: su foto en un círculo y el nombre. */
 @Composable
-fun FilaVideos(fila: FilaTele) {
+fun CirculoCanal(v: Video, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    Column(modifier.width(96.dp).tarjeta(v, source) { EstadoTele.abrir(v) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RedImagen(v.thumb, Modifier.size(84.dp).anilloPortada(source, Forma.Completa).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
+        Text(v.title, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** Un video destacado: la imagen a un lado y el título grande al otro (primer resultado, lo primero de una lista). */
+@Composable
+fun VideoDestacado(v: Video, rotulo: String, modifier: Modifier = Modifier, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
+    val source = remember { MutableInteractionSource() }
+    val enfocado by source.collectIsFocusedAsState()
+    Row(modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(if (enfocado) Pal.CardStrong else Pal.Card).tarjeta(v, source, onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Box(Modifier.width(340.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) { Miniatura(v, Modifier.fillMaxSize(), grande = true); Marca(v, Modifier.align(Alignment.BottomEnd)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(rotulo, color = Pal.Sakura, fontSize = Letra.Detalle)
+            Text(v.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(linea(v), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Un video de una lista: miniatura a la izquierda y texto al lado, como los capítulos de Mochi Play. */
+@Composable
+fun VideoEnLista(v: Video, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val enfocado by source.collectIsFocusedAsState()
+    Row(modifier.clip(Forma.Tarjeta).background(if (enfocado) Pal.CardStrong else androidx.compose.ui.graphics.Color.Transparent).tarjeta(v, source, onClick).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(172.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+            Miniatura(v, Modifier.fillMaxSize()); Marca(v, Modifier.align(Alignment.BottomEnd))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(linea(v), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Una fila de videos ya conocidos. */
+@Composable
+fun FilaDe(titulo: String, videos: List<Video>, tamano: Tamano = Tamano.NORMAL, estado: LazyListState = rememberLazyListState(), onAbrir: (Video) -> Unit = { EstadoTele.abrir(it) }, alFinal: (suspend () -> Unit)? = null) {
+    if (videos.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle(titulo, Modifier.padding(horizontal = Margen))
+        FilaTelePura(clave(videos.first()), estado) { memoria ->
+            itemsIndexed(videos, key = { _, v -> clave(v) }) { i, v ->
+                if (alFinal != null && i >= videos.size - 4) LaunchedEffect(videos.size) { alFinal() }
+                TarjetaVideo(v, Modifier.enFila(memoria, clave(v)), tamano) { onAbrir(v) }
+            }
+        }
+    }
+}
+
+/** Una fila que se pide sola y sigue cargando hacia la derecha. */
+@Composable
+fun FilaVideos(fila: FilaTele, tamano: Tamano = Tamano.NORMAL) {
     val p = fila.pagina
     val scope = rememberCoroutineScope()
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
-    if (p.listo && p.items.isEmpty() && !p.error) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionTitle(fila.titulo, Modifier.padding(horizontal = Margen))
-        when {
-            p.items.isEmpty() && p.error -> EmptyNote("No pude cargar «${fila.titulo}»", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
-                GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } })
-            }
-            // Mientras carga también es una parada del control: si no, el foco se saltaba la fila.
-            p.items.isEmpty() -> FilaCargando(fila.titulo)
-            else -> {
-                val memoria = rememberMemoriaFila()
-                LazyRow(
-                    Modifier.fillMaxWidth().entraDondeEstaba(memoria, clave(p.items.first())).quedaEnLaFila(), state = p.estado,
-                    contentPadding = PaddingValues(horizontal = Margen, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    itemsIndexed(p.items, key = { _, v -> clave(v) }) { i, v ->
-                        if (i >= p.items.size - 4) LaunchedEffect(p.items.size) { p.mas() }
-                        TarjetaVideo(v, Modifier.enFila(memoria, clave(v)))
-                    }
-                }
+    when {
+        p.items.isNotEmpty() -> FilaDe(fila.titulo, p.items, tamano, p.estado, alFinal = { p.mas() })
+        p.error -> EmptyNote("No pude cargar «${fila.titulo}»", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
+            GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } })
+        }
+        !p.listo -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { SectionTitle(fila.titulo, Modifier.padding(horizontal = Margen)); FilaCargando(fila.titulo, tamano) }
+    }
+}
+
+/** Siluetas con la forma de lo que viene. También es una parada del control: si no, el foco se saltaba la fila. */
+@Composable
+fun FilaCargando(titulo: String, tamano: Tamano = Tamano.NORMAL) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 10.dp).semantics { contentDescription = "Cargando $titulo" }.clickFoco(Forma.Portada) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        repeat(5) {
+            Column(Modifier.width(tamano.ancho), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Forma.Portada).background(Pal.Card))
+                Box(Modifier.fillMaxWidth(0.7f).size(12.dp).clip(Forma.Completa).background(Pal.Card))
             }
         }
     }
 }
 
+/** Botón redondo del reproductor: solo el ícono; el nombre aparece cuando está enfocado. */
 @Composable
-private fun FilaCargando(titulo: String) {
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 8.dp).semantics { contentDescription = "Cargando $titulo" }.clickFoco(Forma.Chica) {},
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) { repeat(4) { Box(Modifier.width(AnchoTarjeta).aspectRatio(16f / 9f).clip(Forma.Chica).background(Pal.Card)) } }
-}
-
-/** Videos en cuatro columnas (Suscripciones, un canal, una lista). */
-@Composable
-fun GrillaVideos(p: Pagina, titulo: String, vacio: String, onAbrir: (Video) -> Unit = { EstadoTele.abrir(it) }) {
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
-    LazyVerticalGrid(
-        GridCells.Fixed(4), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Margen, end = Margen, top = 8.dp, bottom = Margen),
-        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+fun BotonRedondo(icono: ImageVector, nombre: String, onClick: () -> Unit, modifier: Modifier = Modifier, principal: Boolean = false, activo: Boolean = false) {
+    val source = remember { MutableInteractionSource() }
+    val enfocado by source.collectIsFocusedAsState()
+    androidx.compose.material3.Surface(
+        onClick = onClick, shape = Forma.Completa, interactionSource = source, modifier = modifier.semantics { contentDescription = nombre }.then(Modifier),
+        color = if (principal) Pal.Text else if (enfocado) Pal.Elegido else if (activo) Pal.Alta else Pal.SobreImagen, contentColor = if (principal) Pal.Bg else Pal.Text,
+        border = if (enfocado) androidx.compose.foundation.BorderStroke(3.dp, if (principal) Pal.Sakura else Pal.Text) else null,
     ) {
-        item(key = "titulo", span = { GridItemSpan(maxLineSpan) }) { Text(titulo, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        if (p.items.isEmpty()) item(key = "nota", span = { GridItemSpan(maxLineSpan) }) {
-            when {
-                p.error -> EmptyNote("No pude cargar los videos", "Revisa el internet y prueba de nuevo.") { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) }
-                p.listo -> EmptyNote("Todavía no hay nada", vacio)
-                else -> FilaCargando(titulo)
-            }
-        }
-        itemsIndexed(p.items, key = { _, v -> clave(v) }) { i, v ->
-            if (i >= p.items.size - 6) LaunchedEffect(p.items.size) { p.mas() }
-            TarjetaVideo(v, ancho = null, onClick = { onAbrir(v) })
+        Row(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icono, contentDescription = null, modifier = Modifier.size(22.dp))
+            if (enfocado) Text(nombre, fontSize = Letra.Texto, maxLines = 1)
         }
     }
+}
+
+/** Botón Atrás redondo de las páginas, como en Mochi Play. */
+@Composable
+fun BotonAtras(onClick: () -> Unit) = FocoSurface(onClick, Modifier.size(48.dp).semantics { contentDescription = "Volver" }, shape = Forma.Completa, color = Pal.Alta) {
+    Box(contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.Back, contentDescription = null, modifier = Modifier.size(20.dp)) }
 }
