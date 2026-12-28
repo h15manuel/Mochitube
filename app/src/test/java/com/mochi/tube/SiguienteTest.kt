@@ -35,7 +35,11 @@ class SiguienteTest {
     }
 
     @Test fun elEnlacePropioSoloAbreVideos() {
-        assertEquals("dQw4w9WgXcQ" to 61L, Enlaces.propio("mochitube://ver/dQw4w9WgXcQ?t=61")); assertEquals("dQw4w9WgXcQ" to 0L, Enlaces.propio("mochitube://ver/dQw4w9WgXcQ"))
-        listOf("mochitube://ver/corto", "mochitube://vincular/dQw4w9WgXcQ", "mochitube://ver/dQw4w9WgXcQ?t=61&ip=1.2.3.4", "mochitube://ver/dQw4w9WgXcQ/../x", "mochitube://ver/dQw4w9WgXcQ?t=-5").forEach { assertNull(it, Enlaces.propio(it)) }
+        assertEquals(Enlaces.Propio("dQw4w9WgXcQ", 61, null, false), Enlaces.propio("mochitube://ver/dQw4w9WgXcQ?t=61")); assertEquals(Enlaces.Propio("dQw4w9WgXcQ", 0, null, false), Enlaces.propio("mochitube://ver/dQw4w9WgXcQ"))
+        val p = "0123456789abcdef"
+        assertEquals(Enlaces.Propio("dQw4w9WgXcQ", 61, p, false), Enlaces.propio(Enlaces.paraVer("dQw4w9WgXcQ", 61, p, false)))
+        assertEquals(Enlaces.Propio("dQw4w9WgXcQ", 0, p, true), Enlaces.propio(Enlaces.paraVer("dQw4w9WgXcQ", -3, p, true)))
+        assertEquals(p, Enlaces.cancelado(Enlaces.paraCancelar(p))); assertNull(Enlaces.cancelado("mochitube://cancelar/$p/x")); assertNull(Enlaces.cancelado("mochitube://ver/dQw4w9WgXcQ"))
+        listOf("mochitube://ver/corto", "mochitube://vincular/dQw4w9WgXcQ", "mochitube://ver/dQw4w9WgXcQ?t=61&ip=1.2.3.4", "mochitube://ver/dQw4w9WgXcQ/../x", "mochitube://ver/dQw4w9WgXcQ?t=6&p=corto", "mochitube://ver/dQw4w9WgXcQ?t=6&s=2", "mochitube://ver/dQw4w9WgXcQ?t=-5").forEach { assertNull(it, Enlaces.propio(it)) }
     }
 }

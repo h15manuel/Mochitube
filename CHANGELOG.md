@@ -11,8 +11,10 @@
 - Home keeps loading as you scroll, and you can pull down to refresh it.
 - On the TV, «Recomendados» keeps loading as you move right, and Home has a Shorts row: down goes to the next one, up to the previous one, with no end.
 - On the TV, the player's controls are smaller and cover much less of the video. Going down opens rows of recommendations: what's next, more from the same channel and «Recomendados», with the video still playing.
+- On the phone, «A continuación» no longer ends: after the last suggestion come your recommendations, loading as you scroll.
+- The TV's Home also refreshes when you come back after 30 minutes, like on the phone.
 - Option menus are more compact, on the phone and on the TV. Nothing was removed.
-- Fixed: sending a video to a TV that was off. The app now turns the screen on by itself (some TVs ignore the wake key), and if the TV can't be woken up the video waits and starts when you turn it on.
+- Fixed: sending a video to a TV that was off. The app now turns the screen on by itself (some TVs ignore the wake key), and if the TV can't be woken up the video waits (up to 10 minutes) and starts when you turn it on. Cancelling on the phone also cancels it on a sleeping TV.
 - Fixed on the TV: 4K vertical Shorts no longer trip the TV's video decoder, and the time bar no longer stays at 0:00 after moving to another video.
 - Fixed: picking a suggestion in Search leaves the cursor at the end of the text, not in the middle.
 - Fixed: the «Guardar» button under a video no longer gets cut off on normal-size phones.

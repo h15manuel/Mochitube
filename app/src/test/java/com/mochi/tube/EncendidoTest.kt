@@ -24,6 +24,11 @@ class EncendidoTest {
     @Test fun laEnciendeLaApp() { val t = Tele(reacciona = ABRIR); assertTrue(t.probar()); assertEquals(listOf(DESPERTAR, ABRIR), t.pasos) }
     @Test fun elBotonEsLoUltimoYUnaSolaVez() { val t = Tele(); assertTrue(t.probar()); assertEquals(listOf(DESPERTAR, ABRIR, BOTON, ABRIR), t.pasos) }
     @Test fun siLaAppContestaNoTocaElBoton() { val t = Tele(contesta = true); assertTrue(t.probar()); assertFalse(BOTON in t.pasos) }
+    @Test fun siEnciendeMientrasSePreguntaNoTocaElBoton() {
+        var prendida = false; var pregunto = false; val pasos = mutableListOf<Encendido.Paso>()
+        assertTrue(Encendido.encender({ prendida }, { pregunto = true; false }, { true }, { pasos += it }, { if (pregunto) prendida = true }))
+        assertFalse(BOTON in pasos)
+    }
     @Test fun arrepentirseCortaAntesDelBoton() {
         val nada = Tele(aguanta = 0); nada.probar(); assertTrue(nada.pasos.isEmpty())
         val medio = Tele(aguanta = 1); medio.probar(); assertEquals(listOf(DESPERTAR), medio.pasos)

@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -279,12 +281,19 @@ fun FilaVideos(fila: FilaTele, tamano: Tamano = Tamano.NORMAL) {
     val p = fila.pagina
     val scope = rememberCoroutineScope()
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
+    // Si estabas parado en las siluetas, al llegar los videos el foco pasa a ellos (si no, se perdía).
+    val estaba = remember(p) { booleanArrayOf(false) }
     when {
-        p.items.isNotEmpty() -> FilaDe(fila.titulo, p.items, tamano, p.estado, alFinal = { p.mas() })
+        p.items.isNotEmpty() -> {
+            val foco = remember { FocusRequester() }
+            val recibe = remember { estaba[0] }
+            if (recibe) LaunchedEffect(Unit) { estaba[0] = false; androidx.compose.runtime.withFrameNanos { }; runCatching { foco.requestFocus() } }
+            Box(if (recibe) Modifier.focusRequester(foco).focusGroup() else Modifier) { FilaDe(fila.titulo, p.items, tamano, p.estado, alFinal = { p.mas() }) }
+        }
         p.error -> EmptyNote("No pude cargar «${fila.titulo}»", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
             GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } })
         }
-        !p.listo -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { SectionTitle(fila.titulo, Modifier.padding(horizontal = Margen)); FilaCargando(fila.titulo, tamano) }
+        !p.listo -> Column(Modifier.onFocusChanged { if (it.hasFocus) estaba[0] = true else if (!p.listo && p.items.isEmpty()) estaba[0] = false }, verticalArrangement = Arrangement.spacedBy(4.dp)) { SectionTitle(fila.titulo, Modifier.padding(horizontal = Margen)); FilaCargando(fila.titulo, tamano) }
     }
 }
 

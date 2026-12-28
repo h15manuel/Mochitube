@@ -12,10 +12,21 @@ object Enlaces {
     /** youtu.be/ID, watch?v=ID, /shorts/ID, /live/ID, /embed/ID. Null si el texto no trae un video. */
     fun idDeVideo(s: String): String? = id.find(s)?.groupValues?.get(1)
 
-    private val propio = Regex("""mochitube://ver/([A-Za-z0-9_-]{11})(?:\?t=(\d{1,5}))?""")
+    private val propio = Regex("""mochitube://ver/([A-Za-z0-9_-]{11})(?:\?t=(\d{1,5})(?:&p=([0-9a-f]{16}))?(&s=1)?)?""")
+    private val cancela = Regex("""mochitube://cancelar/([0-9a-f]{16})""")
 
-    /** Enlace propio de la app: id y segundo, o null. Cualquiera puede mandarlo, así que no acepta nada más. */
-    fun propio(s: String): Pair<String, Long>? = propio.matchEntire(s)?.let { it.groupValues[1] to (it.groupValues[2].toLongOrNull() ?: 0L).coerceAtMost(86_400) }
+    /** Lo que trae un enlace propio. [pedido]: el envío del celular al que pertenece, para poder cancelarlo. */
+    data class Propio(val id: String, val seg: Long, val pedido: String?, val short: Boolean)
+
+    /** Enlace propio de la app, o null. Cualquiera puede mandarlo, así que no acepta nada más. */
+    fun propio(s: String): Propio? = propio.matchEntire(s)?.groupValues?.let { g ->
+        Propio(g[1], (g[2].toLongOrNull() ?: 0L).coerceAtMost(86_400), g[3].ifEmpty { null }, g[4].isNotEmpty())
+    }
+    fun paraVer(id: String, seg: Long, pedido: String, short: Boolean) = "mochitube://ver/$id?t=${seg.coerceIn(0, 86_400)}&p=$pedido" + if (short) "&s=1" else ""
+
+    /** El envío que se cancela con este enlace, o null. */
+    fun cancelado(s: String): String? = cancela.matchEntire(s)?.groupValues?.get(1)
+    fun paraCancelar(pedido: String) = "mochitube://cancelar/$pedido"
 
     /** El enlace es de un Short (youtube.com/shorts/ID). */
     fun esShort(s: String): Boolean = Regex("""/shorts/[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])""").containsMatchIn(s)

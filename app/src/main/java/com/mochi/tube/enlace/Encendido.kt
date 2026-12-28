@@ -19,6 +19,7 @@ internal object Encendido {
         manda(Paso.ABRIR); espera(8_000)
         if (prendida() || !sigue()) return prendida()
         if (contesta()) return true // la app se ve allá: está encendida aunque diga que no
+        espera(500) // preguntar tomó su rato: se lee lo último que haya dicho la tele, para no apagarla si recién encendió
         if (prendida() || !sigue()) return prendida()
         manda(Paso.BOTON); espera(6_000)
         if (!prendida() || !sigue()) return prendida()

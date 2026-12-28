@@ -85,8 +85,8 @@ object EstadoTele {
      */
     fun filasDelVideo(id: String, sugeridas: List<Fila>, canal: String?): List<FilaTele> {
         val propias = sinRepetir(id, sugeridas)
-        val ya = propias.flatMap { it.items }.map { clave(it) }.toSet() + id
-        fun nuevos(f: Fila?) = f?.let { x -> x.copy(items = x.items.filter { clave(it) !in ya }) }
+        val ya = propias.flatMap { it.items }.mapTo(hashSetOf(id)) { clave(it) }
+        fun nuevos(f: Fila?) = f?.let { x -> x.copy(items = x.items.filter { ya.add(clave(it)) }) }
         return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title.ifBlank { "También te puede gustar" }, Pagina { f }) } +
             listOfNotNull(canal?.let { c -> FilaTele("Más de este canal", Pagina { nuevos(Yt.canal(c).firstOrNull { f -> f.items.any { it.kind == Video.Kind.VIDEO && !it.shorts } }) }) }) +
             FilaTele("Recomendados", Pagina(renovar = EstadoInicio::inicioNuevo) { nuevos(EstadoInicio.inicioNuevo()) })
@@ -165,5 +165,5 @@ object EstadoTele {
 
     fun buscar(texto: String) { cerrarVideo(); irA(TabTele.BUSCAR); BusquedaTele.buscar(texto) }
 
-    fun cerrarVideo() { viendo = false; Reproductor.cerrar() }
+    fun cerrarVideo() { viendo = false; esperaPantalla = 0L; Reproductor.cerrar() }
 }

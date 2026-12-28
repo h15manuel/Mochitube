@@ -217,11 +217,14 @@ class MainActivity : ComponentActivity() {
             else -> null
         } ?: return
         if (texto.startsWith("mochitube:")) {
-            val (v, seg) = Enlaces.propio(texto) ?: return
+            Enlaces.cancelado(texto)?.let { p -> if (Aparato.esTele) com.mochi.tube.enlace.ReceptorTele.cancelar(p); return }
+            val e = Enlaces.propio(texto) ?: return
             if (Aparato.esTele) {
-                EstadoTele.abrirEnlace(v, seg * 1000L, false)
-                if (Aparato.pantallaEncendida(this)) Reproductor.sonar(true) else despertarPantalla()
-            } else abrirVideo(v, "", "", null, seg * 1000L)
+                if (e.pedido != null && !com.mochi.tube.enlace.ReceptorTele.llegoPorEnlace(e.pedido)) return
+                EstadoTele.abrirEnlace(e.id, e.seg * 1000L, e.short)
+                // Dormida no suena a oscuras: se prepara y parte cuando la pantalla se vea.
+                if (Aparato.pantallaEncendida(this)) Reproductor.sonar(true) else { Reproductor.sonar(false); despertarPantalla() }
+            } else abrirVideo(e.id, "", "", null, e.seg * 1000L)
             return
         }
         val id = Enlaces.idDeVideo(texto)
@@ -242,7 +245,7 @@ class MainActivity : ComponentActivity() {
      * «despertar». Si ni así, el video espera y parte cuando alguien la prenda (ver [onResume]).
      */
     private fun despertarPantalla() {
-        EstadoTele.esperaPantalla = android.os.SystemClock.elapsedRealtime() + 90_000L
+        EstadoTele.esperaPantalla = android.os.SystemClock.elapsedRealtime() + 10 * 60_000L
         android.util.Log.i("MochiTube", "Llegó un video con la pantalla apagada: se enciende")
         if (Build.VERSION.SDK_INT >= 27) runCatching { setTurnScreenOn(true) }
         @Suppress("DEPRECATION")
@@ -250,6 +253,8 @@ class MainActivity : ComponentActivity() {
             val pw = getSystemService(android.os.PowerManager::class.java)
             pw.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "MochiTube:video").acquire(15_000L)
         }.onFailure { android.util.Log.i("MochiTube", "No dejó encender la pantalla: ${it.javaClass.simpleName}") }
+        // Si la pantalla prende sin que la app haya alcanzado a detenerse, no hay otro onResume que lo haga partir.
+        scopeUi.launch { repeat(50) { kotlinx.coroutines.delay(300); if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) partirLoQueEspera() } }
     }
 
     /** La tele ya se ve: parte lo que estaba esperando. */
@@ -369,7 +374,7 @@ class MainActivity : ComponentActivity() {
         // Volver después de un rato trae cosas nuevas, como en YouTube.
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
-        if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null) scopeUi.launch { EstadoInicio.cargarShorts(true) }; return }
+        if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }; return }
         if (fuera > 10 * 60_000L) EstadoShorts.renovar()
         if (fuera > 30 * 60_000L && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }
     }

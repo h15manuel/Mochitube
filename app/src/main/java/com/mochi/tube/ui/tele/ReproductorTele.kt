@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -157,10 +156,14 @@ fun ReproductorTele() {
     LaunchedEffect(destino) { val d = destino ?: return@LaunchedEffect; delay(450); r.player?.seekTo(d); pos = d; destino = null }
     // Recorriendo recomendaciones no se esconde nada: se lee con calma.
     LaunchedEffect(controles, tecla, r.reproduciendo, hoja, enFilas) { if (controles && hoja.isEmpty() && r.reproduciendo && !enFilas) { delay(5000); controles = false } }
-    // Elegiste uno de abajo: se ve el video, no la lista del anterior.
-    LaunchedEffect(actual.videoId) { if (enFilas) { enFilas = false; controles = false } }
     val ficha = Sesion.ficha
     val filas = remember(actual.videoId, ficha?.suggestions, r.esShort) { if (r.esShort || ficha == null) emptyList() else EstadoTele.filasDelVideo(actual.videoId, ficha.suggestions, ficha.channelId) }
+    // Elegiste uno de abajo: se ve el video, no la lista del anterior.
+    val videoDeLasFilas = remember { arrayOf(actual.videoId) }
+    LaunchedEffect(actual.videoId, filas.isEmpty(), controles) {
+        val otro = videoDeLasFilas[0] != actual.videoId; videoDeLasFilas[0] = actual.videoId
+        if (enFilas && (otro || filas.isEmpty() || !controles)) { enFilas = false; controles = false }
+    }
     // Quién tiene el foco: la cuenta del siguiente, el botón «Saltar», los controles o el video.
     val dueno = when { r.error != null -> "error"; falta != null -> "sigue"; controles -> "controles"; parte != null -> "saltar"; else -> "video" }
     // Si lo enfocado desaparece (cambió el video y se fue la fila de sugeridos), se vuelve a pedir.
@@ -168,6 +171,8 @@ fun ReproductorTele() {
         if (hoja.isNotEmpty()) return@LaunchedEffect
         repeat(8) {
             delay(60)
+            // En las recomendaciones el foco es de ellas (una fila que termina de cargar lo suelta un instante).
+            if (enFilas && dueno == "controles") { if (conFoco) return@LaunchedEffect; return@repeat }
             runCatching { when (dueno) { "sigue", "error" -> botonSigue; "controles" -> if (focoEnOpciones) botonOpciones else botonPausa; "saltar" -> botonSaltar; else -> raiz }.requestFocus() }
             if (conFoco) return@LaunchedEffect
         }
@@ -359,9 +364,11 @@ private fun FilasDelVideo(filas: List<FilaTele>, abiertas: Boolean, onAbiertas: 
     // La fila enfocada queda siempre arriba, con su nombre a la vista.
     val arriba = with(LocalDensity.current) { 44.dp.toPx() }
     val espec = remember(arriba) { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - arriba } }
-    DisposableEffect(Unit) { onDispose { avisa(false) } }
+    // Perder el foco un instante no es salir: pasa cuando una fila cambia sus siluetas por los videos.
+    var conFoco by remember { mutableStateOf(false) }
+    LaunchedEffect(conFoco) { if (!conFoco) delay(200); avisa(conFoco) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
-        LazyColumn(Modifier.fillMaxWidth().height(alto).background(if (abiertas) Pal.Bg.copy(alpha = 0.72f) else Color.Transparent).onFocusChanged { avisa(it.hasFocus) }.focusGroup(), lista,
+        LazyColumn(Modifier.fillMaxWidth().height(alto).background(if (abiertas) Pal.Bg.copy(alpha = 0.72f) else Color.Transparent).onFocusChanged { conFoco = it.hasFocus }.focusGroup(), lista,
             contentPadding = PaddingValues(bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(filas, key = { i, _ -> i }) { _, f -> FilaVideos(f, Tamano.CHICA) }
         }

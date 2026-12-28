@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.mochi.tube.data.Enlaces
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -95,38 +96,53 @@ class ControlRemoto(context: Context) {
      * Enciende la tele (ver [Encendido]) y abre el video en Mochi Tube. [contesta]: ¿Mochi Tube responde allá? Devuelve si la tele
      * quedó encendida, no si el video ya suena.
      */
-    fun encenderYAbrir(id: String, host: String, video: String, segundo: Long, contesta: () -> Boolean, sigue: () -> Boolean): Boolean {
-        require(Mensajes.idValido(video)) { "video" }
-        val h = prefs.getString(id, null) ?: throw IOException("sin permiso")
-        conectar(host, 6466, h).use { s ->
-            fun manda(m: ByteArray) { s.outputStream.write(Proto.enmarcar(m)); s.outputStream.flush() }
-            var suyas = 0L; var prendida: Boolean? = null
-            /** Contesta lo que diga la tele hasta que [listo] o pasen [ms]. */
-            fun atender(ms: Int, listo: () -> Boolean) {
-                val tope = System.nanoTime() + ms * 1_000_000L
-                while (!listo()) {
-                    val queda = (tope - System.nanoTime()) / 1_000_000
-                    if (queda <= 0) return
-                    s.soTimeout = queda.coerceIn(1, 1_000).toInt()
-                    val m = Proto.leer(try { Proto.recibir(s.inputStream) } catch (e: java.net.SocketTimeoutException) { continue })
-                    fun dentro(c: Int) = (m[c]?.firstOrNull() as? ByteArray)?.let(Proto::leer)
-                    dentro(1)?.let { suyas = it[1]?.firstOrNull() as? Long ?: 0L; manda(Proto.configurar(suyas)) }
-                    if (2 in m) manda(Proto.activo(suyas))
-                    dentro(8)?.let { manda(Proto.pong(it[1]?.firstOrNull() as? Long ?: 0L)) }
-                    dentro(40)?.let { prendida = it[1]?.firstOrNull() == 1L }
-                }
+    fun encenderYAbrir(id: String, host: String, enlace: String, contesta: () -> Boolean, sigue: () -> Boolean): Boolean {
+        require(Enlaces.propio(enlace) != null) { "enlace" }
+        return conversar(id, host) { t ->
+            Encendido.encender({ t.prendida == true }, contesta, sigue, { p ->
+                android.util.Log.i("MochiTube", "Tele: $p (dice estar ${if (t.prendida == true) "encendida" else "apagada"})")
+                t.manda(when (p) { Encendido.Paso.DESPERTAR -> Proto.despertar(); Encendido.Paso.BOTON -> Proto.encender(); Encendido.Paso.ABRIR -> Proto.abrir(enlace) })
+            }, { ms -> t.atender(ms) { t.prendida == true || !sigue() } })
+        }
+    }
+
+    /** Te arrepentiste y la tele ya tenía el video esperando: se lo saca, sin encenderla. */
+    fun cancelar(id: String, host: String, pedido: String) = conversar(id, host) { it.manda(Proto.abrir(Enlaces.paraCancelar(pedido))) }
+
+    /** La tele al otro lado, ya saludada. [prendida]: lo último que dijo de sí misma. */
+    private class Tele(private val s: SSLSocket) {
+        var prendida: Boolean? = null; private set
+        private var suyas = 0L
+        private val entra = java.io.PushbackInputStream(s.inputStream)
+        fun manda(m: ByteArray) { s.outputStream.write(Proto.enmarcar(m)); s.outputStream.flush() }
+        /** Contesta lo que diga hasta que [listo] o pasen [ms]. */
+        fun atender(ms: Int, listo: () -> Boolean) {
+            val tope = System.nanoTime() + ms * 1_000_000L
+            while (!listo()) {
+                val queda = (tope - System.nanoTime()) / 1_000_000
+                if (queda <= 0) return
+                // Solo se espera con plazo corto el primer byte: cortar a medio mensaje dejaría todo lo demás corrido.
+                s.soTimeout = queda.coerceIn(50, 1_000).toInt()
+                val b = try { entra.read() } catch (e: java.net.SocketTimeoutException) { continue }
+                if (b < 0) throw IOException("la tele cortó")
+                entra.unread(b); s.soTimeout = 5_000
+                val m = Proto.leer(Proto.recibir(entra))
+                fun dentro(c: Int) = (m[c]?.firstOrNull() as? ByteArray)?.let(Proto::leer)
+                dentro(1)?.let { suyas = it[1]?.firstOrNull() as? Long ?: 0L; manda(Proto.configurar(suyas)) }
+                if (2 in m) manda(Proto.activo(suyas))
+                dentro(8)?.let { manda(Proto.pong(it[1]?.firstOrNull() as? Long ?: 0L)) }
+                dentro(40)?.let { prendida = it[1]?.firstOrNull() == 1L }
             }
-            atender(12_000) { prendida != null }
-            if (prendida == null) throw IOException("la tele no contestó")
-            val quedo = Encendido.encender({ prendida == true }, contesta, sigue, { p ->
-                android.util.Log.i("MochiTube", "Tele: $p (dice estar ${if (prendida == true) "encendida" else "apagada"})")
-                manda(when (p) {
-                    Encendido.Paso.DESPERTAR -> Proto.despertar(); Encendido.Paso.BOTON -> Proto.encender()
-                    Encendido.Paso.ABRIR -> Proto.abrir("mochitube://ver/$video?t=${segundo.coerceIn(0, 86_400)}")
-                })
-            }, { ms -> atender(ms) { prendida == true || !sigue() } })
-            Thread.sleep(600) // que alcance a salir antes de cortar
-            return quedo
+        }
+    }
+
+    private fun <T> conversar(id: String, host: String, que: (Tele) -> T): T {
+        val h = prefs.getString(id, null) ?: throw IOException("sin permiso")
+        return conectar(host, 6466, h).use { s ->
+            val t = Tele(s)
+            t.atender(12_000) { t.prendida != null }
+            if (t.prendida == null) throw IOException("la tele no contestó")
+            que(t).also { Thread.sleep(600) } // que alcance a salir antes de cortar
         }
     }
 

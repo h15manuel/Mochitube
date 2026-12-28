@@ -281,6 +281,8 @@ fun CuerpoVideo(
     // Pestaña que no cargó por un error (sin internet): muestra «Reintentar» en vez de «No encontré…».
     var falloPestana by remember(a.videoId) { mutableStateOf<Int?>(null) }
     var reintentoPestana by remember(a.videoId) { mutableStateOf(0) }
+    // Al terminar «A continuación» siguen los recomendados de Inicio, sin final (en la tele es la última fila).
+    val recomendados = remember(a.videoId) { Pagina(renovar = EstadoInicio::inicioNuevo) { EstadoInicio.inicioNuevo() } }
     LaunchedEffect(a.videoId, pestana, f?.channelId, reintentoPestana) {
         if (pestana == 1 && delCanal == null) {
             val id = f?.channelId ?: return@LaunchedEffect
@@ -403,6 +405,18 @@ fun CuerpoVideo(
                         Text(if (pestana == 1) "No encontré más videos del canal" else "No encontré videos parecidos", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                     }
                     else -> items(lista, key = { "$pestana-" + (it.id ?: it.playlistId ?: it.title) }) { v -> FilaVideo(v) { onOpen(it) } }
+                }
+                if (pestana == 0) {
+                    val ya = sugeridos.mapNotNullTo(hashSetOf(a.videoId)) { it.id }
+                    val nuevos = recomendados.items.filter { it.id != null && it.id !in ya && !it.shorts }
+                    if (nuevos.isNotEmpty()) item(key = "recomendados") { TituloSeccion("Recomendados", Modifier.padding(top = 6.dp)) }
+                    items(nuevos, key = { "r-" + it.id }) { v -> FilaVideo(v) { onOpen(it) } }
+                    // Recién se piden cuando llegas hasta aquí.
+                    item(key = "mas-recomendados") {
+                        LaunchedEffect(recomendados.items.size) { scope.launch { if (recomendados.listo && !recomendados.error) recomendados.mas() else recomendados.primera(true) } }
+                        if (recomendados.cargando) Cargando()
+                        else if (recomendados.error || recomendados.errorMas) GhostButton("Reintentar", AppIcons.Refresh, { scope.launch { if (recomendados.error) recomendados.primera(true) else recomendados.mas() } })
+                    }
                 }
             } else if (f == null && datos.fichaFallo) item {
                 EmptyNote("No pude traer los datos del video", "Revisa la conexión y prueba de nuevo.") {

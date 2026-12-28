@@ -21,6 +21,19 @@ object ReceptorTele {
     private lateinit var app: Context
     /** El último envío que se aceptó: va en el estado para que quien lo mandó sepa que es el suyo. */
     private var pedido = ""
+    /** [pedido] llegó por el enlace que enciende la tele: cuando el celular se conecte falta su cola, no el video. */
+    private var porEnlace = false
+    private var cancelado = ""
+
+    /** Un envío que llegó por enlace. false = ya lo cancelaron. */
+    fun llegoPorEnlace(p: String): Boolean { if (p == cancelado) return false; pedido = p; porEnlace = true; return true }
+
+    /** Cancelar vale aunque la tele duerma: lo que estaba esperando ya no parte. */
+    fun cancelar(p: String) {
+        cancelado = p
+        if (p != pedido) return
+        EstadoTele.esperaPantalla = 0L; Reproductor.sonar(false); Sesion.cancelarCuenta()
+    }
 
     fun init(context: Context) { app = context.applicationContext }
 
@@ -60,15 +73,16 @@ object ReceptorTele {
         if (!Dispositivos.aLaVista && (o is Orden.Buscar || o == Orden.Sonar(true) || o is Orden.Siguiente)) return
         when (o) {
             is Orden.Abrir -> {
-                if (o.pedido == pedido) return // el mismo envío repetido: ya está hecho
-                pedido = o.pedido
+                if (o.pedido == cancelado || (o.pedido == pedido && !porEnlace)) return // cancelado, o el mismo envío repetido
+                val yaPartio = o.pedido == pedido
+                pedido = o.pedido; porEnlace = false; EstadoTele.esperaPantalla = 0L
                 val mismo = r.actual?.videoId == o.id && r.error == null
                 if (o.cola.isNotEmpty()) Cola.poner("Desde tu celular", listOf(video(EnCola(o.id, "", ""))) + o.cola.filter { it.id != o.id }.map(::video))
                 EstadoTele.abrirEnlace(o.id, o.ms, o.short)
-                if (mismo) r.player?.takeIf { !it.isCurrentMediaItemLive }?.seekTo(o.ms)
+                if (mismo && !yaPartio) r.player?.takeIf { !it.isCurrentMediaItemLive }?.seekTo(o.ms)
                 r.sonar(o.sonando)
             }
-            is Orden.Cancelar -> if (o.pedido == pedido) { r.sonar(false); Sesion.cancelarCuenta() }
+            is Orden.Cancelar -> cancelar(o.pedido)
             is Orden.Sonar -> r.sonar(o.si)
             is Orden.Ir -> r.player?.takeIf { it.duration > 0 && !it.isCurrentMediaItemLive }?.let { it.seekTo(o.ms.coerceAtMost(it.duration)) }
             is Orden.Siguiente -> Sesion.pasarAlSiguiente(o.desde)

@@ -41,6 +41,8 @@ object Remoto {
     /** Lo que se está mandando: si la tele no contesta, se enciende y se abre con esto. */
     @Volatile private var porAbrir: Orden.Abrir? = null
     private var despertado = ""
+    /** El envío que la tele tiene guardado para cuando la prendan (no encendió sola). */
+    private var esperaAlla = ""
     var encendiendo by mutableStateOf(false); private set
     private var rechazos = 0
 
@@ -72,6 +74,7 @@ object Remoto {
         val nuevo = Orden.Abrir(Saludo.idNuevo(), id, ms, short, sonando, cola(id))
         if (fase == Fase.LOCAL || tele?.id != t.id) {
             // Cambiar de tele: la anterior se pausa, para que no queden sonando las dos.
+            if (fase == Fase.ENVIANDO) cancelarAlla()
             if (fase != Fase.LOCAL) soltarEnPausa() else soltar()
             tele = t; fase = Fase.ENVIANDO; conectar(t)
         }
@@ -104,11 +107,21 @@ object Remoto {
                 }
                 fase = Fase.REMOTO
             } else {
-                ordenes.trySend(Orden.Cancelar(nuevo.pedido))
-                aviso = if (ok.isNullOrEmpty()) if (plazo > 30_000L) "La tele no respondió. Enciéndela y abre Mochi Tube" else "La tele no respondió. Abre Mochi Tube en la tele" else "En la tele: $ok"
+                val espera = ok == null && esperaAlla == nuevo.pedido
+                if (!espera) { ordenes.trySend(Orden.Cancelar(nuevo.pedido)); cancelarAlla() }
+                aviso = if (espera) "El video quedó listo en la tele: parte cuando la prendas" else if (ok.isNullOrEmpty()) if (plazo > 30_000L) "La tele no respondió. Enciéndela y abre Mochi Tube" else "La tele no respondió. Abre Mochi Tube en la tele" else "En la tele: $ok"
                 if (fase == Fase.ENVIANDO) { Sesion.volverAContar(); despuesDe { } }
             }
         }
+    }
+
+    /** El video ya se mandó por el control remoto y la tele puede estar dormida: la cancelación va por el mismo camino. */
+    private fun cancelarAlla() {
+        val t = tele ?: return; val p = pedidoEnCurso
+        if (despertado != p) return
+        esperaAlla = ""
+        val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host ?: return
+        scope.launch(Dispatchers.IO) { delay(1_500); runCatching { Dispositivos.control.cancelar(t.id, host, p) }.onFailure { android.util.Log.i("MochiTube", "No pude avisar la cancelación: ${it.javaClass.simpleName}") } }
     }
 
     /** Da un momento para que salga lo último que se pidió y suelta la tele. */
@@ -166,6 +179,7 @@ object Remoto {
     /** Deja la tele como está y el celular vuelve a lo suyo. Si todavía se estaba enviando, se cancela en la tele. */
     fun desconectar() {
         envio?.cancel(); porAbrir = null; encendiendo = false
+        if (fase == Fase.ENVIANDO) cancelarAlla()
         if (fase == Fase.ENVIANDO) despuesDe { ordenes.trySend(Orden.Cancelar(pedidoEnCurso)); fase = Fase.LOCAL } else soltar()
     }
 
@@ -196,9 +210,10 @@ object Remoto {
                     despertado = v.pedido; encendiendo = true
                     val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host
                     val sigue = { porAbrir?.pedido == v.pedido }
-                    val quedo = if (host == null) null else intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000,
+                    val quedo = if (host == null) null else intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, com.mochi.tube.data.Enlaces.paraVer(v.id, v.ms / 1000, v.pedido, v.short),
                         { runCatching { Dispositivos.llamar(t).close() }.isSuccess }, sigue) } }.getOrNull()
                     // El video queda esperando allá: al prenderla a mano, parte solo.
+                    if (quedo == false && sigue()) esperaAlla = v.pedido
                     if (quedo != true && sigue()) aviso = if (quedo == false) "La tele no encendió. Préndela con su control y el video parte solo" else "No pude encender la tele. Préndela y abre Mochi Tube"
                 }
                 // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo. El video sí: es lo que se está esperando.
