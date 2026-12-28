@@ -74,7 +74,7 @@ object EstadoTele {
         f.filter { it.items.isNotEmpty() }.map { x -> FilaTele(x.title.ifBlank { sinNombre }, Pagina { x }) }
 
     private val paginas = HashMap<String, Pagina>()
-    fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir) }
+    fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir = pedir) }
     fun olvidar(clave: String) { paginas.remove(clave) }
 
     /** Sube cada vez que el foco llega a la barra: la pantalla vuelve arriba. */
