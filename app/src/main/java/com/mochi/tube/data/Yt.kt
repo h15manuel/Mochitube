@@ -112,8 +112,9 @@ object Yt {
     /** Un aviso de la campanita: quién y qué dijo (YouTube los manda en una sola frase, «Canal ha subido: Título»). */
     data class Novedad(val id: String, val quien: String, val titulo: String, val mini: String?)
 
-    suspend fun notificaciones(): List<Novedad> = io {
-        sm.notificationsService.notificationItems?.mediaItems.orEmpty().mapNotNull { m ->
+    /** Null si YouTube no mandó la campanita (distinto de no tener nada nuevo). */
+    suspend fun notificaciones(): List<Novedad>? = io {
+        sm.notificationsService.notificationItems?.mediaItems?.mapNotNull { m ->
             m.videoId?.let { Novedad(it, m.secondTitle?.toString().orEmpty().substringBefore(" • "), m.title.orEmpty(), m.cardImageUrl) }
         }
     }
@@ -334,7 +335,7 @@ object Yt {
         try { blockingFirst() } catch (e: NoSuchElementException) { null }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) {
-        try { block() } catch (e: Throwable) { android.util.Log.w("MochiTube", "Fallo del motor", e); throw e }
+        try { block() } catch (e: Throwable) { android.util.Log.w("MochiTube", "Fallo del motor: ${e.javaClass.simpleName} en ${e.stackTrace.firstOrNull()}"); throw e }
     }
 
     /** El motor marca «me gusta» sobre un MediaItem del que solo lee el ID: armamos uno mínimo. */

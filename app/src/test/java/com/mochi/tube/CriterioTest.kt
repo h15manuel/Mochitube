@@ -12,7 +12,7 @@ class CriterioTest {
     private fun hora(dia: Int, hora: Int, min: Int = 0) = LocalDateTime.of(2026, 12, dia, hora, min).atZone(z).toInstant().toEpochMilli()
     private fun av(id: String, canal: String, llego: Long) = Aviso(id, "Video $id", canal, null, null, false, llego)
     /** Lleva 10 días aprendiendo y ve mucho a «Favorito». */
-    private fun base() = Estado(desde = hora(1, 12), estrenado = true, mirados = (1..5).associate { "m$it" to Mirado("favorito", 90) })
+    private fun base() = Estado(desde = hora(1, 12), estrenado = true, resumenDia = "2026-12-11", mirados = (1..5).associate { "m$it" to Mirado("favorito", 90) })
     private fun paso(e: Estado, nuevos: List<Aviso>, ahora: Long, vistos: Set<String> = emptySet(), ocupado: Boolean = false) =
         Criterio.paso(e, nuevos, emptyList(), vistos, ahora, ocupado, h, z)
 
@@ -24,6 +24,13 @@ class CriterioTest {
         val r = paso(p.estado, emptyList(), hora(12, 20, 5))
         assertEquals(listOf("b"), r.resumen.map { it.id }); assertTrue(r.sueltos.isEmpty())
         assertTrue("un solo resumen al día", paso(r.estado, listOf(av("c", "Otro", hora(12, 21))), hora(12, 21)).resumen.isEmpty())
+    }
+
+    @Test fun cambiarLaHoraNoRepiteElResumen() {
+        val e = base().copy(resumenDia = "2026-12-12") // el de hoy ya salió a las 9 y ahora se eligen las 20
+        val p = paso(e, listOf(av("a", "Otro", hora(12, 15))), hora(12, 15))
+        assertTrue(p.resumen.isEmpty()); assertEquals("2026-12-12", p.estado.resumenDia)
+        assertEquals(1, paso(p.estado, emptyList(), hora(13, 20)).resumen.size)
     }
 
     @Test fun noRepite() {
@@ -49,6 +56,31 @@ class CriterioTest {
         assertEquals(1, paso(p.estado, emptyList(), hora(13, 8, 5)).sueltos.size)
     }
 
+    @Test fun elResumenRespetaElSilencio() {
+        val tarde = Horario(resumen = 22, nocheDesde = 22, nocheHasta = 7)
+        fun p(e: Estado, l: List<Aviso>, t: Long) = Criterio.paso(e, l, emptyList(), emptySet(), t, false, tarde, z)
+        val a = p(base(), listOf(av("b", "Otro", hora(12, 15))), hora(12, 15))
+        assertTrue(p(a.estado, emptyList(), hora(12, 22, 10)).resumen.isEmpty())
+        val m = p(a.estado, emptyList(), hora(13, 7, 5))
+        assertEquals("llega al terminar la noche", 1, m.resumen.size)
+        assertTrue(p(m.estado, listOf(av("c", "Otro", hora(13, 9))), hora(13, 9)).resumen.isEmpty())
+        // El de las 20:00 que Android atrasó hasta la noche.
+        val b = paso(base(), listOf(av("b", "Otro", hora(12, 15))), hora(12, 15)).estado
+        assertTrue(paso(b, emptyList(), hora(12, 23, 30)).resumen.isEmpty())
+        assertEquals(1, paso(b, emptyList(), hora(13, 8, 5)).resumen.size)
+    }
+
+    @Test fun elResumenNoPierdeNada() {
+        val p = paso(base(), (1..12).map { av("v$it", "Otro", hora(12, 15)) }, hora(12, 20))
+        assertEquals(12, p.resumen.size); assertEquals(12, p.estado.ultimos.size); assertTrue(p.estado.esperan.isEmpty())
+    }
+
+    @Test fun siempreNoTieneTope() {
+        val e = base().copy(sueltos = 5, dia = "2026-12-12", canales = mapOf("otro" to Trato("Otro", Modo.SIEMPRE)))
+        val p = paso(e, listOf(av("a", "Favorito", hora(12, 15)), av("b", "Otro", hora(12, 15))), hora(12, 15))
+        assertEquals(listOf("b"), p.sueltos.map { it.id }); assertEquals(5, p.estado.sueltos)
+    }
+
     @Test fun loYaVistoNoSale() {
         val t = hora(12, 15)
         val p = paso(base(), listOf(av("b", "Otro", t)), t)
@@ -70,7 +102,7 @@ class CriterioTest {
     }
 
     @Test fun abandonarResta() {
-        val e = Estado(mirados = mapOf("a" to Mirado("x", 90), "b" to Mirado("x", 5), "c" to Mirado("x", 40)), canales = mapOf("x" to Trato("X", tocados = 1, descartados = 1)))
+        val e = Estado(mirados = mapOf("a" to Mirado("x", 90), "b" to Mirado("x", 5), "c" to Mirado("x", 40)), canales = mapOf("x" to Trato("X", tocados = 1, descartados = 2)))
         assertEquals(2 - 1 + 1 + 2 - 1, Criterio.puntaje(e, "X"))
     }
 

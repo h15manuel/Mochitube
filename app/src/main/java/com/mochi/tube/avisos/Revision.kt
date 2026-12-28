@@ -42,7 +42,10 @@ class Revision(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         if (!Avisos.activo || !Yt.conCuenta() || !Avisos.permitido()) return
         val vuelta = Avisos.vuelta
         val historial = Yt.historial()?.items.orEmpty().filter { it.id != null }
-        val bandeja = Yt.notificaciones()
+        val llego = Yt.notificaciones()
+        // Sin la campanita no hay primera revisión: después lo viejo parecería nuevo.
+        if (llego == null && !Avisos.estado.estrenado) return
+        val bandeja = llego.orEmpty()
         val antes = Avisos.estado
         val vistos = historial.mapNotNull { it.id }.toSet()
         val mirados = historial.filter { !it.shorts && it.author.isNotBlank() }
@@ -68,8 +71,8 @@ class Revision(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         guardar(vuelta) { e -> Criterio.paso(Criterio.aprender(e, mirados), nuevos, revisados, vistos, ahora, ocupado, Avisos.horario).also { paso = it }.estado }
         val r = paso ?: return
         Log.i("MochiTube", "Avisos: ${nuevos.size} nuevos, ${r.sueltos.size} al tiro, ${r.resumen.size} en el resumen, ${r.estado.esperan.size} esperan")
-        r.sueltos.forEach { Avisos.mostrar(it, Criterio.porQue(r.estado, it)) }
-        Avisos.mostrarResumen(r.resumen)
+        r.sueltos.forEach { Avisos.mostrar(it, Criterio.porQue(r.estado, it), vuelta) }
+        Avisos.mostrarResumen(r.resumen, vuelta)
     }
 
     /** Si entre medio saliste de la cuenta o apagaste los avisos, lo que traía esta revisión se bota. */

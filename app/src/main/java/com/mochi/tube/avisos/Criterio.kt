@@ -45,7 +45,6 @@ data class Paso(val estado: Estado, val sueltos: List<Aviso>, val resumen: List<
 /** Decide qué avisar y cuándo. No toca Android: se prueba solo (CriterioTest). */
 object Criterio {
     const val POR_DIA = 5
-    const val EN_RESUMEN = 5
     private const val HORA = 3_600_000L
     private const val VENCE = 48 * HORA
     private const val PRIMEROS_DIAS = 72 * HORA
@@ -77,7 +76,8 @@ object Criterio {
         val k = clave(canal)
         val visto = e.mirados.values.filter { it.canal == k }.sumOf { m -> when { m.pct >= 70 -> 2; m.pct in 1..14 -> -1; else -> 1 }.toInt() }
         val t = e.canales[k] ?: return visto
-        return visto + 2 * t.tocados - t.descartados
+        // «Borrar todo» de Android también cuenta como descartar: por eso pesa poco.
+        return visto + 2 * t.tocados - t.descartados / 2
     }
 
     private fun modo(e: Estado, canal: String) = e.canales[clave(canal)]?.modo ?: Modo.AUTOMATICO
@@ -112,11 +112,12 @@ object Criterio {
         return fin.atZone(z).toInstant().toEpochMilli()
     }
 
+    /** El día del último resumen que tocaba: hoy, o ayer si todavía no es la hora. */
+    private fun tocaba(t: LocalDateTime, h: Horario) = (if (t.hour >= h.resumen) t.toLocalDate() else t.toLocalDate().minusDays(1)).toString()
+
     /** Al encender: si la hora del resumen ya pasó, el primero es mañana. Lo aprendido y tus canales se conservan. */
     fun encender(e: Estado, ahora: Long, h: Horario, z: ZoneId = ZoneId.systemDefault()): Estado {
-        val t = local(ahora, z)
-        return e.copy(desde = if (e.desde == 0L) ahora else e.desde, estrenado = false, esperan = emptyList(),
-            resumenDia = if (t.hour >= h.resumen) t.toLocalDate().toString() else "")
+        return e.copy(desde = if (e.desde == 0L) ahora else e.desde, estrenado = false, esperan = emptyList(), resumenDia = tocaba(local(ahora, z), h))
     }
 
     /** Borra lo aprendido. Los videos del historial quedan anotados sin canal, para no volver a aprender lo mismo. */
@@ -136,20 +137,21 @@ object Criterio {
             esperan = (e.esperan + nuevos.filter { it.id !in sabidos }).distinctBy { it.id }
                 .filter { it.id !in vistos && (it.pedido || ahora - it.llego < VENCE) },
         )
-        if (ocupado) return Paso(e, emptyList(), emptyList())
+        if (ocupado || deNoche(t.hour, h)) return Paso(e, emptyList(), emptyList())
         val listos = e.esperan.filter { it.desde <= ahora }.sortedByDescending { puntaje(e, it.canal) }
-        val sueltos = if (deNoche(t.hour, h)) emptyList() else {
-            val pedidos = listos.filter { it.pedido }
-            pedidos + listos.filter { !it.pedido && importa(e, it.canal, ahora) }.take((POR_DIA - e.sueltos).coerceAtLeast(0))
-        }
-        e = e.copy(esperan = e.esperan - sueltos.toSet(), sueltos = e.sueltos + sueltos.count { !it.pedido })
+        // Lo que tú pediste («Más tarde», «Siempre») no tiene tope.
+        val (pedidos, otros) = listos.partition { it.pedido || modo(e, it.canal) == Modo.SIEMPRE }
+        val elegidos = otros.filter { importa(e, it.canal, ahora) }.take((POR_DIA - e.sueltos).coerceAtLeast(0))
+        val sueltos = pedidos + elegidos
+        e = e.copy(esperan = e.esperan - sueltos.toSet(), sueltos = e.sueltos + elegidos.size)
         var resumen = emptyList<Aviso>()
-        if (t.hour >= h.resumen && e.resumenDia != hoy) {
-            // Los de «Menos» van al final: solo aparecen si queda lugar.
-            resumen = listos.filter { it !in sueltos && !it.pedido }.sortedBy { modo(e, it.canal) == Modo.MENOS }.take(EN_RESUMEN)
-            e = e.copy(resumenDia = hoy, esperan = e.esperan.filter { it.pedido })
+        // Si a su hora era de noche, estabas viendo algo o el celular estaba apagado, llega apenas se puede.
+        val toca = tocaba(t, h)
+        if (e.resumenDia < toca) { // fechas ISO: se comparan como texto
+            resumen = listos.filter { it !in sueltos }.sortedBy { modo(e, it.canal) == Modo.MENOS } // los de «Menos», al final
+            e = e.copy(resumenDia = toca, esperan = e.esperan.filter { it.pedido })
         }
-        return Paso(e.copy(ultimos = (sueltos + resumen + e.ultimos).distinctBy { it.id }.take(30)), sueltos, resumen)
+        return Paso(e.copy(ultimos = (sueltos + resumen + e.ultimos).distinctBy { it.id }.take(60)), sueltos, resumen)
     }
 
     // ---------- Guardar ----------

@@ -292,6 +292,8 @@ class MainActivity : ComponentActivity() {
         // Con la tele tomada, lo que tocas en el celular se abre allá.
         if (com.mochi.tube.enlace.Remoto.fase != com.mochi.tube.enlace.Remoto.Fase.LOCAL) { com.mochi.tube.enlace.Remoto.abrir(id, inicioMs, false); return }
         Reproductor.abrir(id, titulo, autor, thumb ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", inicioMs = inicioMs)
+        // Lo que agregaste desde un aviso con la app ya abierta (bajar la cortina no pasa por onStart).
+        if (!Aparato.esTele) com.mochi.tube.avisos.Avisos.entregarCola(salvo = id)
         if (tab == Tab.SHORTS) tab = Tab.INICIO
         if (abrirHoja) videoAbierto = true
     }

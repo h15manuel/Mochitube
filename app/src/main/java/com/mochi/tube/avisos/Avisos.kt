@@ -69,8 +69,8 @@ object Avisos {
 
     fun encender(si: Boolean) {
         if (Aparato.esTele) return
-        synchronized(this) { vuelta++ }
-        activo = si; p.edit().putBoolean("activo", si).apply()
+        synchronized(this) { vuelta++; activo = si }
+        p.edit().putBoolean("activo", si).apply()
         if (si) { cambiar { Criterio.encender(it, System.currentTimeMillis(), horario) }; Revision.programar(app) }
         else { Revision.cancelar(app); quitarTodos() }
     }
@@ -96,7 +96,7 @@ object Avisos {
     }
 
     private fun quitarTodos() = NotificationManagerCompat.from(app).run {
-        estado.ultimos.forEach { cancel(it.id, 1) }; cancel("resumen", 2)
+        activeNotifications.filter { it.notification.channelId == CANAL_VIDEOS || it.notification.channelId == CANAL_RESUMEN }.forEach { cancel(it.tag, it.id) }
     }
 
     fun permitido(): Boolean = (Build.VERSION.SDK_INT < 33 || app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
@@ -121,7 +121,7 @@ object Avisos {
 
     private fun accion(cual: String, id: String) = PendingIntent.getBroadcast(app, 0, Intent(app, AccionAviso::class.java).setAction(cual).setData(uri(id)), FIJO)
 
-    suspend fun mostrar(a: Aviso, porQue: String) {
+    suspend fun mostrar(a: Aviso, porQue: String, vuelta: Int) {
         canales()
         val mini = Imagenes.cargar(a.mini ?: "https://i.ytimg.com/vi/${a.id}/mqdefault.jpg", 640)
         val foto = a.foto?.let { Imagenes.cargar(it, 128) }
@@ -136,21 +136,24 @@ object Avisos {
         else b.addAction(0, "Agregar a la cola", accion(AccionAviso.COLA, a.id))
         b.addAction(0, "Más tarde", accion(AccionAviso.DESPUES, a.id))
         b.addAction(0, "Menos de este canal", accion(AccionAviso.MENOS, a.id))
-        publicar(a.id, 1, b)
+        publicar(a.id, 1, b, vuelta)
     }
 
-    fun mostrarResumen(l: List<Aviso>) {
+    fun mostrarResumen(l: List<Aviso>, vuelta: Int) {
         if (l.isEmpty()) return
         canales()
-        val titulo = if (l.size == 1) "Hoy salió un video de tus canales" else "Hoy salieron ${l.size} videos de tus canales"
-        val estilo = NotificationCompat.InboxStyle().also { s -> l.forEach { s.addLine("${it.canal}: ${it.titulo}") } }
+        val titulo = if (l.size == 1) "Tienes un video nuevo de tus canales" else "Tienes ${l.size} videos nuevos de tus canales"
+        val estilo = NotificationCompat.InboxStyle().also { s -> l.take(5).forEach { s.addLine("${it.canal}: ${it.titulo}") }; if (l.size > 5) s.setSummaryText("Y ${l.size - 5} más") }
         publicar("resumen", 2, NotificationCompat.Builder(app, CANAL_RESUMEN).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo)
             .setContentText(l.map { it.canal }.distinct().joinToString(", ")).setStyle(estilo).setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(pantalla(LISTA, "resumen")))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(pantalla(LISTA, "resumen")), vuelta)
     }
 
     @android.annotation.SuppressLint("MissingPermission") // lo mira permitido()
-    private fun publicar(marca: String, n: Int, b: NotificationCompat.Builder) { if (permitido()) NotificationManagerCompat.from(app).notify(marca, n, b.build()) }
+    private fun publicar(marca: String, n: Int, b: NotificationCompat.Builder, de: Int) = synchronized(this) {
+        // Bajar las imágenes toma tiempo: si entre medio saliste de la cuenta o los apagaste, no se muestra.
+        if (de == vuelta && activo && permitido()) NotificationManagerCompat.from(app).notify(marca, n, b.build())
+    }
 
     fun quitar(id: String) = NotificationManagerCompat.from(app).cancel(id, 1)
 
@@ -176,16 +179,17 @@ object Avisos {
     }
 
     /** Con algo sonando va directo a la cola; si no, se guarda hasta que abras la app (Android puede cerrarla antes). */
-    fun aLaCola(a: Aviso) {
-        if (Reproductor.actual != null) Cola.agregarAlFinal(video(a))
-        else cambiar { e -> e.copy(cola = (e.cola.filter { it.id != a.id } + a).takeLast(30)) }
+    fun aLaCola(a: Aviso): Boolean {
+        if (Reproductor.actual != null) { Cola.agregarAlFinal(video(a)); return true }
+        cambiar { e -> e.copy(cola = (e.cola.filter { it.id != a.id } + a).takeLast(30)) }
+        return false
     }
 
-    fun entregarCola() {
+    fun entregarCola(salvo: String? = null) {
         val l = estado.cola
         if (l.isEmpty()) return
         cambiar { it.copy(cola = emptyList()) }
-        l.forEach { Cola.agregarAlFinal(video(it)) }
+        l.forEach { if (it.id != salvo) Cola.agregarAlFinal(video(it)) }
     }
 
     /** «Tus avisos»: los últimos que llegaron. */
@@ -213,7 +217,7 @@ class AccionAviso : BroadcastReceiver() {
         when (i.action) {
             DESCARTADO -> Avisos.descartado(a)
             MENOS -> { Avisos.ponerModo(a.canal, Modo.MENOS); decir("Menos avisos de ${a.canal}. Lo cambias en Configuración › Notificaciones") }
-            COLA -> { Avisos.aLaCola(a); decir("Agregado a la cola") }
+            COLA -> decir(if (Avisos.aLaCola(a)) "Agregado a la cola" else "Queda en la cola para cuando abras Mochi Tube")
             DESPUES -> {
                 val t = Instant.ofEpochMilli(Avisos.posponer(a)).atZone(ZoneId.systemDefault())
                 val manana = if (t.toLocalDate() != java.time.LocalDate.now()) "mañana " else ""

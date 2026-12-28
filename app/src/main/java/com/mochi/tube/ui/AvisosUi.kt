@@ -47,14 +47,14 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
         }
         if (Avisos.activo && !permitido) FilaIr(AppIcons.Info, "Android las tiene bloqueadas", sub = "Toca para permitirlas") { abrirAndroid() }
     }
-    Nota("Te aviso al tiro de los canales que más ves (5 al día como mucho) y junto el resto en un resumen. Reviso cada media hora, más o menos. Si también tienes encendidas las de la app de YouTube, te llegarán dobles.")
+    Nota("Los canales que más ves avisan al tiro, hasta 5 al día. El resto llega junto en un resumen. Si también usas las de la app de YouTube, te llegarán dobles.")
     if (!Avisos.activo) return
     val h = Avisos.horario; val e = Avisos.estado
     GrupoAjustes("Cuándo") {
         Opciones("Resumen del día", "Llega cerca de esa hora, solo si hay algo nuevo") {
             listOf(9, 13, 18, 20, 22).forEach { r -> Pill("$r:00", h.resumen == r, { Avisos.cambiarHorario(h.copy(resumen = r)) }) }
         }
-        Opciones("Horario de silencio", "Los avisos sueltos esperan a que termine. Tampoco llegan mientras ves un video") {
+        Opciones("Horario de silencio", "Nada llega hasta que termine. Tampoco mientras ves algo en Mochi Tube") {
             listOf(0 to 0, 22 to 7, 23 to 8, 0 to 9).forEach { (d, a) ->
                 Pill(if (d == a) "Sin silencio" else "$d:00 a $a:00", h.nocheDesde == d && h.nocheHasta == a, { Avisos.cambiarHorario(h.copy(nocheDesde = d, nocheHasta = a)) })
             }
@@ -71,6 +71,7 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
             FilaIr(null, n, valor = nombre(m), sub = if (m == Modo.AUTOMATICO) (if (Criterio.importa(e, n, System.currentTimeMillis())) "Te avisa al tiro" else "Va en el resumen") else null) { elegido = n }
         }
     }
+    else Nota("Aquí van a aparecer tus canales cuando lleguen los primeros avisos, para que elijas cuáles avisan más o menos.")
     GrupoAjustes("Lo aprendido") {
         FilaIr(AppIcons.Lista, "Tus avisos", sub = "Los últimos videos que te avisé", onClick = onAvisos)
         FilaIr(AppIcons.Refresh, "Olvidar lo aprendido", sub = "Vuelve a empezar, también con los canales que cambiaste") { olvidar = true }
@@ -81,7 +82,7 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
             elegido?.let { n ->
                 val actual = e.canales[Criterio.clave(n)]?.modo ?: Modo.AUTOMATICO
                 fun op(m: Modo, detalle: String) = Accion(nombre(m), elegida = m == actual, detalle = detalle) { Avisos.ponerModo(n, m); elegido = null }
-                HojaMenu(n, listOf(op(Modo.AUTOMATICO, "Según lo que ves"), op(Modo.SIEMPRE, "Avisa al tiro"), op(Modo.MENOS, "Solo en el resumen"))) { elegido = null }
+                HojaMenu(n, listOf(op(Modo.AUTOMATICO, "Según lo que ves"), op(Modo.SIEMPRE, "Avisa al tiro, sin tope"), op(Modo.MENOS, "Solo en el resumen"))) { elegido = null }
             }
             if (olvidar) HojaMenu("¿Olvidar lo aprendido?", listOf(
                 Accion("Olvidar", peligro = true) { Avisos.olvidar(); olvidar = false; toast(ctx, "Listo, empiezo de nuevo") },
