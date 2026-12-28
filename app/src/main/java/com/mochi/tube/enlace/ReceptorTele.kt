@@ -88,8 +88,10 @@ object ReceptorTele {
         val m = audio()
         val vol = m.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / m.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         if (a == null) return EstadoRemoto(volumen = vol)
+        // Mientras carga, el reproductor todavía tiene el video anterior: su minuto no es de este.
+        val mio = p?.currentMediaItem?.mediaId == a.videoId
         return EstadoRemoto(
-            pedido, a.videoId, Sesion.ficha?.title ?: a.title, Sesion.ficha?.author ?: a.author, p?.currentPosition?.coerceAtLeast(0) ?: 0, p?.duration?.coerceAtLeast(0) ?: 0,
+            pedido, a.videoId, Sesion.ficha?.title ?: a.title, Sesion.ficha?.author ?: a.author, if (mio) p?.currentPosition?.coerceAtLeast(0) ?: 0 else r.inicioPedido, if (mio) p?.duration?.coerceAtLeast(0) ?: 0 else 0,
             r.reproduciendo, !r.cargando && p?.playbackState == androidx.media3.common.Player.STATE_READY, p?.isCurrentMediaItemLive == true, r.error.orEmpty(), vol, Sesion.siguiente?.title.orEmpty(),
         )
     }

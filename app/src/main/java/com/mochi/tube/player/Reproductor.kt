@@ -126,7 +126,14 @@ object Reproductor {
     /** Pide sonar o pausar, también si todavía está cargando (se respeta al terminar de cargar). */
     fun sonar(si: Boolean) {
         quiereSonar = si
-        if (cargando) player?.playWhenReady = si else if (si != reproduciendo) { if (si) alternar() else player?.pause() }
+        val p = player ?: return
+        when {
+            cargando -> p.playWhenReady = si
+            // También si está juntando datos: ahí «no suena» todavía, pero va a sonar.
+            !si -> p.pause()
+            p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
+            else -> { if (p.playbackState == Player.STATE_IDLE) p.prepare(); p.play() }
+        }
     }
 
     /** Play/pausa; si el video terminó, vuelve a empezar (con `play()` solo, ExoPlayer no hace nada al final). */
@@ -136,7 +143,7 @@ object Reproductor {
         if (cargando) { sonar(!quiereSonar); return }
         when {
             p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
-            p.isPlaying -> p.pause()
+            p.playWhenReady && p.playbackState != Player.STATE_IDLE -> p.pause()
             else -> { if (p.playbackState == Player.STATE_IDLE) p.prepare(); p.play() }
         }
     }
