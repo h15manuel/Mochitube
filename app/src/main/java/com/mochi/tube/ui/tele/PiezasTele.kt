@@ -106,7 +106,8 @@ fun Miniatura(v: Video, modifier: Modifier = Modifier, grande: Boolean = false, 
 @Composable
 fun ListaTele(estado: LazyListState = rememberLazyListState(), arriba: Dp = BajoLaBarra, espacio: Dp = 24.dp, content: LazyListScope.() -> Unit) {
     val d = LocalDensity.current
-    val sube = with(d) { (arriba + 48.dp).toPx() }; val baja = with(d) { 72.dp.toPx() }
+    // Inicio parte pegado arriba (la portada pasa por debajo de la barra), pero lo enfocado respeta la barra igual.
+    val sube = with(d) { (maxOf(arriba, BajoLaBarra) + 48.dp).toPx() }; val baja = with(d) { 72.dp.toPx() }
     val espec = remember(sube, baja) { object : BringIntoViewSpec {
         override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
             offset < sube -> offset - sube
