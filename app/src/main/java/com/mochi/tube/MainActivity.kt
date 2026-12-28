@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalMotion provides Motion(speed = Ajustes.velAnim, reduce = sinAnimaciones)) {
                     if (Aparato.esTele) CompositionLocalProvider(com.mochi.diseno.LocalEsTele provides true, com.mochi.diseno.LocalMotion provides com.mochi.diseno.Motion(reduce = sinAnimaciones)) {
                         com.mochi.diseno.MochiTema { TeleApp() }
-                        LaunchedEffect(Reproductor.reproduciendo) { pantallaPrendida(Reproductor.reproduciendo) }
+                        LaunchedEffect(Reproductor.reproduciendo) { pantallaPrendida(Reproductor.reproduciendo); if (Reproductor.reproduciendo) partirLoQueEspera() }
                     } else Contenido()
                 }
             }
@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
     // (El Actualizador decide cada cuánto: seguido con «Versiones de prueba», cada 6 h si no.)
     override fun onResume() {
         super.onResume()
+        if (Aparato.esTele) partirLoQueEspera()
         scopeUi.launch {
             val act = com.mochi.tube.data.Actualizador
             val antes = act.nueva?.build
@@ -217,7 +218,10 @@ class MainActivity : ComponentActivity() {
         } ?: return
         if (texto.startsWith("mochitube:")) {
             val (v, seg) = Enlaces.propio(texto) ?: return
-            if (Aparato.esTele) EstadoTele.abrirEnlace(v, seg * 1000L, false) else abrirVideo(v, "", "", null, seg * 1000L)
+            if (Aparato.esTele) {
+                EstadoTele.abrirEnlace(v, seg * 1000L, false)
+                if (Aparato.pantallaEncendida(this)) Reproductor.sonar(true) else despertarPantalla()
+            } else abrirVideo(v, "", "", null, seg * 1000L)
             return
         }
         val id = Enlaces.idDeVideo(texto)
@@ -231,6 +235,30 @@ class MainActivity : ComponentActivity() {
             live = false, upcoming = false, shorts = true, watched = 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null))
         else if (id != null) abrirVideo(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", Enlaces.segundoInicial(texto) * 1000L)
         else if (i.action == Intent.ACTION_SEND) irABuscar(texto.trim(), recordar = true)
+    }
+
+    /**
+     * Un video mandado desde el celular con la tele apagada: la enciende esta app, porque algunas teles no hacen caso de la tecla
+     * «despertar». Si ni así, el video espera y parte cuando alguien la prenda (ver [onResume]).
+     */
+    private fun despertarPantalla() {
+        EstadoTele.esperaPantalla = android.os.SystemClock.elapsedRealtime() + 90_000L
+        android.util.Log.i("MochiTube", "Llegó un video con la pantalla apagada: se enciende")
+        if (Build.VERSION.SDK_INT >= 27) runCatching { setTurnScreenOn(true) }
+        @Suppress("DEPRECATION")
+        runCatching {
+            val pw = getSystemService(android.os.PowerManager::class.java)
+            pw.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "MochiTube:video").acquire(15_000L)
+        }.onFailure { android.util.Log.i("MochiTube", "No dejó encender la pantalla: ${it.javaClass.simpleName}") }
+    }
+
+    /** La tele ya se ve: parte lo que estaba esperando. */
+    private fun partirLoQueEspera() {
+        val hasta = EstadoTele.esperaPantalla
+        if (hasta == 0L || !Aparato.pantallaEncendida(this)) return
+        EstadoTele.esperaPantalla = 0L
+        if (Build.VERSION.SDK_INT >= 27) runCatching { setTurnScreenOn(false) }
+        if (android.os.SystemClock.elapsedRealtime() < hasta) { android.util.Log.i("MochiTube", "Pantalla encendida: parte el video"); Reproductor.sonar(true) }
     }
 
     /** Buscar algo que llegó de afuera: cierra el video abierto (queda en el mini reproductor) para que se vean los resultados. */

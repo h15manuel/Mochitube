@@ -599,7 +599,7 @@ private fun GuardarEnLista(videoId: String, onCerrar: () -> Unit) {
                                         .onSuccess { toast(ctx, if (si) "Guardado en «${lista.nombre}»" else "Lo saqué de «${lista.nombre}»") }
                                         .onFailure { listas = listas?.map { if (it.id == lista.id) it.copy(tiene = !si) else it }; toast(ctx, "No pude cambiar la lista. Prueba de nuevo.") }
                                 }
-                            }.padding(horizontal = 22.dp, vertical = 14.dp),
+                            }.heightIn(min = 48.dp).padding(horizontal = 22.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(if (lista.tiene) AppIcons.GuardadoLleno else AppIcons.Guardar, null, Modifier.size(22.dp), tint = if (lista.tiene) Pal.Sakura else Pal.Text)

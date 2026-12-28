@@ -75,8 +75,8 @@ import kotlinx.coroutines.launch
 val Margen = 40.dp
 val BajoLaBarra = 92.dp
 
-/** Tres tamaños y nada más: la grande manda, la normal acompaña y el círculo es para los canales. */
-enum class Tamano(val ancho: Dp) { GRANDE(316.dp), NORMAL(212.dp) }
+/** La grande manda, la normal acompaña y el círculo es para los canales. La chica, solo encima del video: ahí lo que importa es el video. */
+enum class Tamano(val ancho: Dp) { GRANDE(316.dp), NORMAL(212.dp), CHICA(160.dp) }
 
 internal fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 
@@ -311,9 +311,9 @@ fun BotonRedondo(icono: ImageVector, nombre: String, onClick: () -> Unit, modifi
         color = if (principal) Pal.Text else if (enfocado) Pal.Elegido else if (activo) Pal.Alta else Pal.SobreImagen, contentColor = if (principal) Pal.Bg else Pal.Text,
         border = if (enfocado) androidx.compose.foundation.BorderStroke(3.dp, if (principal) Pal.Sakura else Pal.Text) else null,
     ) {
-        Row(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icono, contentDescription = null, modifier = Modifier.size(22.dp))
-            if (enfocado) Text(nombre, fontSize = Letra.Texto, maxLines = 1)
+        Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icono, contentDescription = null, modifier = Modifier.size(20.dp))
+            if (enfocado) Text(nombre, fontSize = Letra.Detalle, maxLines = 1)
         }
     }
 }

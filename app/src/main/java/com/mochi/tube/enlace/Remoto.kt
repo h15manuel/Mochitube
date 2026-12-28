@@ -78,7 +78,7 @@ object Remoto {
         envio?.cancel()
         ultimoAviso = android.os.SystemClock.uptimeMillis() // un pedido nuevo vuelve a dar plazo
         pedidoEnCurso = nuevo.pedido; porAbrir = nuevo
-        val plazo = if (Dispositivos.control.permitido(t.id)) 60_000L else 30_000L // encenderla toma su tiempo
+        val plazo = if (Dispositivos.control.permitido(t.id)) 100_000L else 30_000L // encenderla toma su tiempo
         envio = scope.launch {
             ordenes.trySend(nuevo)
             val ok = withTimeoutOrNull(plazo) {
@@ -195,10 +195,14 @@ object Remoto {
                 if (e is java.io.IOException && v != null && despertado != v.pedido && Dispositivos.control.permitido(t.id)) {
                     despertado = v.pedido; encendiendo = true
                     val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host
-                    if (host != null) intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000) { porAbrir?.pedido == v.pedido } } }
+                    val sigue = { porAbrir?.pedido == v.pedido }
+                    val quedo = if (host == null) null else intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000,
+                        { runCatching { Dispositivos.llamar(t).close() }.isSuccess }, sigue) } }.getOrNull()
+                    // El video queda esperando allá: al prenderla a mano, parte solo.
+                    if (quedo != true && sigue()) aviso = if (quedo == false) "La tele no encendió. Préndela con su control y el video parte solo" else "No pude encender la tele. Préndela y abre Mochi Tube"
                 }
-                // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo.
-                if (fase == Fase.REMOTO) { while (cola.tryReceive().isSuccess) { /* se bota */ }; porAbrir?.let { cola.trySend(it) } }
+                // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo. El video sí: es lo que se está esperando.
+                if (fase == Fase.REMOTO || porAbrir != null) { while (cola.tryReceive().isSuccess) { /* se bota */ }; porAbrir?.let { cola.trySend(it) } }
                 delay(1500)
             }
         }

@@ -17,6 +17,9 @@ object Aparato {
             pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK), pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))
     }
 
+    /** false = la tele está dormida: lo que se abra no se ve todavía. */
+    fun pantallaEncendida(c: Context) = c.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+
     /** Hay TV Box que no dicen «soy tele»: sin pantalla táctil y con Leanback también cuentan. */
     fun decidir(modoTele: Boolean, leanback: Boolean, tactil: Boolean): Boolean = modoTele || (leanback && !tactil)
 }

@@ -61,13 +61,13 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
     ModalBottomSheet(onDismissRequest = ::cerrar, containerColor = Pal.Card, contentColor = Pal.Text) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(120.dp)) { Miniatura(v, radius = esquinaFila, etiqueta = false) }
+                Box(Modifier.width(88.dp)) { Miniatura(v, radius = esquinaFila, etiqueta = false) }
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(v.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+                    Text(v.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
                     Text(com.mochi.tube.data.Enlaces.lineaInfo(v.author, v.info).substringBefore(" · "), fontSize = 12.5.sp, color = Pal.Muted, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             FilaMenuVideo(AppIcons.Play, "Ver ahora") { cerrar(); onOpen(v) }
             if (com.mochi.tube.player.Reproductor.actual != null) {
                 FilaMenuVideo(AppIcons.Skip, "Reproducir a continuación") {
@@ -106,10 +106,10 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
 private fun FilaMenuVideo(icono: ImageVector, texto: String, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().resaltado(src, 22.dp).clickable(src, null, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().resaltado(src, 22.dp).clickable(src, null, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CirculoIcono(icono, claro = true, tam = 36.dp)
-        Text(texto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
+        CirculoIcono(icono, claro = true, tam = 30.dp)
+        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
     }
 }

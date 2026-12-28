@@ -20,7 +20,7 @@ import javax.security.auth.x500.X500Principal
 
 /**
  * El control remoto que Google trae de fábrica en Android TV, para encender la tele y abrir Mochi Tube sin ninguna otra app. Se da
- * permiso una vez, con un código que muestra la tele. Google autoriza más cosas; aquí solo existen [encender] y [abrir].
+ * permiso una vez, con un código que muestra la tele. Google autoriza más cosas; aquí solo existen encender y abrir.
  */
 class ControlRemoto(context: Context) {
     private val prefs = context.getSharedPreferences("control_remoto", Context.MODE_PRIVATE)
@@ -91,27 +91,42 @@ class ControlRemoto(context: Context) {
         return p
     }
 
-    /** Despierta la tele y abre el video en Mochi Tube. Devuelve cuando la tele recibió los pedidos, no cuando el video suena. */
-    fun encenderYAbrir(id: String, host: String, video: String, segundo: Long, sigue: () -> Boolean) {
+    /**
+     * Enciende la tele (ver [Encendido]) y abre el video en Mochi Tube. [contesta]: ¿Mochi Tube responde allá? Devuelve si la tele
+     * quedó encendida, no si el video ya suena.
+     */
+    fun encenderYAbrir(id: String, host: String, video: String, segundo: Long, contesta: () -> Boolean, sigue: () -> Boolean): Boolean {
         require(Mensajes.idValido(video)) { "video" }
         val h = prefs.getString(id, null) ?: throw IOException("sin permiso")
         conectar(host, 6466, h).use { s ->
             fun manda(m: ByteArray) { s.outputStream.write(Proto.enmarcar(m)); s.outputStream.flush() }
-            var suyas = 0L; var prendida: Boolean? = null; val tope = System.nanoTime() + 12_000_000_000L
-            while (prendida == null && System.nanoTime() < tope) {
-                val m = Proto.leer(Proto.recibir(s.inputStream))
-                fun dentro(c: Int) = (m[c]?.firstOrNull() as? ByteArray)?.let(Proto::leer)
-                dentro(1)?.let { suyas = it[1]?.firstOrNull() as? Long ?: 0L; manda(Proto.configurar(suyas)) }
-                if (2 in m) manda(Proto.activo(suyas))
-                dentro(8)?.let { manda(Proto.pong(it[1]?.firstOrNull() as? Long ?: 0L)) }
-                dentro(40)?.let { prendida = it[1]?.firstOrNull() == 1L }
+            var suyas = 0L; var prendida: Boolean? = null
+            /** Contesta lo que diga la tele hasta que [listo] o pasen [ms]. */
+            fun atender(ms: Int, listo: () -> Boolean) {
+                val tope = System.nanoTime() + ms * 1_000_000L
+                while (!listo()) {
+                    val queda = (tope - System.nanoTime()) / 1_000_000
+                    if (queda <= 0) return
+                    s.soTimeout = queda.coerceIn(1, 1_000).toInt()
+                    val m = Proto.leer(try { Proto.recibir(s.inputStream) } catch (e: java.net.SocketTimeoutException) { continue })
+                    fun dentro(c: Int) = (m[c]?.firstOrNull() as? ByteArray)?.let(Proto::leer)
+                    dentro(1)?.let { suyas = it[1]?.firstOrNull() as? Long ?: 0L; manda(Proto.configurar(suyas)) }
+                    if (2 in m) manda(Proto.activo(suyas))
+                    dentro(8)?.let { manda(Proto.pong(it[1]?.firstOrNull() as? Long ?: 0L)) }
+                    dentro(40)?.let { prendida = it[1]?.firstOrNull() == 1L }
+                }
             }
+            atender(12_000) { prendida != null }
             if (prendida == null) throw IOException("la tele no contestó")
-            if (!sigue()) return // te arrepentiste mientras contestaba: no se enciende nada
-            if (prendida == false) { manda(Proto.despertar()); Thread.sleep(3_000) }
-            if (!sigue()) return
-            manda(Proto.abrir("mochitube://ver/$video?t=${segundo.coerceIn(0, 86_400)}"))
+            val quedo = Encendido.encender({ prendida == true }, contesta, sigue, { p ->
+                android.util.Log.i("MochiTube", "Tele: $p (dice estar ${if (prendida == true) "encendida" else "apagada"})")
+                manda(when (p) {
+                    Encendido.Paso.DESPERTAR -> Proto.despertar(); Encendido.Paso.BOTON -> Proto.encender()
+                    Encendido.Paso.ABRIR -> Proto.abrir("mochitube://ver/$video?t=${segundo.coerceIn(0, 86_400)}")
+                })
+            }, { ms -> atender(ms) { prendida == true || !sigue() } })
             Thread.sleep(600) // que alcance a salir antes de cortar
+            return quedo
         }
     }
 

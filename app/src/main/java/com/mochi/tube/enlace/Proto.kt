@@ -87,5 +87,7 @@ internal object Proto {
     fun pong(v: Long) = Escribe().dentro(9, Escribe().num(1, v)).listo()
     /** Despertar (224), nunca «encender/apagar» (26): si ya está prendida, no la apaga. */
     fun despertar() = Escribe().dentro(10, Escribe().num(1, 224).num(2, 3)).listo()
+    /** Encender/apagar (26): en una tele prendida la APAGA. Solo la usa [Encendido], y solo cuando está claro que sigue apagada. */
+    fun encender() = Escribe().dentro(10, Escribe().num(1, 26).num(2, 3)).listo()
     fun abrir(enlace: String) = Escribe().dentro(90, Escribe().texto(1, enlace)).listo()
 }

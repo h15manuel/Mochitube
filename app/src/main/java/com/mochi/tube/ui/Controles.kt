@@ -731,7 +731,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                     "dormir" -> PaginaOpciones("Temporizador", dormirOpciones, { pagina = "" }, ::elegir,
                         nota = "Pausa el video a la hora elegida. Útil para dormirse viendo algo.")
                     "gestos" -> {
-                        Row(Modifier.fillMaxWidth().clickable { pagina = "" }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { pagina = "" }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(AppIcons.Back, "Volver", Modifier.padding(8.dp).size(20.dp), tint = Pal.Text)
                             Text("Control por gestos", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
@@ -768,10 +768,10 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
 @Composable
 private fun FilaMenu(icono: ImageVector, titulo: String, valor: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 22.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icono, null, Modifier.size(22.dp), tint = Pal.Text)
+        Icon(icono, null, Modifier.size(20.dp), tint = Pal.Text)
         Text(titulo, Modifier.padding(start = 16.dp).weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(valor, color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
         Icon(AppIcons.Derecha, null, Modifier.padding(start = 4.dp).size(18.dp), tint = Pal.Muted)
@@ -781,10 +781,10 @@ private fun FilaMenu(icono: ImageVector, titulo: String, valor: String, onClick:
 @Composable
 private fun FilaInterruptor(icono: ImageVector, titulo: String, sub: String, valor: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!valor) }.padding(horizontal = 22.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable { onChange(!valor) }.heightIn(min = 48.dp).padding(horizontal = 22.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icono, null, Modifier.size(22.dp), tint = Pal.Text)
+        Icon(icono, null, Modifier.size(20.dp), tint = Pal.Text)
         Column(Modifier.padding(start = 16.dp).weight(1f)) {
             Text(titulo, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(sub, color = Pal.Muted, fontSize = 12.sp)
@@ -795,7 +795,7 @@ private fun FilaInterruptor(icono: ImageVector, titulo: String, sub: String, val
 
 @Composable
 private fun PaginaOpciones(titulo: String, opciones: List<Opcion>, onVolver: () -> Unit, onElegir: (Opcion) -> Unit, nota: String? = null) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onVolver).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onVolver).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(AppIcons.Back, "Volver", Modifier.padding(8.dp).size(20.dp), tint = Pal.Text)
         Text(titulo, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
@@ -804,7 +804,7 @@ private fun PaginaOpciones(titulo: String, opciones: List<Opcion>, onVolver: () 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(16.dp))
                     .background(if (o.elegida) Color(0x1FF7CFE0) else Color.Transparent)
-                    .clickable { onElegir(o) }.padding(horizontal = 14.dp, vertical = 13.dp),
+                    .clickable { onElegir(o) }.heightIn(min = 46.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {

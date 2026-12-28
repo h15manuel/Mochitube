@@ -46,5 +46,5 @@ class ProtoTest {
         assertNull(Proto.respuesta(malo, m1, e, m2, e)); assertNull(Proto.respuesta("12345", m1, e, m2, e)); assertNull(Proto.respuesta("zz1234", m1, e, m2, e))
     }
 
-    @Test fun nuncaMandaApagar() = assertTrue(!hex(Proto.despertar()).contains("081a")) // 26 = encender/apagar
+    @Test fun despertarNoEsElBotonDeApagar() = assertTrue(!hex(Proto.despertar()).contains("081a")) // 26 = encender/apagar
 }

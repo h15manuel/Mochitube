@@ -79,6 +79,25 @@ object EstadoTele {
             FilaTele(x.title.ifBlank { sinNombre }, Pagina(renovar = if (sinFin && i == 0) EstadoInicio::inicioNuevo else null) { x })
         }
 
+    /**
+     * Lo que hay al bajar mientras ves un video: lo que sigue, las demás filas de YouTube para ese video, más del canal y los
+     * recomendados. Nada se repite de una fila a otra. Las dos últimas se piden recién cuando llegas a ellas.
+     */
+    fun filasDelVideo(id: String, sugeridas: List<Fila>, canal: String?): List<FilaTele> {
+        val propias = sinRepetir(id, sugeridas)
+        val ya = propias.flatMap { it.items }.map { clave(it) }.toSet() + id
+        fun nuevos(f: Fila?) = f?.let { x -> x.copy(items = x.items.filter { clave(it) !in ya }) }
+        return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title.ifBlank { "También te puede gustar" }, Pagina { f }) } +
+            listOfNotNull(canal?.let { c -> FilaTele("Más de este canal", Pagina { nuevos(Yt.canal(c).firstOrNull { f -> f.items.any { it.kind == Video.Kind.VIDEO && !it.shorts } }) }) }) +
+            FilaTele("Recomendados", Pagina(renovar = EstadoInicio::inicioNuevo) { nuevos(EstadoInicio.inicioNuevo()) })
+    }
+
+    /** Cada video una sola vez, en la primera fila donde aparece, y sin el que se está viendo. Las filas que quedan vacías se van. */
+    internal fun sinRepetir(id: String, filas: List<Fila>): List<Fila> {
+        val vistos = hashSetOf(id)
+        return filas.map { f -> f.copy(items = f.items.filter { vistos.add(clave(it)) }) }.filter { it.items.isNotEmpty() }
+    }
+
     private val paginas = HashMap<String, Pagina>()
     fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir = pedir) }
     fun olvidar(clave: String) { paginas.remove(clave) }
@@ -140,6 +159,9 @@ object EstadoTele {
         Reproductor.abrir(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", inicioMs = inicioMs)
         viendo = true
     }
+
+    /** Hasta cuándo parte solo un video que llegó con la pantalla apagada (tiempo desde que prendió el aparato; 0 = nada espera). */
+    var esperaPantalla = 0L
 
     fun buscar(texto: String) { cerrarVideo(); irA(TabTele.BUSCAR); BusquedaTele.buscar(texto) }
 

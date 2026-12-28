@@ -77,6 +77,8 @@ fun Hoja(
     onDismissRequest: () -> Unit,
     /** Hay algo que escribir: ni tocar afuera ni arrastrar la cierran (se perdería). Se sale con Cancelar o con Atrás. */
     escribe: Boolean = false,
+    /** Un menú: más angosta, con menos aire y sin botones abajo. */
+    compacta: Boolean = false,
     title: @Composable () -> Unit,
     text: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit = {},
@@ -118,7 +120,7 @@ fun Hoja(
                         else { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) okLimpio = true; !okLimpio }
                     })
                     .padding(top = 24.dp, bottom = if (centrada) 24.dp else 0.dp)
-                    .widthIn(max = if (tele) 520.dp else 560.dp).fillMaxWidth()
+                    .widthIn(max = if (compacta && centrada) 400.dp else if (tele) 520.dp else 560.dp).fillMaxWidth()
                     .onSizeChanged { alto = it.height.toFloat().coerceAtLeast(1f) }
                     .graphicsLayer { translationY = bajada }
                     .clip(forma).background(Pal.HojaFondo).then(if (tele) Modifier.border(1.dp, Pal.Linea, forma) else Modifier)
@@ -133,14 +135,14 @@ fun Hoja(
                         ).navigationBarsPadding(),
                     )
                     .focusRequester(foco).focusGroup()
-                    .padding(start = 20.dp, end = 20.dp, top = if (centrada) 24.dp else 10.dp, bottom = 20.dp),
+                    .then(if (compacta) Modifier.padding(start = 14.dp, end = 14.dp, top = if (centrada) 16.dp else 10.dp, bottom = 14.dp) else Modifier.padding(start = 20.dp, end = 20.dp, top = if (centrada) 24.dp else 10.dp, bottom = 20.dp)),
             ) {
-                if (!centrada && !escribe) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
-                CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides MaterialTheme.typography.titleLarge, content = title)
+                if (!centrada && !escribe) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = if (compacta) 10.dp else 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
+                CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides if (compacta) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, content = title)
                 CompositionLocalProvider(LocalContentColor provides Pal.Text) {
-                    Box(Modifier.weight(1f, fill = false).padding(top = 14.dp)) { text() }
+                    Box(Modifier.weight(1f, fill = false).padding(top = if (compacta) 10.dp else 14.dp)) { text() }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                if (!compacta) Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     dismissButton?.invoke()
                     CompositionLocalProvider(LocalPrincipal provides (dismissButton != null), content = confirmButton)
                 }
@@ -152,28 +154,29 @@ fun Hoja(
 /** Una opción de un menú. [peligro]: borra algo (va al final, en rojo suave, y siempre pregunta). */
 class Accion(val texto: String, val icono: ImageVector? = null, val elegida: Boolean = false, val peligro: Boolean = false, val detalle: String? = null, val hacer: () -> Unit)
 
-/** El menú de ⋮ y de mantener apretado: el mismo en toda la app. */
+/** El menú de ⋮ y de mantener apretado: el mismo en toda la app. Se cierra con Atrás, tocando afuera o arrastrándolo. */
 @Composable
 fun HojaMenu(titulo: String, acciones: List<Accion>, onCerrar: () -> Unit) = Hoja(
-    onDismissRequest = onCerrar,
-    title = { Text(titulo, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+    onDismissRequest = onCerrar, compacta = true,
+    title = { Text(titulo, maxLines = if (LocalEsTele.current) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp)) },
     text = {
-        LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(acciones) { a -> FilaAccion(a) } }
+        LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { items(acciones) { a -> FilaAccion(a) } }
     },
-    confirmButton = { BotonTexto(onClick = onCerrar, modifier = Modifier.fillMaxWidth()) { Text("Cerrar") } },
 )
 
 @Composable
 private fun FilaAccion(a: Accion) {
+    // Con el dedo, 48 es lo mínimo cómodo; con el control basta con que se lea.
+    val alto = if (LocalEsTele.current) 44.dp else 48.dp
     FocoSurface(
-        onClick = a.hacer, shape = Forma.Portada, modifier = Modifier.fillMaxWidth().semantics { selected = a.elegida },
+        onClick = a.hacer, shape = Forma.Chica, modifier = Modifier.fillMaxWidth().semantics { selected = a.elegida },
         color = if (a.peligro) Pal.PeligroFondo else if (a.elegida) Pal.Elegido else Pal.CardStrong, contentColor = if (a.peligro) Pal.Peligro else Pal.Text,
     ) {
-        Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (a.icono != null) Icon(a.icono, contentDescription = null, modifier = Modifier.size(20.dp))
+        Row(Modifier.heightIn(min = alto).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (a.icono != null) Icon(a.icono, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(a.texto, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (a.detalle != null) Text(a.detalle, color = Pal.Muted, fontSize = Letra.Detalle)
-            if (a.elegida) Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (a.detalle != null) Text(a.detalle, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1)
+            if (a.elegida) Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
         }
     }
 }

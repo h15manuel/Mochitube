@@ -1,25 +1,37 @@
 package com.mochi.tube.ui.tele
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +39,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -45,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +69,7 @@ import com.mochi.diseno.Forma
 import com.mochi.diseno.GhostButton
 import com.mochi.diseno.HojaMenu
 import com.mochi.diseno.Letra
+import com.mochi.diseno.LocalMotion
 import com.mochi.diseno.Pal
 import com.mochi.diseno.PrimaryButton
 import com.mochi.diseno.ProgressLine
@@ -62,14 +77,12 @@ import com.mochi.diseno.focusRing
 import com.mochi.diseno.quedaEnLaFila
 import com.mochi.diseno.toast
 import com.mochi.tube.data.Ajustes
-import com.mochi.tube.data.Fila
 import com.mochi.tube.data.Yt
 import com.mochi.tube.data.intentar
 import com.mochi.tube.player.Reproductor
 import com.mochi.tube.player.Sesion
 import com.mochi.tube.ui.CuadroPrevio
 import com.mochi.tube.ui.EstadoShorts
-import com.mochi.tube.ui.Pagina
 import com.mochi.tube.ui.VistaVideo
 import com.mochi.tube.ui.opcionesDeVideo
 import kotlinx.coroutines.delay
@@ -93,6 +106,7 @@ fun ReproductorTele() {
     val botonSigue = remember { FocusRequester() }
     var controles by remember { mutableStateOf(false) }
     var focoEnOpciones by remember { mutableStateOf(false) }
+    var enFilas by remember { mutableStateOf(false) }                   // bajaste a las recomendaciones
     var hoja by remember { mutableStateOf("") }                         // «opciones», «calidad»…, «capitulos» o nada
     var tecla by remember { mutableIntStateOf(0) }                      // sube con cada tecla: reinicia el reloj de esconder
     var barraHasta by remember { mutableLongStateOf(0L) }               // la barra sola, al adelantar sin controles
@@ -141,7 +155,12 @@ fun ReproductorTele() {
     LaunchedEffect(actual.videoId) { while (true) { r.player?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; if (barraHasta != 0L && barraHasta < System.currentTimeMillis()) barraHasta = 0L; delay(300) } }
     // Se salta de una vez, cuando dejas de apretar: buscar en cada paso trababa el video.
     LaunchedEffect(destino) { val d = destino ?: return@LaunchedEffect; delay(450); r.player?.seekTo(d); pos = d; destino = null }
-    LaunchedEffect(controles, tecla, r.reproduciendo, hoja) { if (controles && hoja.isEmpty() && r.reproduciendo) { delay(5000); controles = false } }
+    // Recorriendo recomendaciones no se esconde nada: se lee con calma.
+    LaunchedEffect(controles, tecla, r.reproduciendo, hoja, enFilas) { if (controles && hoja.isEmpty() && r.reproduciendo && !enFilas) { delay(5000); controles = false } }
+    // Elegiste uno de abajo: se ve el video, no la lista del anterior.
+    LaunchedEffect(actual.videoId) { if (enFilas) { enFilas = false; controles = false } }
+    val ficha = Sesion.ficha
+    val filas = remember(actual.videoId, ficha?.suggestions, r.esShort) { if (r.esShort || ficha == null) emptyList() else EstadoTele.filasDelVideo(actual.videoId, ficha.suggestions, ficha.channelId) }
     // Quién tiene el foco: la cuenta del siguiente, el botón «Saltar», los controles o el video.
     val dueno = when { r.error != null -> "error"; falta != null -> "sigue"; controles -> "controles"; parte != null -> "saltar"; else -> "video" }
     // Si lo enfocado desaparece (cambió el video y se fue la fila de sugeridos), se vuelve a pedir.
@@ -157,6 +176,7 @@ fun ReproductorTele() {
     BackHandler {
         when {
             falta != null -> Sesion.cancelarCuenta()
+            enFilas -> runCatching { botonPausa.requestFocus() }
             controles -> controles = false
             parte != null -> descartada = parte
             else -> salir()
@@ -229,7 +249,7 @@ fun ReproductorTele() {
 
         if (controles || barraHasta != 0L || destino != null) Controles(
             titulo = Sesion.ficha?.title ?: actual.title, autor = Sesion.ficha?.author ?: actual.author, soloBarra = !controles,
-            pos = destino ?: pos, dur = dur, vivo = vivo, adelantando = destino != null,
+            filas = filas, enFilas = enFilas, onEnFilas = { enFilas = it }, pos = destino ?: pos, dur = dur, vivo = vivo, adelantando = destino != null,
             botonPausa = botonPausa, botonOpciones = botonOpciones, onAdelantar = ::adelantar, onOpciones = { hoja = "opciones" },
             onCanal = { id, n -> salir(); EstadoTele.entrar(PaginaTele.Canal(id, n)) },
         )
@@ -264,7 +284,7 @@ internal fun tiempo(ms: Long): String {
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Controles(
-    titulo: String, autor: String, soloBarra: Boolean, pos: Long, dur: Long, vivo: Boolean, adelantando: Boolean,
+    titulo: String, autor: String, soloBarra: Boolean, filas: List<FilaTele>, enFilas: Boolean, onEnFilas: (Boolean) -> Unit, pos: Long, dur: Long, vivo: Boolean, adelantando: Boolean,
     botonPausa: FocusRequester, botonOpciones: FocusRequester, onAdelantar: (Int) -> Unit, onOpciones: () -> Unit, onCanal: (String, String) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -272,13 +292,13 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
     val r = Reproductor
     val id = r.actual?.videoId ?: return
     val ficha = Sesion.ficha
-    if (!soloBarra) Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Pal.Velo, Color.Transparent))).padding(horizontal = Margen, vertical = 28.dp)) {
-        Text(titulo, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (!soloBarra && !enFilas) Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Pal.Velo, Color.Transparent))).padding(start = Margen, end = Margen, top = 20.dp, bottom = 24.dp)) {
+        Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(autor.ifBlank { null }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
     }
     Column(
-        Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Pal.Velo, Pal.Bg))).padding(top = 48.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Pal.Velo, Pal.Bg))).padding(top = 40.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (adelantando && !vivo && r.storyboard != null) CuadroPrevio(pos, Modifier.padding(horizontal = Margen).width(200.dp).aspectRatio(16f / 9f).clip(Forma.Chica))
         val foco = remember { MutableInteractionSource() }
@@ -289,15 +309,15 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
                 val lado = if (e.key == Key.DirectionLeft) -1 else if (e.key == Key.DirectionRight) 1 else 0
                 if (lado == 0) false else { if (e.type == KeyEventType.KeyDown) onAdelantar(lado * Ajustes.salto); true }
             }.focusable(enabled = !soloBarra && !vivo, interactionSource = foco)
-                .semantics { contentDescription = "Va en ${tiempo(pos)} de ${tiempo(dur)}. Izquierda y derecha para moverte" }.padding(horizontal = 12.dp, vertical = 8.dp),
+                .semantics { contentDescription = "Va en ${tiempo(pos)} de ${tiempo(dur)}. Izquierda y derecha para moverte" }.padding(horizontal = 12.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(if (vivo) "EN VIVO" else tiempo(pos), fontSize = Letra.Detalle)
-            ProgressLine(if (vivo) 1f else if (dur > 0) pos.toFloat() / dur else 0f, Modifier.weight(1f), height = if (enfocada) 8.dp else 6.dp)
+            ProgressLine(if (vivo) 1f else if (dur > 0) pos.toFloat() / dur else 0f, Modifier.weight(1f), height = if (enfocada) 7.dp else 5.dp)
             if (!vivo) Text(tiempo(dur), fontSize = Letra.Detalle)
         }
         if (soloBarra) return@Column
-        Row(Modifier.fillMaxWidth().padding(horizontal = Margen).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Margen).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BotonRedondo(if (r.reproduciendo) Iconos.Pause else AppIcons.Play, if (r.reproduciendo) "Pausa" else "Seguir", { r.alternar() }, Modifier.focusRequester(botonPausa), principal = true)
             if (Sesion.siguiente != null) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { Sesion.pasarAlSiguiente(id) })
             BotonRedondo(AppIcons.Settings, "Opciones", onOpciones, Modifier.focusRequester(botonOpciones))
@@ -319,11 +339,32 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
             }
             ficha?.channelId?.let { c -> BotonRedondo(AppIcons.Library, "Ir al canal", { onCanal(c, ficha.author) }) }
         }
-        val sugeridos = remember(ficha) {
-            ficha?.suggestions.orEmpty().flatMap { it.items }.distinctBy { clave(it) }.takeIf { it.isNotEmpty() }
-                ?.let { l -> FilaTele("A continuación", Pagina { Fila("", l, null) }) }
+        if (filas.isNotEmpty()) FilasDelVideo(filas, enFilas, onEnFilas)
+    }
+}
+
+/**
+ * Las recomendaciones debajo de los botones. Mientras no bajas, solo asoma la primera, para no tapar el video; al bajar suben y se
+ * recorren una debajo de otra, con el video andando atrás.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FilasDelVideo(filas: List<FilaTele>, abiertas: Boolean, onAbiertas: (Boolean) -> Unit) {
+    val lista = remember(filas) { LazyListState() }
+    val quieta = LocalMotion.current.reduce
+    val alto by animateDpAsState(if (abiertas) 330.dp else 72.dp, if (quieta) snap() else tween(220), label = "filas")
+    val avisa by rememberUpdatedState(onAbiertas)
+    // Al volver a los botones se parte de nuevo desde la primera fila.
+    LaunchedEffect(abiertas, lista) { if (!abiertas) lista.scrollToItem(0) }
+    // La fila enfocada queda siempre arriba, con su nombre a la vista.
+    val arriba = with(LocalDensity.current) { 44.dp.toPx() }
+    val espec = remember(arriba) { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - arriba } }
+    DisposableEffect(Unit) { onDispose { avisa(false) } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
+        LazyColumn(Modifier.fillMaxWidth().height(alto).background(if (abiertas) Pal.Bg.copy(alpha = 0.72f) else Color.Transparent).onFocusChanged { avisa(it.hasFocus) }.focusGroup(), lista,
+            contentPadding = PaddingValues(bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(filas, key = { i, _ -> i }) { _, f -> FilaVideos(f, Tamano.CHICA) }
         }
-        if (sugeridos != null && !r.esShort) FilaVideos(sugeridos) else Spacer(Modifier.padding(4.dp))
     }
 }
 
