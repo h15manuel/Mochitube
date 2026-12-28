@@ -49,6 +49,8 @@ object Dispositivos {
     private lateinit var prefs: SharedPreferences
     private lateinit var caja: Caja
     private lateinit var cerca: Cercanos
+    /** Para encender la tele (solo en el celular). */
+    lateinit var control: ControlRemoto; private set
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val turno = Mutex()
     private var yo = ""
@@ -77,6 +79,7 @@ object Dispositivos {
         app = context.applicationContext
         prefs = app.getSharedPreferences("dispositivos", Context.MODE_PRIVATE)
         caja = Caja(app)
+        control = ControlRemoto(app)
         yo = prefs.getString("yo", null)?.takeIf(Saludo::idValido) ?: Saludo.idNuevo().also { prefs.edit().putString("yo", it).apply() }
         nombre = prefs.getString("nombre", null) ?: Cercanos.limpio(
             runCatching { Settings.Global.getString(app.contentResolver, "device_name") }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Mi aparato")
@@ -162,7 +165,7 @@ object Dispositivos {
     }
 
     private suspend fun olvidar(id: String) = turno.withLock {
-        caja.borrar(id); prefs.edit().remove(PAR + id).commit()
+        caja.borrar(id); control.olvidar(id); prefs.edit().remove(PAR + id).commit()
         synchronized(this) { vinculados = vinculados.filter { it.id != id } }
         abiertas.filterValues { it == id }.keys.forEach { runCatching { it.close() } }
         revisar()

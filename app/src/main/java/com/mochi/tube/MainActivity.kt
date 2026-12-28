@@ -215,6 +215,11 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
         } ?: return
+        if (texto.startsWith("mochitube:")) {
+            val (v, seg) = Enlaces.propio(texto) ?: return
+            if (Aparato.esTele) EstadoTele.abrirEnlace(v, seg * 1000L, false) else abrirVideo(v, "", "", null, seg * 1000L)
+            return
+        }
         val id = Enlaces.idDeVideo(texto)
         if (Aparato.esTele) {
             if (id != null) EstadoTele.abrirEnlace(id, Enlaces.segundoInicial(texto) * 1000L, Enlaces.esShort(texto))

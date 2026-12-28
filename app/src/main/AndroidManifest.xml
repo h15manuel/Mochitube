@@ -44,6 +44,13 @@
                 <data android:host="youtu.be"/>
                 <data android:host="music.youtube.com"/>
             </intent-filter>
+            <!-- Enlace propio: solo abre un video (mochitube://ver/ID?t=segundos). Lo usa el celular al encender la tele. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="mochitube" android:host="ver"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>

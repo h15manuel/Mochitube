@@ -12,6 +12,11 @@ object Enlaces {
     /** youtu.be/ID, watch?v=ID, /shorts/ID, /live/ID, /embed/ID. Null si el texto no trae un video. */
     fun idDeVideo(s: String): String? = id.find(s)?.groupValues?.get(1)
 
+    private val propio = Regex("""mochitube://ver/([A-Za-z0-9_-]{11})(?:\?t=(\d{1,5}))?""")
+
+    /** Enlace propio de la app: id y segundo, o null. Cualquiera puede mandarlo, así que no acepta nada más. */
+    fun propio(s: String): Pair<String, Long>? = propio.matchEntire(s)?.let { it.groupValues[1] to (it.groupValues[2].toLongOrNull() ?: 0L).coerceAtMost(86_400) }
+
     /** El enlace es de un Short (youtube.com/shorts/ID). */
     fun esShort(s: String): Boolean = Regex("""/shorts/[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])""").containsMatchIn(s)
 

@@ -62,6 +62,7 @@ import com.mochi.tube.ui.tele.Formas
 import com.mochi.tube.ui.tele.Tonos
 import com.mochi.tube.ui.tele.tiempo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.mochi.tube.ui.AppIcons as Iconos
 
 /** Tus aparatos conectados y el botón para sumar otro. La misma página en el celular y en la tele. */
@@ -90,7 +91,12 @@ fun DispositivosPagina() {
             }
         }
     }
-    tocado?.let { v -> HojaMenu(v.nombre, listOf(Accion("Quitar este aparato", AppIcons.Borrar, peligro = true) { tocado = null; quitar = v })) { tocado = null } }
+    var encender by remember { mutableStateOf<Vinculado?>(null) }
+    encender?.let { v -> HojaEncender(v) { encender = null } }
+    tocado?.let { v -> HojaMenu(v.nombre, listOfNotNull(
+        if (!v.tele) null else if (d.control.permitido(v.id)) Accion("Dejar de encenderla desde aquí", AppIcons.Tv) { tocado = null; d.control.olvidar(v.id) }
+        else Accion("Permitir encenderla", AppIcons.Tv, detalle = "Paso 2 de 2") { tocado = null; encender = v },
+        Accion("Quitar este aparato", AppIcons.Borrar, peligro = true) { tocado = null; quitar = v })) { tocado = null } }
     quitar?.let { v -> HojaConfirmar("¿Quitar «${v.nombre}»?", "Para volver a usarlo hay que conectarlo de nuevo.", "Quitar", { quitar = null }) { d.desvincular(v.id); quitar = null } }
     if (d.anadiendo) HojaConectar()
 }
@@ -165,6 +171,49 @@ private fun HojaConectar() {
     )
 }
 
+/** Paso 2, opcional: el permiso de Android TV para encenderla. La tele muestra un código y se escribe aquí. */
+@Composable
+private fun HojaEncender(v: Vinculado, onCerrar: () -> Unit) {
+    val c = Dispositivos.control
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var permiso by remember { mutableStateOf<com.mochi.tube.enlace.ControlRemoto.Permiso?>(null) }
+    var codigo by remember { mutableStateOf("") }
+    var aviso by remember { mutableStateOf("") }
+    var ocupado by remember { mutableStateOf(false) }
+    var listo by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { permiso?.close() } }
+    fun hacer(que: suspend () -> Unit) { if (ocupado) return; ocupado = true; aviso = ""; scope.launch { com.mochi.tube.data.intentar { que() }.onFailure { aviso = "No pude hablar con la tele. Revisa que esté encendida y en el mismo Wi-Fi" }; ocupado = false } }
+    Hoja(escribe = permiso != null && !listo, onDismissRequest = onCerrar, title = { Text(if (listo) "¡Listo!" else "Permitir encenderla · 2 de 2") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    listo -> Text("Desde ahora «Ver en la tele» enciende ${v.nombre} y abre Mochi Tube solo.", color = Pal.Muted, fontSize = Letra.Texto)
+                    permiso == null -> {
+                        Text("Así puedes mandarle un video aunque esté apagada o en otra app. Con la tele encendida, toca «Pedir el código».", color = Pal.Muted, fontSize = Letra.Texto)
+                        Text("Es el permiso de control remoto de Google, que deja manejar toda la tele. Mochi Tube lo usa solo para encenderla y abrir un video.", color = Pal.Muted, fontSize = Letra.Detalle)
+                    }
+                    else -> {
+                        Text("Escribe el código de 6 letras y números que muestra la tele:", color = Pal.Muted, fontSize = Letra.Texto)
+                        TextField(codigo, { codigo = it.filter { x -> x.isLetterOrDigit() }.uppercase().take(6); aviso = "" }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("4F2A9C") },
+                            keyboardOptions = tecladoOpciones(ImeAction.Done), colors = coloresCampo(), shape = Forma.Portada)
+                    }
+                }
+                if (ocupado) Esperando("Hablando con la tele…")
+                if (aviso.isNotEmpty()) Text(aviso, color = Pal.Peligro, fontSize = Letra.Detalle)
+            }
+        },
+        confirmButton = {
+            when {
+                listo -> BotonTexto(onClick = onCerrar) { Text("Listo") }
+                permiso == null -> BotonTexto(onClick = { hacer { val h = Dispositivos.teles.firstOrNull { it.id == v.id }?.host ?: throw java.io.IOException(); permiso = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.empezar(v.id, h) } } }) { Text("Pedir el código") }
+                else -> BotonTexto(enabled = codigo.length == 6, onClick = { hacer {
+                    if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { permiso!!.terminar(codigo) }) listo = true else aviso = "Ese no es el código de la pantalla. Míralo de nuevo"
+                } }) { Text("Comprobar") }
+            }
+        },
+        dismissButton = if (listo) null else ({ BotonTexto(onClick = onCerrar) { Text("Ahora no") } }))
+}
+
 @Composable
 private fun Esperando(t: String) = Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Pal.Sakura); Text(t, fontSize = Letra.Texto)
@@ -204,7 +253,7 @@ fun BarraRemota(modifier: Modifier = Modifier) {
     if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.elegir = false; r.verEnTele(t) } }) { VerEnTele.elegir = false }
     if (r.fase == Remoto.Fase.LOCAL) return
     val e = r.estado; val nombre = r.tele?.nombre.orEmpty()
-    val texto = when { r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; else -> "En $nombre" }
+    val texto = when { r.encendiendo -> "Encendiendo $nombre…"; r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; else -> "En $nombre" }
     FocoSurface({ abierta = true }, modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
         Column {
             Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

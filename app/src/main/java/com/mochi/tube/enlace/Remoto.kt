@@ -38,6 +38,9 @@ object Remoto {
     private var ordenes = Channel<Orden>(Channel.UNLIMITED)
     private var ultimoAviso = 0L
     private var pedidoEnCurso = ""
+    /** Lo que se está mandando: si la tele no contesta, se enciende y se abre con esto. */
+    private var porAbrir: Orden.Abrir? = null
+    var encendiendo by mutableStateOf(false); private set
     private var rechazos = 0
 
     // ---------- Ver en la tele ----------
@@ -69,10 +72,11 @@ object Remoto {
             tele = t; fase = Fase.ENVIANDO; conectar(t)
         }
         envio?.cancel()
-        pedidoEnCurso = nuevo.pedido
+        pedidoEnCurso = nuevo.pedido; porAbrir = nuevo
+        val plazo = if (Dispositivos.control.permitido(t.id)) 60_000L else 30_000L // encenderla toma su tiempo
         envio = scope.launch {
             ordenes.trySend(nuevo)
-            val ok = withTimeoutOrNull(30_000) {
+            val ok = withTimeoutOrNull(plazo) {
                 var r: String? = null
                 while (r == null) {
                     val e = estado
@@ -82,6 +86,7 @@ object Remoto {
                 }
                 r
             }
+            encendiendo = false; porAbrir = null
             if (ok == "") {
                 if (fase == Fase.ENVIANDO) {
                     // El celular siguió sonando mientras la tele cargaba: se empareja el minuto y recién ahora se calla.
@@ -93,7 +98,7 @@ object Remoto {
                 fase = Fase.REMOTO
             } else {
                 ordenes.trySend(Orden.Cancelar(nuevo.pedido))
-                aviso = if (ok.isNullOrEmpty()) "La tele no respondió. ¿Está abierto Mochi Tube en la tele?" else "En la tele: $ok"
+                aviso = if (ok.isNullOrEmpty()) if (plazo > 30_000L) "La tele no respondió. Enciéndela y abre Mochi Tube" else "La tele no respondió. Abre Mochi Tube en la tele" else "En la tele: $ok"
                 if (fase == Fase.ENVIANDO) despuesDe { }
             }
         }
@@ -159,7 +164,7 @@ object Remoto {
     private fun soltar(cerrarCola: Boolean = true) {
         hilo?.cancel(); hilo = null; rechazos = 0
         if (cerrarCola) ordenes.close(); ordenes = Channel(Channel.UNLIMITED)
-        fase = Fase.LOCAL; tele = null; estado = EstadoRemoto(); sinConexion = false
+        fase = Fase.LOCAL; tele = null; estado = EstadoRemoto(); sinConexion = false; encendiendo = false; porAbrir = null
     }
 
     // ---------- Conexión ----------
@@ -168,6 +173,7 @@ object Remoto {
         hilo?.cancel()
         val cola = ordenes
         ultimoAviso = System.currentTimeMillis(); sinConexion = false
+        var desperto = false
         hilo = scope.launch {
             launch { while (true) { delay(1000); if (System.currentTimeMillis() - ultimoAviso > 10_000) sinConexion = true } }
             while (true) {
@@ -175,6 +181,13 @@ object Remoto {
                 val e = r.exceptionOrNull()
                 // Puede ser otro aparato en la dirección vieja de la tele: se insiste mientras el Wi-Fi avisa la nueva.
                 if ((e is NoEsQuienDice || e is Rechazo) && ++rechazos >= 6) { aviso = "Esa tele ya no reconoce este celular. Conéctala de nuevo en Dispositivos"; envio?.cancel(); soltar(); return@launch }
+                // Apagada o en otra app: si le diste permiso, se enciende y se abre Mochi Tube con el video. Una vez por envío.
+                val v = porAbrir
+                if (e is java.io.IOException && v != null && !desperto && Dispositivos.control.permitido(t.id)) {
+                    desperto = true; encendiendo = true
+                    val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host
+                    if (host != null) intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000) } }
+                }
                 // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo.
                 if (fase == Fase.REMOTO) while (cola.tryReceive().isSuccess) { /* se bota */ }
                 delay(1500)

@@ -33,4 +33,9 @@ class SiguienteTest {
         assertEquals(1080, Enlaces.calidad(1920, 804)); assertEquals(1080, Enlaces.calidad(1080, 1920))
         assertEquals(480, Enlaces.calidad(640, 480)); assertEquals(1080, Enlaces.calidad(1440, 1080)); assertEquals(0, Enlaces.calidad(0, 0))
     }
+
+    @Test fun elEnlacePropioSoloAbreVideos() {
+        assertEquals("dQw4w9WgXcQ" to 61L, Enlaces.propio("mochitube://ver/dQw4w9WgXcQ?t=61")); assertEquals("dQw4w9WgXcQ" to 0L, Enlaces.propio("mochitube://ver/dQw4w9WgXcQ"))
+        listOf("mochitube://ver/corto", "mochitube://vincular/dQw4w9WgXcQ", "mochitube://ver/dQw4w9WgXcQ?t=61&ip=1.2.3.4", "mochitube://ver/dQw4w9WgXcQ/../x", "mochitube://ver/dQw4w9WgXcQ?t=-5").forEach { assertNull(it, Enlaces.propio(it)) }
+    }
 }

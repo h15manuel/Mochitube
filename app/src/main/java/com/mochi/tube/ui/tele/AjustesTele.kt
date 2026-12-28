@@ -236,6 +236,7 @@ private fun Version() {
         Bloque("Gracias a") {
             Text("Mochy Music, de realidkroo: de ahí viene el diseño", fontSize = Letra.Detalle)
             Text("SmartTube, de yuliskov: el motor", fontSize = Letra.Detalle)
+            Text("androidtvremote2, de tronikos: cómo encender la tele", fontSize = Letra.Detalle)
             Text("SponsorBlock, de Ajay Ramachandran, y Return YouTube Dislike", fontSize = Letra.Detalle)
         }
     })
