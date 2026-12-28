@@ -41,6 +41,7 @@ gradle :app:assembleRelease  # Gradle 9.9.1, JDK 21, Android SDK 35
 ## Créditos
 
 - Motor: [SmartTube](https://github.com/yuliskov/SmartTube), de yuliskov (licencia MIT).
+- Lector del formato nuevo de YouTube (`sabr/`): el de SmartTube, sobre el módulo DASH de ExoPlayer (Apache 2.0), pasado a Media3.
 - Diseño basado en [Mochy Music](https://github.com/realidkroo/mochy-music), de realidkroo: se tomó el aspecto, los
   gestos y las animaciones, no su código.
 - [SponsorBlock](https://sponsor.ajay.app) y [Return YouTube Dislike](https://returnyoutubedislike.com).

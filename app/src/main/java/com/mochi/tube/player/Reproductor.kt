@@ -299,6 +299,9 @@ object Reproductor {
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
             val tope = topeDeVideo(h, com.mochi.tube.data.Aparato.esTele, esShort)
             if (tope != null) setMaxVideoSize(tope.first, tope.second) else clearVideoSizeConstraints()
+            // En SABR se elige una calidad y se queda en ella (como SmartTube); si tu internet no la aguanta, [cuidarSabr] la baja.
+            setForceHighestSupportedBitrate(conSabr)
+            setMaxVideoBitrate(if (conSabr) topeSabr else Int.MAX_VALUE)
             if (Ajustes.audioOriginal) { setPreferredAudioLanguages(); setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN) }
             else { setPreferredAudioLanguage(Locale.getDefault().language); setPreferredAudioRoleFlags(0) }
             setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos)
@@ -418,13 +421,62 @@ object Reproductor {
     private fun posicionDe(videoId: String): Long =
         player?.takeIf { it.currentMediaItem?.mediaId == videoId && !it.isCurrentMediaItemLive }?.currentPosition?.takeIf { it > 0 } ?: inicioPedido
 
+    // ---------- SABR (el formato nuevo de YouTube) ----------
+
+    /** Lo que suena ahora viene por SABR. */
+    private var conSabr = false
+    /** El video en que SABR falló: se sigue por el camino de siempre. */
+    private var sinSabr: String? = null
+    /** YouTube pidió renovar la sesión de este video: se le hace caso una sola vez. */
+    private var renovado: String? = null
+    private var topeSabr = Int.MAX_VALUE
+    private var bajadasSabr = 0
+    /** Medios segundos seguidos esperando datos, y sonando sin cortes. */
+    private var esperaSabr = 0
+    private var sonadoSabr = 0
+
+    private fun sirveSabr(videoId: String, info: MediaItemFormatInfo) =
+        Ajustes.sabr && sinSabr != videoId && !info.isLive && !info.isUnplayable && !info.containsDashFormats() && FuenteSabr.sirve(info)
+
+    /** Con otra vía que suene bien, cambia a esa desde el mismo minuto. Devuelve false si no era SABR. */
+    private fun dejarSabr(motivo: String, e: Throwable? = null): Boolean {
+        val id = actual?.videoId ?: return false
+        if (!conSabr) return false
+        android.util.Log.w("MochiTube", "SABR falló a los ${sonadoSabr / 2} s ($motivo)")
+        // Si venía sonando bien hace rato (la sesión vence cada unas 6 horas), se pide otra; si no, por el camino de siempre.
+        val renovar = generateSequence(e) { it.cause }.take(8).filterIsInstance<com.mochi.sabr.parser.exceptions.SabrReloadPlayerError>().firstOrNull()
+        if (renovar != null && renovado != id) { renovado = id; Yt.renovarSesion(id, renovar.reloadPlaybackToken) }
+        else if (sonadoSabr < 120) { sinSabr = id; Yt.probarOtroCliente() }
+        quiereSonar = player?.playWhenReady ?: true
+        cargar(id, posicionDe(id))
+        return true
+    }
+
+    /** Cada medio segundo: si se queda esperando datos, baja la calidad; si ni así, cambia de camino. */
+    private fun cuidarSabr(p: ExoPlayer) {
+        if (!conSabr || cargando || !p.playWhenReady) return
+        if (p.isPlaying) { esperaSabr = 0; sonadoSabr++; return }
+        if (p.playbackState != Player.STATE_BUFFERING) return
+        esperaSabr++
+        if (esperaSabr >= 30) { dejarSabr("15 s sin datos"); return }
+        val aMano = p.trackSelectionParameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }
+        if (esperaSabr == 8 && sonadoSabr > 0 && bajadasSabr < 3 && !aMano) {
+            val ahora = p.videoFormat?.bitrate?.takeIf { it > 0 } ?: return
+            bajadasSabr++; topeSabr = (ahora * 0.6).toInt().coerceAtLeast(300_000)
+            android.util.Log.i("MochiTube", "SABR: baja la calidad")
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoBitrate(topeSabr).build()
+        }
+    }
+
     private fun cargar(videoId: String, inicioMs: Long = 0L) {
+        val partio = android.os.SystemClock.elapsedRealtime()
         carga?.cancel()
+        conSabr = false
         cargando = true; terminado = false; dormidoAlTerminar = false
         player?.stop()
         val p = asegurarPlayer(rearmar = true)
         p.playWhenReady = quiereSonar
-        if (com.mochi.tube.data.Aparato.esTele) aplicarPreferencias() // el tope de un Short no es el de un video normal
+        aplicarPreferencias() // el tope de un Short no es el de un video normal
         // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada).
         val preparado = if (esShort) fuentesPrecarga[videoId]?.let { item -> runCatching { precargador?.getMediaSource(item) }.getOrNull() } else null
         if (preparado != null) {
@@ -448,7 +500,7 @@ object Reproductor {
             // anduvo, así que si quedó en uno así, todos los videos salían en 360p: probar otros hasta encontrar DASH
             // (todas las calidades) y, si ninguno da, quedarse con el enlace directo.
             var vueltas = 0
-            while (info != null && !info.isUnplayable && !info.isLive && !info.containsDashFormats() && vueltas++ < 5) {
+            while (info != null && !info.isUnplayable && !info.isLive && !info.containsDashFormats() && !sirveSabr(videoId, info) && vueltas++ < 5) {
                 Yt.probarOtroCliente()
                 val otra = runCatching { formatosUnoAUno(videoId) }.getOrNull()
                 ensureActive()
@@ -457,9 +509,11 @@ object Reproductor {
                 info = otra
             }
             info?.let { if (!it.isLive && !it.isUnplayable) Ajustes.contarVideo(it.containsSabrFormats() && !it.containsDashFormats()) }
-            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it) } }
+            val usaSabr = info?.let { sirveSabr(videoId, it) } == true
+            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente", e) }.getOrNull() }
             ensureActive()
+            if (fuente == null && usaSabr) { sinSabr = videoId; Yt.probarOtroCliente(); cargar(videoId, inicioMs); return@launch }
             if (fuente == null) {
                 // Como SmartTube: si este cliente de YouTube no dio nada reproducible, probar con el siguiente.
                 if (reintentos++ < 3 && info?.isUnplayable != true) {
@@ -481,7 +535,12 @@ object Reproductor {
             val vivo = info?.isLive == true
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
+            conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0; bajadasSabr = 0
+            // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta.
+            topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
+                .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()
             aplicarPreferencias()
+            android.util.Log.i("MochiTube", "Fuente lista en ${android.os.SystemClock.elapsedRealtime() - partio} ms (sabr=$usaSabr)")
             if (!vivo && inicioMs > 0) p.setMediaSource(fuente, inicioMs) else p.setMediaSource(fuente)
             // En directos no se toca la velocidad: la ajusta ExoPlayer para mantenerse cerca del vivo.
             if (!vivo) p.setPlaybackSpeed(if (esShort) 1f else Ajustes.velocidad)
@@ -518,6 +577,7 @@ object Reproductor {
             player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
             return
         }
+        if (dejarSabr(e.errorCodeName, e)) return
         if (reintentos++ < 2) {
             // Los enlaces de YouTube vencen o un cliente deja de andar: pedir los formatos de nuevo (y con otro cliente).
             Yt.probarOtroCliente()
@@ -575,7 +635,7 @@ object Reproductor {
                 if (id == actual?.videoId) continue
                 val ya = precargados[id]
                 val info = if (ya != null && System.currentTimeMillis() - ya.first < 30 * 60_000L) ya.second
-                else runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive && it.containsDashFormats() } ?: continue
+                else runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive && (it.containsDashFormats() || sirveSabr(id, it)) } ?: continue
                 precargados[id] = System.currentTimeMillis() to info
                 withContext(Dispatchers.IO) { runCatching { calentar(info) } }
             }
@@ -605,8 +665,9 @@ object Reproductor {
                 if (fuentesPrecarga.containsKey(id) || id == actual?.videoId) continue
                 val ya = precargados[id]
                 val info = if (ya != null && System.currentTimeMillis() - ya.first < 30 * 60_000L) ya.second
-                else runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive && it.containsDashFormats() } ?: continue
+                else runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive && (it.containsDashFormats() || sirveSabr(id, it)) } ?: continue
                 precargados[id] = System.currentTimeMillis() to info
+                if (!info.containsDashFormats()) continue // por SABR basta con tener listos sus datos, que es lo que más demora
                 val fuente = withContext(Dispatchers.IO) { runCatching { fuenteDe(info) }.getOrNull() } ?: continue
                 val gestor = precargador ?: break
                 fuentesPrecarga[id] = fuente.mediaItem
@@ -681,8 +742,8 @@ object Reproductor {
     /** Cuadros que se saltó el video desde que empezó este video (para las estadísticas). */
     var cuadrosPerdidos by mutableStateOf(0); private set
 
-    /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController), sin SABR. */
-    private fun fuenteDe(info: MediaItemFormatInfo): MediaSource? {
+    /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController). */
+    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false): MediaSource? {
         val datos = fuenteDatos(info)
         val a = actual
         val item = MediaItem.Builder()
@@ -694,6 +755,7 @@ object Reproductor {
                 .build())
         return when {
             info.isUnplayable -> null
+            sabr -> FuenteSabr.crear(info, item.setUri(Uri.EMPTY).build(), sinHdr = !Ajustes.hdr || !Pantalla.hdr(app))
             !info.isLive && info.containsDashFormats() -> {
                 val mpd = info.createMpdStream()?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return null
                 val base = Uri.parse("https://example.com/video.mpd")
@@ -726,6 +788,7 @@ object Reproductor {
             while (isActive) {
                 delay(500)
                 val p = player ?: continue
+                cuidarSabr(p)
                 if (!p.isPlaying) continue
                 val pos = p.currentPosition
                 if (Ajustes.sponsorBlock) {
@@ -813,10 +876,18 @@ object Pistas {
         return n.ifBlank { tag }.replaceFirstChar { it.uppercase() }
     }
 
+    /** Apellido y rol de un audio según lo que dice el motor («original», «dubbed-auto»…). */
+    internal fun tipoAudio(tipo: String): Pair<String, String> = when (tipo) {
+        "original" -> " (original)" to "main"
+        "dubbed-auto" -> " (doblaje automático)" to "dub"
+        "descriptive" -> " (audiodescripción)" to "description"
+        else -> " (doblado)" to "dub"
+    }
+
     private val conjunto = Regex("""<AdaptationSet([^>]*?) lang="([^"]*)"([^>]*)>(\s*)<Role schemeIdUri="urn:mpeg:DASH:role:2011" value="(main|subtitle)"\s*/>""")
 
     /** Itags de YouTube con HDR (VP9.2 y AV1 HDR). */
-    private val itagsHdr = (330..337).map { it.toString() }.toSet() + (694..702).map { it.toString() }
+    internal val itagsHdr = (330..337).map { it.toString() }.toSet() + (694..702).map { it.toString() }
     private val representacion = Regex("""<Representation id="(\d+)"[^>]*>.*?</Representation>""", RegexOption.DOT_MATCHES_ALL)
 
     fun arreglarMpd(xml: String, subs: List<MediaSubtitle>, sinHdr: Boolean = false): String {
@@ -835,12 +906,7 @@ object Pistas {
                 if (i < 0) return@replace m.value
                 val codigo = lang.substring(0, i).trim()
                 val tipo = lang.substring(i + 2).trimEnd(')').trim()
-                val (sufijo, rolNuevo) = when (tipo) {
-                    "original" -> " (original)" to "main"
-                    "dubbed-auto" -> " (doblaje automático)" to "dub"
-                    "descriptive" -> " (audiodescripción)" to "description"
-                    else -> " (doblado)" to "dub"
-                }
+                val (sufijo, rolNuevo) = tipoAudio(tipo)
                 """<AdaptationSet$antes lang="${esc(codigo)}" label="${esc(nombreIdioma(codigo) + sufijo)}"$despues>$esp<Role schemeIdUri="urn:mpeg:DASH:role:2011" value="$rolNuevo"/><Label>${esc(nombreIdioma(codigo) + sufijo)}</Label>"""
             }
         }

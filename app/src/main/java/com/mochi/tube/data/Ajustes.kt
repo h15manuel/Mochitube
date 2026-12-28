@@ -54,6 +54,8 @@ object Ajustes {
     /** Caché de video en disco, en MB (0 = sin caché). Se aplica al volver a abrir la app. */
     var cacheMb by mutableStateOf(150); private set
     var hdr by mutableStateOf(true); private set
+    /** Usar el formato nuevo de YouTube (SABR) cuando un video no viene en el de siempre. */
+    var sabr by mutableStateOf(true); private set
     /** Al terminar un video, sigue con el primero de «A continuación» (con 5 s para cancelar). */
     var autoplay by mutableStateOf(true); private set
     /** Cuántos segundos salta el doble toque a los costados del video (5, 10, 15 o 30). */
@@ -111,6 +113,7 @@ object Ajustes {
         estadisticasVivo = p.getBoolean("estadisticas_vivo", false)
         cacheMb = p.getInt("cache_mb", if (Aparato.esTele) 100 else 150)
         hdr = p.getBoolean("hdr", true)
+        sabr = p.getBoolean("sabr", true)
         autoplay = p.getBoolean("autoplay", true)
         salto = p.getInt("salto", 10)
         estiloInicio = p.getInt("estilo_inicio", 0)
@@ -153,6 +156,7 @@ object Ajustes {
     fun cambiarIa(v: Boolean) { ia = v; p.edit().putBoolean("ia", v).apply() }
     fun cambiarApodo(v: String) { apodo = v.trim().take(24); p.edit().putString("apodo", apodo).apply() }
     fun cambiarAutoplay(v: Boolean) { autoplay = v; p.edit().putBoolean("autoplay", v).apply() }
+    fun cambiarSabr(v: Boolean) { sabr = v; p.edit().putBoolean("sabr", v).apply() }
     fun cambiarHdr(v: Boolean) { hdr = v; p.edit().putBoolean("hdr", v).apply() }
     fun recordarBusqueda(q: String) {
         val t = q.trim().replace('\n', ' ')

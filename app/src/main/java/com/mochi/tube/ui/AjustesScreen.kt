@@ -86,6 +86,7 @@ private val Buscables = listOf(
     Hallazgo("Calidad con datos móviles", "video resolucion 4g 5g internet", SeccionAjustes.REPRODUCCION),
     Hallazgo("Velocidad al empezar", "rapido lento", SeccionAjustes.REPRODUCCION),
     Hallazgo("HDR", "colores imagen bateria", SeccionAjustes.REPRODUCCION),
+    Hallazgo("Formato nuevo de YouTube", "sabr calidad 360p cortes", SeccionAjustes.REPRODUCCION),
     Hallazgo("Modo ambiente", "luz colores fondo", SeccionAjustes.REPRODUCCION),
     Hallazgo("Audio original", "idioma doblaje sonido", SeccionAjustes.REPRODUCCION),
     Hallazgo("Volumen estable", "sonido parejo", SeccionAjustes.REPRODUCCION),
@@ -305,6 +306,7 @@ private fun Reproduccion(onSeccion: (SeccionAjustes) -> Unit) {
         val ctx = LocalContext.current
         val tipos = remember { com.mochi.tube.player.Pantalla.tiposHdr(ctx) }
         if (tipos.isNotEmpty()) FilaInterruptorMochy(AppIcons.Sol, "HDR", "Tu pantalla admite ${tipos.joinToString(", ")}. Apagado gasta menos batería", Ajustes.hdr, Ajustes::cambiarHdr)
+        FilaInterruptorMochy(AppIcons.Calidad, "Formato nuevo de YouTube", "Más calidad en los videos que solo vienen así. Apágalo si alguno se corta", Ajustes.sabr, Ajustes::cambiarSabr)
         FilaInterruptorMochy(AppIcons.Ambiente, "Modo ambiente", "Una luz con los colores del video detrás del reproductor", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
         FilaInterruptorMochy(AppIcons.Audio, "Audio original", "El idioma del creador, sin doblajes automáticos", Ajustes.audioOriginal) { Ajustes.cambiarAudioOriginal(it); Reproductor.aplicarPreferencias() }
         FilaInterruptorMochy(AppIcons.Estable, "Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }

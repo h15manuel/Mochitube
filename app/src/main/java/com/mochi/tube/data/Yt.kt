@@ -180,6 +180,9 @@ object Yt {
     /** Si YouTube no dio formatos reproducibles, el motor puede probar con otro cliente (como hace SmartTube). */
     fun probarOtroCliente() = runCatching { sm.switchNextClientNow() }
 
+    /** SABR: YouTube pidió volver a pedir los datos del video con esta llave (nunca se registra). */
+    fun renovarSesion(videoId: String, llave: String?) = runCatching { sm.reloadPlayerResponse(videoId, llave) }
+
     suspend fun segmentos(videoId: String, categorias: Set<String>): List<Segmento> = io {
         sm.mediaItemService.getSponsorSegments(videoId, categorias).orEmpty()
             .map { Segmento(it.startMs, it.endMs, it.category ?: "") }

@@ -55,6 +55,8 @@ dependencies {
     implementation(project(":sharedutils"))
     // Mochi Diseño: colores, letra y piezas de todas las Mochi Apps (la tele se arma entera con él).
     implementation(project(":diseno"))
+    // Lector del formato nuevo de YouTube (SABR), sacado de SmartTube.
+    implementation(project(":sabr"))
 
     val bom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(bom)
@@ -76,6 +78,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-database:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
+    implementation("androidx.media3:media3-extractor:$media3")
 
     // Notificaciones inteligentes: mirar la campanita cada tanto aunque la app esté cerrada.
     implementation("androidx.work:work-runtime-ktx:2.10.5")

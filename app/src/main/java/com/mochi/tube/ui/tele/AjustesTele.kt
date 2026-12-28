@@ -160,6 +160,7 @@ private fun Ver() {
         Bloque("Imagen") {
             FilaValor("Calidad máxima", "Automática elige según tu internet", calidades.firstOrNull { it.first == Ajustes.calidadMax }?.second ?: "${Ajustes.calidadMax}p") { hoja = "calidad" }
             Raya(); ToggleRow("HDR", "Colores más vivos, si tu tele lo admite", Ajustes.hdr, onChange = Ajustes::cambiarHdr)
+            Raya(); ToggleRow("Formato nuevo de YouTube", "Más calidad en los videos que solo vienen así. Apágalo si alguno se corta", Ajustes.sabr, onChange = Ajustes::cambiarSabr)
         }
     }, {
         Bloque("Con el control") {
