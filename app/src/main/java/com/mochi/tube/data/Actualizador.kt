@@ -32,7 +32,7 @@ object Actualizador {
     private const val API = "https://api.github.com/repos/h15manuel/Mochitube/releases?per_page=20"
     private const val REVISAR_CADA_MS = 6 * 60 * 60 * 1000L
     /** Con «Versiones de prueba» prendido se revisa casi cada vez que se abre la app (para probar al tiro). */
-    private const val REVISAR_CADA_MS_PRUEBAS = 2 * 60 * 1000L
+    private const val REVISAR_CADA_MS_PRUEBAS = 15 * 60 * 1000L
 
     data class Version(val nombre: String, val build: Int, val prueba: Boolean, val apk: String, val notas: String)
 
