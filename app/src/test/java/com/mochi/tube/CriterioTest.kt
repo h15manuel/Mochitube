@@ -135,12 +135,11 @@ class CriterioTest {
         assertEquals(1, paso(e, listOf(av("a", "Otro", hora(12, 21))), hora(13, 20)).resumen.size)
     }
 
-    @Test fun soloLoQuePublicaElCanal() {
-        assertTrue(Criterio.esDelCanal("Lofi Girl ha subido", "Música para estudiar", "Lofi Girl"))
-        assertTrue(Criterio.esDelCanal("", "LOFI GIRL está en vivo", "Lofi Girl"))
-        assertFalse(Criterio.esDelCanal("Pepe respondió a tu comentario", "jaja", "Lofi Girl"))
-        assertFalse(Criterio.esDelCanal("Lofi Girl respondió a tu comentario", "gracias", "Lofi Girl"))
-        assertFalse(Criterio.esDelCanal("Recomendado", "Un video", "Lofi Girl"))
+    @Test fun loNuevoDeLaLista() {
+        assertEquals(listOf("d", "c"), Criterio.nuevos(listOf("d", "c", "b", "a"), listOf("a", "b")))
+        assertEquals(emptyList<String>(), Criterio.nuevos(listOf("b", "a", "viejo"), listOf("a", "b", "borrado"))) // subió al borrarse otro
+        assertEquals(listOf("d"), Criterio.nuevos(listOf("directo", "d", "a"), listOf("a", "directo"))) // un conocido arriba no tapa lo nuevo
+        assertEquals(listOf("y", "x"), Criterio.nuevos(listOf("y", "x"), listOf("a")))
     }
 
     @Test fun silencio() {

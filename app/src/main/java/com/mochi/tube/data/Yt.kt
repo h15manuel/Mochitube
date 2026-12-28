@@ -109,15 +109,20 @@ object Yt {
 
     suspend fun historial(): Fila? = io { sm.contentService.history?.toFila() }
 
-    /** Un aviso de la campanita: quién y qué dijo (YouTube los manda en una sola frase, «Canal ha subido: Título»). */
-    data class Novedad(val id: String, val quien: String, val titulo: String, val mini: String?)
+    data class Novedad(val id: String, val titulo: String, val mini: String?)
 
-    /** Null si YouTube no mandó la campanita (distinto de no tener nada nuevo). */
-    suspend fun notificaciones(): List<Novedad>? = io {
-        sm.notificationsService.notificationItems?.mediaItems?.mapNotNull { m ->
-            m.videoId?.let { Novedad(it, m.secondTitle?.toString().orEmpty().substringBefore(" • "), m.title.orEmpty(), m.cardImageUrl) }
-        }
-    }
+    /**
+     * Lo último de tus suscripciones, de lo más nuevo a lo más viejo. No sale de la campanita: YouTube no se la entrega a una cuenta
+     * vinculada como tele (lo que cada canal tiene puesto ahí se mira con [campanitaApagada]). Null si no respondió.
+     */
+    suspend fun novedades(): List<Novedad>? = suscripciones()?.items?.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }
+        ?.mapNotNull { v -> v.id?.let { Novedad(it, v.title, v.thumb) } }
+
+    /**
+     * Si en YouTube dejaste ese canal en «Ninguna». Los estados vienen en orden: Todas, Personalizadas, Ninguna. Se mira solo el último y
+     * en una ficha recién pedida: el motor, al mirar el primero, lo cambia por «Ninguna». Null si no viene el dato.
+     */
+    fun campanitaApagada(f: Ficha): Boolean? = f.raw?.notificationStates?.takeIf { it.size == 3 }?.let { it[2]?.isSelected }
 
     suspend fun listas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
 

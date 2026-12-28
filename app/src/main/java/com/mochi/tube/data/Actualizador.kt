@@ -83,7 +83,7 @@ object Actualizador {
                 c.setRequestProperty("Accept", "application/vnd.github+json")
                 c.setRequestProperty("User-Agent", "MochiTube")
                 try {
-                    if (c.responseCode != 200) error("GitHub respondió ${c.responseCode}")
+                    if (c.responseCode != 200) { android.util.Log.w("MochiTube", "GitHub respondió ${c.responseCode}"); error("GitHub") }
                     leer(c.inputStream.bufferedReader().readText(), conPruebas)
                 } finally { c.disconnect() }
             }

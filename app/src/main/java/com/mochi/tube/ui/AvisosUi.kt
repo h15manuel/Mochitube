@@ -36,7 +36,7 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
         if (permitido) Avisos.encender(true) else { toast(ctx, "Android tiene bloqueados los avisos de Mochi Tube"); abrirAndroid() }
     }
     GrupoAjustes(null) {
-        FilaInterruptorMochy(AppIcons.Campana, "Notificaciones inteligentes", "Videos nuevos de los canales con campanita en tu YouTube", Avisos.activo) { si ->
+        FilaInterruptorMochy(AppIcons.Campana, "Notificaciones inteligentes", "Videos nuevos de tus suscripciones, menos los canales con la campanita apagada", Avisos.activo) { si ->
             when {
                 !si -> Avisos.encender(false)
                 !Yt.conCuenta() -> { toast(ctx, "Primero vincula tu cuenta"); onVincular() }

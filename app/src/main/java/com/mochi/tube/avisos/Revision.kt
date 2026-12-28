@@ -16,7 +16,7 @@ import com.mochi.tube.player.Reproductor
 import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 
-/** Mira la campanita cada media hora, más o menos: Android elige el momento para no gastar batería. */
+/** Mira tus suscripciones cada media hora, más o menos: Android elige el momento para no gastar batería. */
 class Revision(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     companion object {
         private const val NOMBRE = "avisos"
@@ -42,35 +42,39 @@ class Revision(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         if (!Avisos.activo || !Yt.conCuenta() || !Avisos.permitido()) return
         val vuelta = Avisos.vuelta
         val historial = Yt.historial()?.items.orEmpty().filter { it.id != null }
-        val llego = Yt.notificaciones()
-        // Sin la campanita no hay primera revisión: después lo viejo parecería nuevo.
-        if (llego == null && !Avisos.estado.estrenado) return
+        val llego = Yt.novedades()
         val bandeja = llego.orEmpty()
         val antes = Avisos.estado
+        // Sin la lista no hay primera revisión: después lo viejo parecería nuevo.
+        val primera = !antes.estrenado || antes.conocidos.isEmpty()
+        if (primera && bandeja.isEmpty()) return
         val vistos = historial.mapNotNull { it.id }.toSet()
         val mirados = historial.filter { !it.shorts && it.author.isNotBlank() }
             .associate { it.id!! to Mirado(Criterio.clave(it.author.substringBefore(" • ")), it.watched.coerceIn(0, 100)) }
-        if (!antes.estrenado) {
+        if (primera) {
             guardar(vuelta) { e -> Criterio.aprender(e, mirados).copy(estrenado = true, conocidos = (e.conocidos + bandeja.map { it.id }).distinct().takeLast(500)) }
             Log.i("MochiTube", "Avisos: primera revisión, ${bandeja.size} de antes")
             return
         }
         val revisados = mutableListOf<String>(); val nuevos = mutableListOf<Aviso>()
         val ahora = System.currentTimeMillis()
-        var pedidos = 0
-        for (n in bandeja.filter { it.id !in antes.conocidos }) {
+        var pedidos = 0; var apagados = 0; var sinDato = 0
+        val porId = bandeja.associateBy { it.id }
+        for (n in Criterio.nuevos(bandeja.map { it.id }, antes.conocidos.toSet()).mapNotNull { porId[it] }) {
             if (n.id in vistos) { revisados += n.id; continue }
             if (++pedidos > POR_VEZ) break
             val f = intentar { Yt.ficha(n.id) }.getOrNull() ?: continue
             revisados += n.id
-            if (Criterio.esDelCanal(n.quien, n.titulo, f.author))
-                nuevos += Aviso(n.id, f.title.ifBlank { n.titulo }, f.author, f.authorImage, n.mini, f.raw?.isLive == true, ahora)
+            val apagada = Yt.campanitaApagada(f)
+            if (apagada == null) sinDato++
+            if (apagada == true) apagados++
+            else nuevos += Aviso(n.id, f.title.ifBlank { n.titulo }, f.author, f.authorImage, n.mini, f.raw?.isLive == true, ahora)
         }
         val ocupado = Reproductor.reproduciendo || Remoto.fase == Remoto.Fase.ENVIANDO || (Remoto.fase == Remoto.Fase.REMOTO && Remoto.estado.sonando)
         var paso: Paso? = null
         guardar(vuelta) { e -> Criterio.paso(Criterio.aprender(e, mirados), nuevos, revisados, vistos, ahora, ocupado, Avisos.horario).also { paso = it }.estado }
         val r = paso ?: return
-        Log.i("MochiTube", "Avisos: ${nuevos.size} nuevos, ${r.sueltos.size} al tiro, ${r.resumen.size} en el resumen, ${r.estado.esperan.size} esperan")
+        Log.i("MochiTube", "Avisos: ${nuevos.size} nuevos, ${r.sueltos.size} al tiro, ${r.resumen.size} en el resumen, ${r.estado.esperan.size} esperan (campanita apagada $apagados, sin dato $sinDato)")
         r.sueltos.forEach { Avisos.mostrar(it, Criterio.porQue(r.estado, it), vuelta) }
         Avisos.mostrarResumen(r.resumen, vuelta)
     }

@@ -7,7 +7,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Un video nuevo de un canal con campanita. [desde]: no mostrarlo antes de esa hora. [pedido]: tú dijiste «Más tarde». */
+/** Un video nuevo de tus suscripciones. [desde]: no mostrarlo antes de esa hora. [pedido]: tú dijiste «Más tarde». */
 data class Aviso(
     val id: String, val titulo: String, val canal: String, val foto: String?, val mini: String?, val vivo: Boolean,
     val llego: Long, val desde: Long = 0, val pedido: Boolean = false,
@@ -27,7 +27,7 @@ data class Horario(val resumen: Int = 20, val nocheDesde: Int = 23, val nocheHas
 data class Estado(
     /** Cuándo empezó a aprender. */
     val desde: Long = 0,
-    /** Ya miró la campanita una vez: lo que había antes de encender los avisos no se avisa. */
+    /** Ya miró tus suscripciones una vez: lo que había antes de encender los avisos no se avisa. */
     val estrenado: Boolean = false,
     val conocidos: List<String> = emptyList(),
     val esperan: List<Aviso> = emptyList(),
@@ -53,11 +53,13 @@ object Criterio {
     fun clave(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace(Regex("\\s+"), " ").trim()
 
-    /** La campanita también trae comentarios, respuestas y «recomendados»: solo sirve lo que publica el propio canal. */
-    fun esDelCanal(quien: String, titulo: String, autor: String): Boolean {
-        val a = clave(autor); val q = clave(quien); val t = clave(titulo)
-        if (a.isEmpty() || a !in "$q $t") return false
-        return listOf("coment", "comment", "respond", "respuesta", "replied", "reply").none { it in q.ifEmpty { t } }
+    /**
+     * Lo que no estaba la vez anterior. [lista] va de lo más nuevo a lo más viejo: lo que queda detrás del último conocido no es nuevo,
+     * entró porque se borró otro video.
+     */
+    fun nuevos(lista: List<String>, conocidos: Collection<String>): List<String> {
+        val hasta = lista.indexOfLast { it in conocidos }
+        return (if (hasta < 0) lista else lista.take(hasta)).filter { it !in conocidos }
     }
 
     /** Suma lo que hay en el historial. Del mismo video queda el porcentaje más alto. */
