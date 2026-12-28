@@ -78,7 +78,7 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
         FilaIr(AppIcons.Refresh, "Olvidar lo aprendido", sub = "Vuelve a empezar, también con los canales que cambiaste") { olvidar = true }
     }
     Nota("Aprendo de tu historial de YouTube y de lo que haces con los avisos. Todo queda en este celular: no se manda a nadie, tampoco a tus IA.")
-    com.mochi.diseno.MochiTema {
+    MochiTemaCelular {
         Column {
             elegido?.let { n ->
                 val actual = e.canales[Criterio.clave(n)]?.modo ?: Modo.AUTOMATICO

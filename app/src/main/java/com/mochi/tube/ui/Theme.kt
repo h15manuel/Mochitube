@@ -244,3 +244,20 @@ object AppIcons {
     val PausaGrande = icon("pausagrande", "M6 3.5h3.5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM14.5 3.5H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", filled = true)
     val SiguienteLleno = icon("siguientelleno", "M3 6.2c0-.8.9-1.3 1.6-.8l6.9 5c.6.4.6 1.2 0 1.6l-6.9 5c-.7.5-1.6 0-1.6-.8zM12 6.2c0-.8.9-1.3 1.6-.8l6.9 5c.6.4.6 1.2 0 1.6l-6.9 5c-.7.5-1.6 0-1.6-.8z", filled = true)
 }
+
+/** Las piezas que se comparten con la tele, con la letra del teléfono como el resto de la app (la redonda queda para la tele). */
+@Composable
+fun MochiTemaCelular(content: @Composable () -> Unit) = com.mochi.diseno.MochiTema {
+    fun TextStyle.mia() = copy(fontFamily = letraSistema(fontWeight ?: FontWeight.Normal), letterSpacing = Apretado)
+    val t = MaterialTheme.typography
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = Typography(
+        displayLarge = t.displayLarge.mia(), displayMedium = t.displayMedium.mia(), displaySmall = t.displaySmall.mia(),
+        headlineLarge = t.headlineLarge.mia(), headlineMedium = t.headlineMedium.mia(), headlineSmall = t.headlineSmall.mia(),
+        titleLarge = t.titleLarge.mia(), titleMedium = t.titleMedium.mia(), titleSmall = t.titleSmall.mia(),
+        bodyLarge = t.bodyLarge.mia(), bodyMedium = t.bodyMedium.mia(), bodySmall = t.bodySmall.mia(),
+        labelLarge = t.labelLarge.mia(), labelMedium = t.labelMedium.mia(), labelSmall = t.labelSmall.mia(),
+    )) {
+        // El alto de línea en proporción, como en MochiTema: sirve también para los textos que piden otro tamaño.
+        CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides t.bodyLarge.mia().copy(lineHeight = 1.4.em), content = content)
+    }
+}

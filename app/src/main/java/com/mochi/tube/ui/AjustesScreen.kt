@@ -217,7 +217,7 @@ fun SeccionAjustesScreen(s: SeccionAjustes, onVincular: () -> Unit, onBack: () -
     PaginaMochy(s.titulo, onBack, tono = s.tono) {
         when (s) {
             SeccionAjustes.CUENTA -> Cuenta(onVincular)
-            SeccionAjustes.DISPOSITIVOS -> com.mochi.diseno.MochiTema { com.mochi.tube.ui.aparatos.DispositivosPagina() }
+            SeccionAjustes.DISPOSITIVOS -> MochiTemaCelular { com.mochi.tube.ui.aparatos.DispositivosPagina() }
             SeccionAjustes.AVISOS -> Notificaciones(onVincular, onAvisos)
             SeccionAjustes.PERSONALIZAR -> Personalizar()
             SeccionAjustes.SPONSORBLOCK -> SponsorBlock()
