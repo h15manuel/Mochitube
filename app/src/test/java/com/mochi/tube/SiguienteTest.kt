@@ -27,4 +27,10 @@ class SiguienteTest {
             v("s", shorts = true), v("l", live = true), v("u", upcoming = true), v("c", kind = Video.Kind.CHANNEL), v(null), v("ok")))?.id)
 
     @Test fun sinNadaNoHaySiguiente() = assertNull(Enlaces.elegirSiguiente("a", emptyList(), emptyList(), emptyList()))
+
+    @Test fun calidadComoLaNombraYoutube() {
+        assertEquals(2160, Enlaces.calidad(3840, 2026)); assertEquals(1080, Enlaces.calidad(1920, 1080))
+        assertEquals(1080, Enlaces.calidad(1920, 804)); assertEquals(1080, Enlaces.calidad(1080, 1920))
+        assertEquals(480, Enlaces.calidad(640, 480)); assertEquals(1080, Enlaces.calidad(1440, 1080)); assertEquals(0, Enlaces.calidad(0, 0))
+    }
 }

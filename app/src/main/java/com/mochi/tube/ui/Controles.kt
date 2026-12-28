@@ -628,7 +628,7 @@ internal fun opcionesDeVideo(p: androidx.media3.exoplayer.ExoPlayer, pistas: and
     // Una opción por calidad: altura, 60 fps y HDR (como YouTube: «1080p60 HDR»).
     fun esHdr(f: androidx.media3.common.Format) = f.colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }
     fun nombre(f: androidx.media3.common.Format): String {
-        val h = minOf(f.height, f.width).takeIf { it > 0 } ?: f.height
+        val h = com.mochi.tube.data.Enlaces.calidad(f.width, f.height)
         return "${h}p" + (if (f.frameRate > 40f) "60" else "") + (if (esHdr(f)) " HDR" else "") +
             (if (h >= 2160) " 4K" else if (h >= 1440) " 2K" else "")
     }

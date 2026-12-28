@@ -91,6 +91,18 @@ fun TeleApp() {
     LaunchedEffect(pedirMenu) { delay(120); if (!e.viendo) runCatching { menu.requestFocus() } }
     // Nunca queda la pantalla sin foco: al volver del video va a la tarjeta de donde saliste; si lo que tenía el foco
     // desapareció (cambió la página, terminó de cargar), a lo primero que haya.
+    // Al abrir una página o volver de ella, el foco va a su contenido (Android lo mandaba a «Inicio»). Si cambiaste de
+    // sección desde el menú, se queda en el menú.
+    var paginasAntes by remember { mutableStateOf(e.pila.size) }
+    LaunchedEffect(e.pila.size) {
+        val antes = paginasAntes
+        paginasAntes = e.pila.size
+        if (e.pila.size == antes || (conFoco && com.mochi.diseno.TeclaTele.horizontal())) return@LaunchedEffect
+        delay(150)
+        if (e.recuperar == null && !e.viendo) runCatching { contenido.requestFocus() }
+    }
+    // Al cerrar el video, Android le da el foco a lo primero que encuentra: se lo devuelve a tu tarjeta igual.
+    LaunchedEffect(e.viendo) { if (!e.viendo) e.volver?.let { v -> repeat(3) { delay(90); runCatching { v.requestFocus() } } } }
     LaunchedEffect(conFoco, e.viendo, e.menu == null) {
         if (conFoco || e.viendo || e.menu != null) return@LaunchedEffect
         delay(80); e.volver?.let { runCatching { it.requestFocus() } }
@@ -148,7 +160,9 @@ private fun InicioTele() {
     LaunchedEffect(Red.vuelta) { EstadoInicio.cargar(EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) }
     val filas = remember(EstadoInicio.filas) { EstadoTele.filasDeInicio(EstadoInicio.filas) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = Margen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) item(key = "nota") {
+        // Sin cuenta, YouTube no arma un Inicio propio: no es una falla, se ofrecen las secciones generales.
+        if (EstadoInicio.cargado && EstadoInicio.filas.isEmpty() && !Yt.conCuenta()) item(key = "entra") { SinCuenta("Así Inicio te muestra videos para ti. Mientras tanto, puedes mirar lo de abajo.") }
+        else if (EstadoInicio.cargado && EstadoInicio.filas.isEmpty()) item(key = "nota") {
             EmptyNote("YouTube no responde ahora", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) {
                 GhostButton("Reintentar", null, onClick = { scope.launch { EstadoInicio.cargar(true) } })
             }

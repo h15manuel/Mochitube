@@ -270,7 +270,7 @@ object Reproductor {
 
     /** «1080p60», «480p»… para la insignia. */
     private fun textoCalidad(fo: androidx.media3.common.Format): String? {
-        val lado = minOf(fo.width, fo.height).takeIf { it > 0 } ?: fo.height
+        val lado = com.mochi.tube.data.Enlaces.calidad(fo.width, fo.height)
         return if (lado <= 0) null else "${lado}p" + if (fo.frameRate >= 49f) "60" else ""
     }
 

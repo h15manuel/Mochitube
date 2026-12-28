@@ -96,6 +96,16 @@ object Enlaces {
             ?: siguienteEnCola(lista, actual)
             ?: sugeridos.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts && !it.live && !it.upcoming && it.id != null && it.id != actual }
 
+    /**
+     * La calidad como la nombra YouTube. Un video más ancho que 16:9 viene recortado de alto (3840×2026 es 4K, no «2026p»)
+     * y uno vertical se cuenta por su lado corto.
+     */
+    fun calidad(ancho: Int, alto: Int): Int {
+        if (ancho <= 0 || alto <= 0) return maxOf(alto, 0)
+        val lado = maxOf(minOf(ancho, alto), maxOf(ancho, alto) * 9 / 16)
+        return listOf(144, 240, 360, 480, 720, 1080, 1440, 2160, 4320).minBy { kotlin.math.abs(it - lado) }
+    }
+
     /** El que sigue a [actual] en una lista (cola): el próximo video normal después de él, o null. */
     fun siguienteEnCola(cola: List<Video>, actual: String): Video? {
         val i = cola.indexOfFirst { it.id == actual }
