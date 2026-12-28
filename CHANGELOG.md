@@ -7,6 +7,7 @@
 - Connect your phone and your TV once (same number on both screens), then «Ver en la tele» sends the video from the minute you're at and your phone becomes the remote: pause, skip, next, volume, queue, and bring it back.
 - Settings on the phone got the same look as on the TV: a search box, recommendations and cards with colored shapes, and pages made of rounded blocks. Nothing was removed.
 - Shorts are now the ones YouTube recommends for you and never run out (before, they came only from your subscriptions). Ads are skipped, and coming back shows new ones instead of the same.
+- The Shorts you watch (for 3 seconds or more) are saved to your YouTube history, so its recommendations learn from them.
 - Home keeps loading as you scroll, and you can pull down to refresh it.
 - Fixed: picking a suggestion in Search leaves the cursor at the end of the text, not in the middle.
 - Fixed: the «Guardar» button under a video no longer gets cut off on normal-size phones.

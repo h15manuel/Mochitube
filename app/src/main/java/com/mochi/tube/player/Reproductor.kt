@@ -230,6 +230,9 @@ object Reproductor {
                 reintentarOFallar(e)
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) = aplicarVolumenEstable()
+            override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, motivo: Int) {
+                if (motivo == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && esShort) shortEntero = item?.mediaId
+            }
             override fun onPlaybackStateChanged(estado: Int) {
                 terminado = estado == Player.STATE_ENDED
                 // «Al terminar el video»: no sigue con el próximo (la reproducción automática lo respeta).
@@ -382,9 +385,9 @@ object Reproductor {
             player?.repeatMode = if (short || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             return
         }
+        guardarPosicion()
         esShort = short
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        guardarPosicion()
         actual = EnCurso(videoId, title, author, thumb)
         quiereSonar = true; inicioPedido = if (short) 0L else inicioMs.coerceAtLeast(0L)
         segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
@@ -739,12 +742,19 @@ object Reproductor {
         }
     }
 
+    /** El Short que ya se vio entero al menos una vez (se repiten solos). */
+    private var shortEntero: String? = null
+
     private fun guardarPosicion() {
         val p = player ?: return
         // El ID sale de lo que está cargado en el reproductor (no de [actual], que al abrir otro video ya cambió).
         val id = p.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return
-        if (p.duration <= 0 || p.isCurrentMediaItemLive || esShort) return
-        val seg = p.currentPosition / 1000f
+        if (p.duration <= 0 || p.isCurrentMediaItemLive) return
+        // Un Short que ya dio la vuelta se vio entero, aunque ahora vaya por el principio.
+        val visto = if (shortEntero == id) p.duration else p.currentPosition
+        // Los Shorts que pasas de largo no cuentan: YouTube los tomaría como que te interesan.
+        if (p.repeatMode == Player.REPEAT_MODE_ONE && visto < 3_000) return
+        val seg = visto / 1000f
         scope.launch { runCatching { Yt.guardarPosicion(id, seg) } }
     }
 
