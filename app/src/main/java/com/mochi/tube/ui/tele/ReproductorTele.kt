@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +69,7 @@ import com.mochi.tube.data.intentar
 import com.mochi.tube.player.Reproductor
 import com.mochi.tube.player.Sesion
 import com.mochi.tube.ui.CuadroPrevio
+import com.mochi.tube.ui.EstadoShorts
 import com.mochi.tube.ui.Pagina
 import com.mochi.tube.ui.VistaVideo
 import com.mochi.tube.ui.opcionesDeVideo
@@ -112,6 +114,29 @@ fun ReproductorTele() {
         barraHasta = System.currentTimeMillis() + 2500
     }
     fun salir() { EstadoTele.cerrarVideo() }
+    val ctx = LocalContext.current
+    val alcance = rememberCoroutineScope()
+    /** ↓ el Short que sigue, ↑ el anterior. Si todavía no llega el que sigue, se pide y se pasa cuando aparece. */
+    fun otroShort(paso: Int) {
+        if (EstadoTele.pasarShort(paso) || paso < 0) return
+        val desde = actual.videoId
+        alcance.launch {
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { EstadoShorts.mas(); while (EstadoTele.shortA(1) == null) delay(200) }
+            if (r.actual?.videoId == desde && !EstadoTele.pasarShort(1)) toast(ctx, "Todavía no llegan más Shorts. Prueba de nuevo")
+        }
+    }
+    // Se prepara el que sigue y se piden más antes de llegar al final.
+    LaunchedEffect(actual.videoId, r.esShort, EstadoShorts.items.size) {
+        if (!r.esShort) return@LaunchedEffect
+        val i = EstadoShorts.items.indexOfFirst { it.id == actual.videoId }
+        if (i < 0) return@LaunchedEffect
+        r.precargarShorts(i, listOf(i + 1, i + 2).mapNotNull { n -> EstadoShorts.items.getOrNull(n)?.id?.let { n to it } })
+        if (i >= EstadoShorts.items.size - 6) alcance.launch { EstadoShorts.mas() }
+    }
+    // Título y canal del Short unos segundos, en cada uno; cómo pasar, solo en los dos primeros.
+    var datosShort by remember { mutableStateOf(false) }
+    var shortsPasados by remember { mutableIntStateOf(0) }
+    LaunchedEffect(actual.videoId, r.esShort) { if (r.esShort) { shortsPasados++; datosShort = true; delay(4500) }; datosShort = false }
 
     LaunchedEffect(Unit) { while (true) { r.player?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; if (barraHasta != 0L && barraHasta < System.currentTimeMillis()) barraHasta = 0L; delay(300) } }
     // Se salta de una vez, cuando dejas de apretar: buscar en cada paso trababa el video.
@@ -152,10 +177,17 @@ fun ReproductorTele() {
                     Key.MediaPause, Key.MediaStop -> { if (baja) r.sonar(false); return@onPreviewKeyEvent true }
                     Key.MediaFastForward -> { if (baja) adelantar(Ajustes.salto); return@onPreviewKeyEvent true }
                     Key.MediaRewind -> { if (baja) adelantar(-Ajustes.salto); return@onPreviewKeyEvent true }
-                    Key.MediaNext -> { if (baja) Sesion.pasarAlSiguiente(actual.videoId); return@onPreviewKeyEvent true }
+                    Key.MediaNext -> { if (baja) { if (r.esShort) otroShort(1) else Sesion.pasarAlSiguiente(actual.videoId) }; return@onPreviewKeyEvent true }
                     else -> {}
                 }
-                if (dueno == "controles" || dueno == "sigue" || dueno == "error") return@onPreviewKeyEvent false
+                if (r.esShort && e.key == Key.MediaPrevious) { if (baja) otroShort(-1); return@onPreviewKeyEvent true }
+                if (dueno == "controles" || dueno == "sigue") return@onPreviewKeyEvent false
+                // También con error: un Short que no abre se pasa y listo. Mantener la flecha no los pasa todos de largo.
+                if (r.esShort && (e.key == Key.DirectionDown || e.key == Key.DirectionUp)) {
+                    if (baja && e.nativeKeyEvent.repeatCount == 0) otroShort(if (e.key == Key.DirectionDown) 1 else -1)
+                    return@onPreviewKeyEvent true
+                }
+                if (dueno == "error") return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
                         dueno == "saltar" -> false
@@ -185,6 +217,14 @@ fun ReproductorTele() {
                     GhostButton("Salir", null, onClick = ::salir)
                 }
             }
+        }
+
+        if (datosShort && !controles && barraHasta == 0L && destino == null && r.error == null) Column(
+            Modifier.align(Alignment.BottomStart).padding(Margen).width(250.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(Sesion.ficha?.title ?: actual.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(Sesion.ficha?.author ?: actual.author, color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (shortsPasados <= 2) Text("↓ siguiente · ↑ anterior", color = Pal.Sakura, fontSize = Letra.Detalle)
         }
 
         if (controles || barraHasta != 0L || destino != null) Controles(
@@ -283,7 +323,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
             ficha?.suggestions.orEmpty().flatMap { it.items }.distinctBy { clave(it) }.takeIf { it.isNotEmpty() }
                 ?.let { l -> FilaTele("A continuación", Pagina { Fila("", l, null) }) }
         }
-        if (sugeridos != null) FilaVideos(sugeridos) else Spacer(Modifier.padding(4.dp))
+        if (sugeridos != null && !r.esShort) FilaVideos(sugeridos) else Spacer(Modifier.padding(4.dp))
     }
 }
 

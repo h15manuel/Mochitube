@@ -341,7 +341,7 @@ class MainActivity : ComponentActivity() {
         // Volver después de un rato trae cosas nuevas, como en YouTube.
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
-        if (com.mochi.tube.data.Aparato.esTele) return
+        if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null) scopeUi.launch { EstadoInicio.cargarShorts(true) }; return }
         if (fuera > 10 * 60_000L) EstadoShorts.renovar()
         if (fuera > 30 * 60_000L && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }
     }

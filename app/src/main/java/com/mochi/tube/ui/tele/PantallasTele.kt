@@ -253,7 +253,11 @@ private fun InicioTele() {
         if (seguir.isNotEmpty()) item(key = "seguir") { FilaDe("Seguir viendo", seguir) }
         if (EstadoInicio.cargado && !Yt.conCuenta()) item(key = "entra") { Invitacion("Que Inicio sea tuyo", "Entra con tu cuenta y aquí aparece lo que te gusta, tu historial y tus canales.") }
         // Se turnan los dos tamaños, para que ninguna pantalla sea igual a la anterior.
-        itemsIndexed(filas, key = { _, f -> System.identityHashCode(f) }) { i, f -> FilaVideos(f, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
+        filas.forEachIndexed { i, f ->
+            item(key = System.identityHashCode(f)) { FilaVideos(f, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
+            if (i == 0) item(key = "shorts") { FilaShorts(EstadoInicio.shorts) { EstadoInicio.masShorts() } }
+        }
+        if (filas.isEmpty()) item(key = "shorts") { FilaShorts(EstadoInicio.shorts) { EstadoInicio.masShorts() } }
         itemsIndexed(e.secciones.filter { it !== primera || filas.isNotEmpty() }, key = { _, f -> "s-" + f.titulo }) { i, f -> FilaVideos(f, if ((i + filas.size) % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
     }
 }

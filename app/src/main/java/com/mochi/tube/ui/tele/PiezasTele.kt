@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -230,12 +232,41 @@ fun VideoEnLista(v: Video, modifier: Modifier = Modifier, onClick: () -> Unit) {
 @Composable
 fun FilaDe(titulo: String, videos: List<Video>, tamano: Tamano = Tamano.NORMAL, estado: LazyListState = rememberLazyListState(), onAbrir: (Video) -> Unit = { EstadoTele.abrir(it) }, alFinal: (suspend () -> Unit)? = null) {
     if (videos.isEmpty()) return
+    // Se pide desde la fila y no desde la tarjeta: al avanzar rápido la tarjeta sale de pantalla y cortaba el pedido.
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle(titulo, Modifier.padding(horizontal = Margen))
         FilaTelePura(clave(videos.first()), estado) { memoria ->
             itemsIndexed(videos, key = { _, v -> clave(v) }) { i, v ->
-                if (alFinal != null && i >= videos.size - 4) LaunchedEffect(videos.size) { alFinal() }
+                if (alFinal != null && i >= videos.size - 4) LaunchedEffect(videos.size) { scope.launch { alFinal() } }
                 TarjetaVideo(v, Modifier.enFila(memoria, clave(v)), tamano) { onAbrir(v) }
+            }
+        }
+    }
+}
+
+/** Un Short: miniatura vertical con el título encima de la parte oscura. */
+@Composable
+private fun TarjetaShortTele(v: Video, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.width(148.dp).aspectRatio(9f / 16f).tarjeta(v, source, onClick).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+        RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = 480, vacio = Pal.CardStrong)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Pal.Bg)))
+        Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+    }
+}
+
+/** Shorts recomendados: sigue cargando hacia la derecha, y al abrir uno detrás van los demás de la fila. */
+@Composable
+fun FilaShorts(videos: List<Video>, estado: LazyListState = rememberLazyListState(), alFinal: suspend () -> Unit) {
+    if (videos.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("Shorts", Modifier.padding(horizontal = Margen))
+        FilaTelePura(clave(videos.first()), estado) { memoria ->
+            itemsIndexed(videos, key = { _, v -> clave(v) }) { i, v ->
+                if (i >= videos.size - 4) LaunchedEffect(videos.size) { scope.launch { alFinal() } }
+                TarjetaShortTele(v, Modifier.enFila(memoria, clave(v))) { EstadoTele.abrirShort(v, videos.drop(i + 1) + videos.take(i)) }
             }
         }
     }

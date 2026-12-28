@@ -174,8 +174,13 @@ object EstadoInicio {
     private suspend fun otraTanda(): Fila? {
         val l = if (!usoFilas && filas.size > 1) filas.drop(1) else Yt.inicio()
         usoFilas = true
-        return l.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO }.takeIf { it.isNotEmpty() }?.let { Fila("", it, null) }
+        return soloVideos(l)
     }
+
+    /** En la tele las demás filas ya están a la vista más abajo: se pide directo un Inicio nuevo. */
+    internal suspend fun inicioNuevo(): Fila? = soloVideos(Yt.inicio())
+
+    private fun soloVideos(l: List<Fila>) = l.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO }.takeIf { it.isNotEmpty() }?.let { Fila("", it, null) }
 
     /** Shorts recomendados para tu cuenta, para los estantes de Recomendados (se piden más al bajar). */
     var shorts by mutableStateOf<List<Video>>(emptyList()); private set

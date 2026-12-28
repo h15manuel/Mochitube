@@ -7,12 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mochi.diseno.AppIcons
+import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Cola
 import com.mochi.tube.data.Fila
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
 import com.mochi.tube.player.Reproductor
 import com.mochi.tube.player.Sesion
+import com.mochi.tube.ui.EstadoInicio
+import com.mochi.tube.ui.EstadoShorts
 import com.mochi.tube.ui.Pagina
 
 /** Las secciones del menú de arriba. */
@@ -66,12 +69,15 @@ object EstadoTele {
 
     /** Las filas que YouTube arma para tu cuenta. */
     fun filasDeInicio(f: List<Fila>): List<FilaTele> {
-        if (filasDe !== f) { filasDe = f; filas = aFilas(f, "Recomendados") }
+        if (filasDe !== f) { filasDe = f; filas = aFilas(f, "Recomendados", sinFin = true) }
         return filas
     }
 
-    fun aFilas(f: List<Fila>, sinNombre: String): List<FilaTele> =
-        f.filter { it.items.isNotEmpty() }.map { x -> FilaTele(x.title.ifBlank { sinNombre }, Pagina { x }) }
+    /** [sinFin]: la primera fila (la de Recomendados) no termina nunca; al acabarse pide un Inicio nuevo. */
+    fun aFilas(f: List<Fila>, sinNombre: String, sinFin: Boolean = false): List<FilaTele> =
+        f.filter { it.items.isNotEmpty() }.mapIndexed { i, x ->
+            FilaTele(x.title.ifBlank { sinNombre }, Pagina(renovar = if (sinFin && i == 0) EstadoInicio::inicioNuevo else null) { x })
+        }
 
     private val paginas = HashMap<String, Pagina>()
     fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir = pedir) }
@@ -86,7 +92,8 @@ object EstadoTele {
         when (v.kind) {
             Video.Kind.VIDEO -> {
                 val id = v.id ?: return
-                if (v.shorts) { Cola.alAbrir(id); Reproductor.abrir(id, v.title, v.author, v.thumb, short = true) } else Sesion.abrir(v)
+                if (v.shorts) return abrirShort(v)
+                Sesion.abrir(v)
                 viendo = true
             }
             Video.Kind.CHANNEL -> { val c = v.channelId; entrar(if (c != null) PaginaTele.Canal(c, v.title) else PaginaTele.Lista(v)); viendo = false }
@@ -94,10 +101,43 @@ object EstadoTele {
         }
     }
 
+    // ---------- Shorts: ↓ el que sigue, ↑ el anterior ----------
+
+    /** Abre un Short; detrás van [siguientes] (los otros de su fila) y después los recomendados, sin final. */
+    fun abrirShort(v: Video, siguientes: List<Video> = emptyList()) {
+        EstadoShorts.renovar()
+        EstadoShorts.empezarCon(v, siguientes)
+        ponerShort(0)
+        viendo = true
+    }
+
+    /** El Short que está a [paso] lugares del que suena, o null si todavía no hay. */
+    fun shortA(paso: Int): Video? {
+        val i = EstadoShorts.items.indexOfFirst { it.id == Reproductor.actual?.videoId }
+        return if (i < 0) null else EstadoShorts.items.getOrNull(i + paso)
+    }
+
+    fun pasarShort(paso: Int): Boolean {
+        val v = shortA(paso) ?: return false
+        ponerShort(EstadoShorts.items.indexOf(v))
+        return true
+    }
+
+    private fun ponerShort(i: Int) {
+        val v = EstadoShorts.items.getOrNull(i) ?: return
+        val id = v.id ?: return
+        EstadoShorts.pagina = i
+        Ajustes.vioShort(id)
+        Cola.alAbrir(id)
+        Reproductor.abrir(id, v.title, v.author, v.thumb, short = true)
+    }
+
     /** Desde un enlace o desde otro aparato. */
     fun abrirEnlace(id: String, inicioMs: Long, short: Boolean) {
+        if (short) return abrirShort(Video(id, "", "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", 0L, null,
+            live = false, upcoming = false, shorts = true, watched = 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null))
         Cola.alAbrir(id)
-        Reproductor.abrir(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", short = short, inicioMs = inicioMs)
+        Reproductor.abrir(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", inicioMs = inicioMs)
         viendo = true
     }
 
