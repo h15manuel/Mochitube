@@ -132,8 +132,10 @@ fun TeleApp() {
         val antes = paginasAntes
         paginasAntes = e.pila.size
         if (e.pila.size == antes || (conFoco && com.mochi.diseno.TeclaTele.horizontal())) return@LaunchedEffect
-        delay(150)
-        if (e.recuperar == null && !e.viendo) runCatching { contenido.requestFocus() }
+        // Al volver, la tarjeta de donde saliste toma el foco sola; si ya no está, a lo primero de la pantalla.
+        val aSuTarjeta = e.recuperar != null
+        delay(if (aSuTarjeta) 700 else 150)
+        if ((!aSuTarjeta || e.recuperar != null) && !e.viendo) { e.recuperar = null; runCatching { contenido.requestFocus() } }
     }
     // Al cerrar el video, Android le da el foco a lo primero que encuentra: se lo devuelve a tu tarjeta igual.
     LaunchedEffect(e.viendo) { if (!e.viendo) e.volver?.let { v -> repeat(3) { delay(90); runCatching { v.requestFocus() } } } }
@@ -152,11 +154,11 @@ fun TeleApp() {
     val pagina = e.pila.lastOrNull()
     val pantalla = (pagina ?: e.tab).toString()
     // Con contenido pasando por debajo, la barra se oscurece; arriba del todo deja ver la imagen.
-    var bajado by remember(pantalla) { mutableFloatStateOf(0f) }
-    val sigue = remember(pantalla) { object : NestedScrollConnection {
+    var bajado by remember(pantalla, e.alaBarra) { mutableFloatStateOf(0f) }
+    val sigue = remember(pantalla, e.alaBarra) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f); return Offset.Zero }
     } }
-    AnimeBackground(e.tinte, 0.8f, LocalMotion.current.reduce, alto = 0.55f, pantalla = pantalla) {
+    AnimeBackground(e.tinte, 0.8f, LocalMotion.current.reduce, alto = 0.55f, pantalla = "$pantalla#${e.alaBarra}") {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
         Box(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
             .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
@@ -451,6 +453,8 @@ private fun BuscarTele() {
         val r = intentar { Yt.buscar(b.buscado) }.getOrDefault(emptyList())
         primero = r.firstOrNull()?.items?.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts }
         filas = EstadoTele.aFilas(r, "Más resultados")
+        // Lo que tenía el foco (la búsqueda reciente) ya no está: pasa al primer resultado.
+        primero?.let { EstadoTele.recuperar = clave(it) }
     }
     LaunchedEffect(b.texto) {
         if (b.texto.isBlank()) { sugerencias = emptyList(); b.buscado = ""; return@LaunchedEffect }
