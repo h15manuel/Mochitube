@@ -54,6 +54,12 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -159,7 +165,12 @@ fun TeleApp() {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
         Box(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
             .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
-            Box(Modifier.fillMaxSize().nestedScroll(sigue).focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
+            // ↑ desde lo primero de la pantalla vuelve a la barra, a la sección abierta.
+            val mover = androidx.compose.ui.platform.LocalFocusManager.current
+            Box(Modifier.fillMaxSize().nestedScroll(sigue).onKeyEvent { k ->
+                if (k.type != KeyEventType.KeyDown || k.key != Key.DirectionUp || pagina != null) false
+                else { if (!mover.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { menu.requestFocus() }; true }
+            }.focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
                 when (pagina) {
                     is PaginaTele.Canal -> CanalTele(pagina)
                     is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { pagina.video.raw?.let { Yt.abrirGrupo(it) } } }, deLista = true)
@@ -175,7 +186,7 @@ fun TeleApp() {
                     }
                 }
             } }
-            if (pagina == null) BarraTele(e.tab, bajado > 40f, menu)
+            if (pagina == null) BarraTele(e.tab, bajado > 40f, menu) { runCatching { contenido.requestFocus() } }
         }
         if (e.viendo && Reproductor.actual != null) ReproductorTele()
         AvisoCorto(Modifier.align(Alignment.TopCenter))
@@ -185,12 +196,14 @@ fun TeleApp() {
 
 /** El nombre a la izquierda, las secciones en una cápsula al centro y Ajustes a la derecha: la barra de Mochi Play. */
 @Composable
-private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester) {
+private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, onBajar: () -> Unit) {
     val fondo by animateFloatAsState(if (oscura) 1f else 0f, label = "barra")
     val capsula = lerp(Pal.BarraSobreImagen, Pal.Bar, fondo)
     val abierta = lerp(Pal.ElegidoSobreImagen, Pal.Alta, fondo)
     Box(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f + 0.5f * fondo), 0.7f to Color.Black.copy(alpha = 0.25f + 0.6f * fondo), 1f to Color.Transparent))
+            // El contenido pasa por debajo de la barra y Android no lo veía «más abajo»: ↓ se lleva el foco a mano.
+            .onPreviewKeyEvent { k -> if (k.key != Key.DirectionDown) false else { if (k.type == KeyEventType.KeyDown) onBajar(); true } }
             .volverAlElegido(menu).quedaEnLaFila().padding(start = Margen, end = Margen, top = 16.dp, bottom = 22.dp),
     ) {
         Text("Mochi Tube", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, modifier = Modifier.align(Alignment.CenterStart))
