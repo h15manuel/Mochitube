@@ -302,7 +302,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
         Text(listOfNotNull(autor.ifBlank { null }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
     }
     Column(
-        Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Pal.Velo, Pal.Bg))).padding(top = 40.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
+        Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Sombra).padding(top = 64.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (adelantando && !vivo && r.storyboard != null) CuadroPrevio(pos, Modifier.padding(horizontal = Margen).width(200.dp).aspectRatio(16f / 9f).clip(Forma.Chica))
@@ -348,6 +348,9 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
     }
 }
 
+/** Detrás de la barra, los botones y las filas: una sola sombra que crece de a poco, sin borde, y deja ver el video hasta abajo. */
+private val Sombra = Brush.verticalGradient(0f to Color.Transparent, 0.2f to Pal.Bg.copy(alpha = 0.22f), 0.4f to Pal.Bg.copy(alpha = 0.52f), 0.65f to Pal.Bg.copy(alpha = 0.72f), 1f to Pal.Bg.copy(alpha = 0.82f))
+
 /**
  * Las recomendaciones debajo de los botones. Mientras no bajas, solo asoma la primera, para no tapar el video; al bajar suben y se
  * recorren una debajo de otra, con el video andando atrás.
@@ -368,7 +371,7 @@ private fun FilasDelVideo(filas: List<FilaTele>, abiertas: Boolean, onAbiertas: 
     var conFoco by remember { mutableStateOf(false) }
     LaunchedEffect(conFoco) { if (!conFoco) delay(200); avisa(conFoco) }
     CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
-        LazyColumn(Modifier.fillMaxWidth().height(alto).background(if (abiertas) Pal.Bg.copy(alpha = 0.72f) else Color.Transparent).onFocusChanged { conFoco = it.hasFocus }.focusGroup(), lista,
+        LazyColumn(Modifier.fillMaxWidth().height(alto).onFocusChanged { conFoco = it.hasFocus }.focusGroup(), lista,
             contentPadding = PaddingValues(bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(filas, key = { i, _ -> i }) { _, f -> FilaVideos(f, Tamano.CHICA) }
         }
