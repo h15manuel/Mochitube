@@ -142,8 +142,10 @@ object Avisos {
     fun mostrarResumen(l: List<Aviso>, vuelta: Int) {
         if (l.isEmpty()) return
         canales()
-        val titulo = if (l.size == 1) "Tienes un video nuevo de tus canales" else "Tienes ${l.size} videos nuevos de tus canales"
-        val estilo = NotificationCompat.InboxStyle().also { s -> l.take(5).forEach { s.addLine("${it.canal}: ${it.titulo}") }; if (l.size > 5) s.setSummaryText("Y ${l.size - 5} más") }
+        val titulo = if (l.size == 1) "Un video nuevo" else "${l.size} videos nuevos"
+        // Primero uno de cada canal: uno que publica mucho no tapa a los demás.
+        val variado = l.distinctBy { Criterio.clave(it.canal) }.let { u -> u + (l - u.toSet()) }
+        val estilo = NotificationCompat.InboxStyle().also { s -> variado.take(5).forEach { s.addLine("${it.canal}: ${it.titulo}") }; if (l.size > 5) s.setSummaryText("Y ${l.size - 5} más") }
         publicar("resumen", 2, NotificationCompat.Builder(app, CANAL_RESUMEN).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo)
             .setContentText(l.map { it.canal }.distinct().joinToString(", ")).setStyle(estilo).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(pantalla(LISTA, "resumen")), vuelta)

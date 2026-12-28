@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El ícono en un solo color (íconos con tema): el triángulo va recortado, porque Android pinta todo del mismo color. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M36,34h36a12,12 0 0 1 12,12v16a12,12 0 0 1 -12,12h-36a12,12 0 0 1 -12,-12v-16a12,12 0 0 1 12,-12zM48,44.5v19a1.5,1.5 0 0 0 2.3,1.27l14.6,-9.5a1.5,1.5 0 0 0 0,-2.54l-14.6,-9.5a1.5,1.5 0 0 0 -2.3,1.27z"/>
+</vector>
