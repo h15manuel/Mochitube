@@ -1,0 +1,253 @@
+package com.mochi.tube.ui.aparatos
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mochi.diseno.Accion
+import com.mochi.diseno.AppIcons
+import com.mochi.diseno.BotonTexto
+import com.mochi.diseno.FocoSurface
+import com.mochi.diseno.Forma
+import com.mochi.diseno.GhostButton
+import com.mochi.diseno.Hoja
+import com.mochi.diseno.HojaConfirmar
+import com.mochi.diseno.HojaMenu
+import com.mochi.diseno.Letra
+import com.mochi.diseno.Pal
+import com.mochi.diseno.PrimaryButton
+import com.mochi.diseno.ProgressLine
+import com.mochi.diseno.RoundIconButton
+import com.mochi.diseno.coloresCampo
+import com.mochi.diseno.tecladoConOk
+import com.mochi.diseno.tecladoOpciones
+import com.mochi.tube.data.Aparato
+import com.mochi.tube.enlace.Dispositivos
+import com.mochi.tube.enlace.Remoto
+import com.mochi.tube.enlace.Vinculado
+import com.mochi.tube.ui.tele.Formas
+import com.mochi.tube.ui.tele.Tonos
+import com.mochi.tube.ui.tele.tiempo
+import kotlinx.coroutines.delay
+import com.mochi.tube.ui.AppIcons as Iconos
+
+/** Tus aparatos conectados y el botón para sumar otro. La misma página en el celular y en la tele. */
+@Composable
+fun DispositivosPagina() {
+    val d = Dispositivos
+    val tele = Aparato.esTele
+    var tocado by remember { mutableStateOf<Vinculado?>(null) }
+    var quitar by remember { mutableStateOf<Vinculado?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().clip(Forma.Tarjeta).background(Pal.Card)) {
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-26).dp).size(140.dp).clip(Formas.Galleta).background(Tonos.Celeste))
+            Column(Modifier.padding(24.dp).padding(end = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (tele) "Maneja esta tele con tu celular" else "Manda videos a tu tele", style = MaterialTheme.typography.titleLarge)
+                Text("Con Mochi Tube en los dos y el mismo Wi-Fi. Se conectan una sola vez y nada sale de tu casa.", color = Pal.Muted, fontSize = Letra.Detalle)
+                PrimaryButton(if (tele) "Conectar un celular" else "Conectar mi tele", AppIcons.Plus, onClick = { d.abrirVentana() }, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        d.vinculados.forEach { v ->
+            FocoSurface({ tocado = v }, Modifier.fillMaxWidth(), shape = Forma.Tarjeta, color = Pal.Card) {
+                Row(Modifier.heightIn(min = 68.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Icon(if (v.tele) AppIcons.Tv else Iconos.User, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Text(v.nombre, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Conectado", color = Pal.Muted, fontSize = Letra.Detalle)
+                }
+            }
+        }
+    }
+    tocado?.let { v -> HojaMenu(v.nombre, listOf(Accion("Quitar este aparato", AppIcons.Borrar, peligro = true) { tocado = null; quitar = v })) { tocado = null } }
+    quitar?.let { v -> HojaConfirmar("¿Quitar «${v.nombre}»?", "Para volver a usarlo hay que conectarlo de nuevo.", "Quitar", { quitar = null }) { d.desvincular(v.id); quitar = null } }
+    if (d.anadiendo) HojaConectar()
+}
+
+/** Encontrar el otro aparato, comparar el número y listo. */
+@Composable
+private fun HojaConectar() {
+    val d = Dispositivos
+    val tele = Aparato.esTele
+    val v = d.vinculo
+    val recien = d.recien
+    var porDireccion by remember { mutableStateOf(false) }
+    if (porDireccion && v == null && recien == null) { HojaDireccion { porDireccion = false }; return }
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(v?.numero, v?.yaDijeSi, recien) { if (v != null || recien != null) { delay(150); runCatching { foco.requestFocus() } } }
+    var tarda by remember { mutableStateOf(false) }
+    LaunchedEffect(d.cercanos.isEmpty()) { tarda = false; if (d.cercanos.isEmpty()) { delay(15_000); tarda = true } }
+    Hoja(
+        onDismissRequest = { d.cerrarVentana() },
+        title = { Text(if (recien != null) "¡Listo!" else if (v != null) "¿Es el mismo número?" else if (tele) "Conectar un celular" else "Conectar mi tele") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    recien != null -> Text(if (tele) "$recien ya puede mandar videos a esta tele." else "Ya puedes mandar videos a $recien: abre uno y toca «Ver en la tele».", color = Pal.Muted, fontSize = Letra.Texto)
+                    v != null -> {
+                        Text("Mira la pantalla de ${v.nombre}: tiene que mostrar este número. Si no muestra ninguno, di que no.", color = Pal.Muted, fontSize = Letra.Texto)
+                        Text(v.numero.chunked(3).joinToString(" "), fontSize = Letra.Pantalla, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics { contentDescription = v.numero.toList().joinToString(" ") })
+                        if (v.yaDijeSi) Esperando("Falta que lo confirmes en ${v.nombre}")
+                    }
+                    tele -> {
+                        Text("En tu celular abre Mochi Tube › Configuración › Dispositivos › Conectar mi tele, y elige:", color = Pal.Muted, fontSize = Letra.Texto)
+                        Text(d.nombre, style = MaterialTheme.typography.headlineSmall)
+                        Esperando("Esperando a tu celular")
+                        d.aviso?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle) }
+                        com.mochi.tube.enlace.Cercanos.miDireccion()?.let { Text("Si no aparece, escribe esta dirección en el celular: $it", color = Pal.Muted, fontSize = Letra.Detalle) }
+                    }
+                    else -> {
+                        Text("En la tele abre Mochi Tube › Ajustes › Conectar un celular.", color = Pal.Muted, fontSize = Letra.Texto)
+                        val lista = d.cercanos.filter { it.nombre != null && it.tele }
+                        lista.forEach { c ->
+                            FocoSurface({ d.vincular(c) }, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
+                                Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Icon(AppIcons.Tv, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    Text(c.nombre!!, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Conectar", color = Pal.Sakura, fontSize = Letra.Detalle)
+                                }
+                            }
+                        }
+                        if (lista.isEmpty()) {
+                            if (!tarda) Esperando("Buscando tu tele…")
+                            else {
+                                Text("No encontré tu tele. Revisa que las dos estén en el mismo Wi-Fi y que en la tele esté abierta esa pantalla.", fontSize = Letra.Texto)
+                                GhostButton("Buscar de nuevo", AppIcons.Refresh, onClick = { tarda = false; d.buscarDeNuevo() })
+                            }
+                        }
+                        d.aviso?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle) }
+                        BotonTexto(onClick = { porDireccion = true }, modifier = Modifier.fillMaxWidth()) { Text("Escribir la dirección de la tele") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                recien != null -> BotonTexto(onClick = { d.cerrarVentana() }, modifier = Modifier.focusRequester(foco)) { Text("Listo") }
+                v != null -> if (!v.yaDijeSi) BotonTexto(onClick = { d.responder(true) }) { Text("Sí, es el mismo") }
+                else -> BotonTexto(onClick = { d.cerrarVentana() }) { Text("Cerrar") }
+            }
+        },
+        // El foco parte en «No»: un OK apurado no conecta a nadie.
+        dismissButton = if (v != null && recien == null) ({ BotonTexto(onClick = { d.responder(false) }, modifier = Modifier.focusRequester(foco)) { Text(if (v.yaDijeSi) "Cancelar" else "No") } }) else null,
+    )
+}
+
+@Composable
+private fun Esperando(t: String) = Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Pal.Sakura); Text(t, fontSize = Letra.Texto)
+}
+
+@Composable
+private fun HojaDireccion(onCerrar: () -> Unit) {
+    var texto by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    Hoja(escribe = true, onDismissRequest = onCerrar, title = { Text("Dirección de la tele") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Es la que muestra la tele en «Conectar un celular».", color = Pal.Muted, fontSize = Letra.Texto)
+                TextField(texto, { texto = it.take(24); error = false }, Modifier.fillMaxWidth().tecladoConOk(), singleLine = true, placeholder = { Text("192.168.1.5") }, isError = error,
+                    keyboardOptions = tecladoOpciones(ImeAction.Done), colors = coloresCampo(), shape = Forma.Portada)
+                if (error) Text("Esa no es una dirección de tu casa", color = Pal.Peligro, fontSize = Letra.Detalle)
+            }
+        },
+        confirmButton = { BotonTexto(onClick = { if (Dispositivos.vincularPorDireccion(texto)) onCerrar() else error = true }) { Text("Conectar") } },
+        dismissButton = { BotonTexto(onClick = onCerrar) { Text("Cancelar") } })
+}
+
+// ------------------------------------------------------------ El celular como control
+
+/** «Ver en la tele»: con una sola tele va directo; con varias se elige; sin ninguna, se va a conectar una. */
+object VerEnTele {
+    var elegir by mutableStateOf(false)
+    var conectar by mutableStateOf(false)
+    fun tocar() { when (Dispositivos.teles.size) { 0 -> conectar = true; 1 -> Remoto.verEnTele(Dispositivos.teles.first()); else -> elegir = true } }
+}
+
+/** La barrita con lo que está en la tele (donde va el mini) y, al tocarla, el control completo. */
+@Composable
+fun BarraRemota(modifier: Modifier = Modifier) {
+    val r = Remoto
+    var abierta by remember { mutableStateOf(false) }
+    if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.elegir = false; r.verEnTele(t) } }) { VerEnTele.elegir = false }
+    if (r.fase == Remoto.Fase.LOCAL) return
+    val e = r.estado; val nombre = r.tele?.nombre.orEmpty()
+    val texto = when { r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; else -> "En $nombre" }
+    FocoSurface({ abierta = true }, modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
+        Column {
+            Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(AppIcons.Tv, contentDescription = null, tint = Pal.Sakura, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.titulo.ifBlank { texto }, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (e.titulo.isNotBlank()) Text(texto, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1)
+                }
+                if (r.fase == Remoto.Fase.REMOTO && !r.sinConexion) RoundIconButton(if (e.sonando) Iconos.Pause else AppIcons.Play, if (e.sonando) "Pausar en la tele" else "Seguir en la tele", { r.alternar() }, Pal.Alta)
+            }
+            if (e.dur > 0 && !e.vivo) ProgressLine(e.ms.toFloat() / e.dur, height = 3.dp)
+        }
+    }
+    if (abierta) Hoja(onDismissRequest = { abierta = false }, title = { Text(texto) }, text = { Control() },
+        confirmButton = { BotonTexto(onClick = { abierta = false; r.traer() }) { Text(if (r.sinConexion) "Seguir aquí" else "Traer al celular") } },
+        dismissButton = { BotonTexto(onClick = { abierta = false; r.desconectar() }) { Text("Soltar la tele") } })
+}
+
+@Composable
+private fun Control() {
+    val r = Remoto; val e = r.estado
+    var arrastre by remember { mutableStateOf<Float?>(null) }
+    var vol by remember { mutableStateOf<Float?>(null) }
+    val colores = SliderDefaults.colors(thumbColor = Pal.Text, activeTrackColor = Pal.Text, inactiveTrackColor = Pal.Alta)
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(e.titulo.ifBlank { "Cargando…" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (e.autor.isNotBlank()) Text(e.autor, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1)
+        if (e.dur > 0 && !e.vivo) Column {
+            val f = arrastre ?: (e.ms.toFloat() / e.dur).coerceIn(0f, 1f)
+            Slider(f, { arrastre = it }, onValueChangeFinished = { arrastre?.let { r.ir((it * e.dur).toLong()) }; arrastre = null }, colors = colores, modifier = Modifier.semantics { contentDescription = "Minuto del video" })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(tiempo((f * e.dur).toLong()), color = Pal.Muted, fontSize = Letra.Detalle); Text(tiempo(e.dur), color = Pal.Muted, fontSize = Letra.Detalle) }
+        } else if (e.vivo) Text("En vivo", color = Pal.Sakura, fontSize = Letra.Detalle)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Iconos.Atras, "Atrasar 10 segundos", { r.saltar(-10) }, Pal.CardStrong)
+            RoundIconButton(if (e.sonando) Iconos.Pause else AppIcons.Play, if (e.sonando) "Pausar" else "Seguir", { r.alternar() }, Pal.Elegido)
+            RoundIconButton(Iconos.Adelante, "Adelantar 10 segundos", { r.saltar(10) }, Pal.CardStrong)
+            RoundIconButton(Iconos.SiguienteLleno, "Siguiente", { r.siguiente() }, Pal.CardStrong)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(AppIcons.Sonido, contentDescription = null, modifier = Modifier.size(20.dp))
+            Slider(vol ?: (e.volumen / 100f), { vol = it }, onValueChangeFinished = { vol?.let { r.volumen((it * 100).toInt()) }; vol = null }, colors = colores, modifier = Modifier.weight(1f).semantics { contentDescription = "Volumen de la tele" })
+        }
+        if (e.sigue.isNotBlank()) Text("Después: ${e.sigue}", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Toca cualquier video en el celular y se abre en la tele.", color = Pal.Muted, fontSize = Letra.Detalle)
+    }
+}

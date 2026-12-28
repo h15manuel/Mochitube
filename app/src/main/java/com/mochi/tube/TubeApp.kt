@@ -17,5 +17,7 @@ class TubeApp : Application() {
         Yt.init(this)
         Reproductor.init(this)
         Sesion.init(this)
+        com.mochi.tube.enlace.Dispositivos.init(this)
+        com.mochi.tube.enlace.ReceptorTele.init(this)
     }
 }

@@ -77,6 +77,10 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
                     Cola.agregarAlFinal(v); cerrar(); toast(ctx, "Agregado al final de la cola")
                 }
             }
+            val rem = com.mochi.tube.enlace.Remoto
+            if (rem.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO && v.id != null && !v.shorts) FilaMenuVideo(com.mochi.diseno.AppIcons.Tv, "Agregar a la cola de la tele") {
+                rem.agregar(v.id, v.title, v.author); cerrar(); toast(ctx, "Agregado a la cola de la tele")
+            }
             FilaMenuVideo(AppIcons.Reloj, "Guardar en Ver más tarde") {
                 val id = v.id ?: return@FilaMenuVideo
                 cerrar()

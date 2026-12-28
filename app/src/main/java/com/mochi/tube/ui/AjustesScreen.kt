@@ -76,6 +76,7 @@ import kotlinx.coroutines.launch
 /** Secciones de Configuración (como en Mochy: una tarjeta por categoría y una página por sección). */
 enum class SeccionAjustes(val titulo: String, val sub: String) {
     CUENTA("Cuenta", "Tu cuenta de YouTube"),
+    DISPOSITIVOS("Dispositivos", "Conectar tu tele"),
     REPRODUCCION("Reproducción", "Calidad, audio, subtítulos, segundo plano"),
     PERSONALIZAR("Personalización", "Estilo de Inicio, bordes, animaciones"),
     SPONSORBLOCK("SponsorBlock", "Qué partes de los videos se saltan"),
@@ -85,6 +86,7 @@ enum class SeccionAjustes(val titulo: String, val sub: String) {
 
 private fun SeccionAjustes.icono(): ImageVector = when (this) {
     SeccionAjustes.CUENTA -> AppIcons.User
+    SeccionAjustes.DISPOSITIVOS -> com.mochi.diseno.AppIcons.Tv
     SeccionAjustes.REPRODUCCION -> AppIcons.Play
     SeccionAjustes.PERSONALIZAR -> AppIcons.Paleta
     SeccionAjustes.SPONSORBLOCK -> AppIcons.Escudo
@@ -154,6 +156,7 @@ fun SeccionAjustesScreen(s: SeccionAjustes, onVincular: () -> Unit, onBack: () -
     PaginaMochy(s.titulo, onBack) {
         when (s) {
             SeccionAjustes.CUENTA -> Cuenta(onVincular)
+            SeccionAjustes.DISPOSITIVOS -> com.mochi.diseno.MochiTema { com.mochi.tube.ui.aparatos.DispositivosPagina() }
             SeccionAjustes.PERSONALIZAR -> Personalizar()
             SeccionAjustes.SPONSORBLOCK -> SponsorBlock()
             SeccionAjustes.DATOS -> Datos()

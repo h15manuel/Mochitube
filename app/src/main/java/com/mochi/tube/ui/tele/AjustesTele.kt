@@ -66,6 +66,7 @@ enum class GrupoAjustes(val seccion: String, val titulo: String, val icono: Imag
     VER("Al ver un video", "Reproducción", AppIcons.Play, Formas.Galleta, Tonos.Rosa, ancha = true),
     SALTAR("Al ver un video", "Saltar lo que sobra", Iconos.Escudo, Formas.Trebol, Tonos.Azul),
     AUDIO("Al ver un video", "Audio y subtítulos", AppIcons.Sonido, Formas.Sol, Tonos.Rojo),
+    CELULAR("Tu tele", "Conectar un celular", AppIcons.Antena, Formas.Galleta, Tonos.Celeste, ancha = true),
     PERSONAL("Tu tele", "Personalización", Iconos.Paleta, Formas.Rafaga, Tonos.Violeta),
     CUENTA("Tu tele", "Tu cuenta", Iconos.User, Formas.Gema, Tonos.Verde),
     VERSION("Tu tele", "Actualizar y créditos", AppIcons.Bajar, Formas.Rafaga, Tonos.Agua, ancha = true),
@@ -143,6 +144,7 @@ internal fun AjustesPagina(g: GrupoAjustes) = ListaTele(arriba = 28.dp, espacio 
         GrupoAjustes.VER -> Ver()
         GrupoAjustes.SALTAR -> Saltar()
         GrupoAjustes.AUDIO -> Audio()
+        GrupoAjustes.CELULAR -> com.mochi.tube.ui.aparatos.DispositivosPagina()
         GrupoAjustes.PERSONAL -> Personal()
         GrupoAjustes.CUENTA -> Cuenta()
         GrupoAjustes.VERSION -> Version()

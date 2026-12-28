@@ -239,6 +239,8 @@ class MainActivity : ComponentActivity() {
     private var buscarPendiente by mutableStateOf<String?>(null)
 
     private fun abrirVideo(id: String, titulo: String, autor: String, thumb: String?, inicioMs: Long = 0L, abrirHoja: Boolean = true) {
+        // Con la tele tomada, lo que tocas en el celular se abre allá.
+        if (com.mochi.tube.enlace.Remoto.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO) { com.mochi.tube.enlace.Remoto.abrir(id, inicioMs, false); return }
         Reproductor.abrir(id, titulo, autor, thumb ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", inicioMs = inicioMs)
         if (tab == Tab.SHORTS) tab = Tab.INICIO
         if (abrirHoja) videoAbierto = true
@@ -326,8 +328,11 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) Reproductor.player?.pause()
     }
 
+    override fun onStart() { super.onStart(); com.mochi.tube.enlace.Dispositivos.visible(true) }
+
     override fun onStop() {
         super.onStop()
+        com.mochi.tube.enlace.Dispositivos.visible(false)
         // El chat en vivo no se sigue leyendo con la app de fondo (gasta datos); al volver se reconecta solo.
         if (!isInPictureInPictureMode) com.mochi.tube.data.ChatVivo.cerrar()
         // Sin «Segundo plano», al salir de la app (y sin ventana flotante) se pausa.
@@ -515,6 +520,22 @@ class MainActivity : ComponentActivity() {
         if (pantallaCompleta && datos != null && Reproductor.actual != null) {
             VideoPantallaCompleta(datos, ::ponerPantallaCompleta, { ponerPantallaCompleta(false); videoAbierto = false },
                 onSiguiente = datos.siguiente?.let { v -> { siguienteEnMini(v) } })
+        }
+        // La tele tomada desde el celular: su barrita va donde va el mini.
+        val remoto = com.mochi.tube.enlace.Remoto
+        LaunchedEffect(remoto.aviso) { remoto.aviso?.let { toast(this@MainActivity, it); remoto.aviso = null } }
+        LaunchedEffect(com.mochi.tube.ui.aparatos.VerEnTele.conectar) {
+            if (com.mochi.tube.ui.aparatos.VerEnTele.conectar) {
+                com.mochi.tube.ui.aparatos.VerEnTele.conectar = false
+                if (pantallaCompleta) ponerPantallaCompleta(false)
+                videoAbierto = false; pila.add(Destino.Seccion(SeccionAjustes.DISPOSITIVOS)); toast(this@MainActivity, "Primero conecta tu tele")
+            }
+        }
+        com.mochi.diseno.MochiTema {
+            Box(Modifier.fillMaxSize()) {
+                com.mochi.tube.ui.aparatos.BarraRemota(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(start = 24.dp, end = 24.dp, bottom = if (Reproductor.actual != null && !Reproductor.esShort) AltoBarra + AltoBarra + 32.dp else AltoBarra + 20.dp))
+            }
         }
         // Menú de toque largo en un video (Reproducir a continuación, Ver más tarde, Compartir, canal).
         MenuVideo(onOpen = ::abrir, onCanal = { id, n -> pila.add(Destino.Canal(id, n)); videoAbierto = false })

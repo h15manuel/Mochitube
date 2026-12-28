@@ -10,7 +10,7 @@ import java.io.File
  */
 class ReglasTest {
     private val base = File("src/main/java/com/mochi/tube")
-    private val pantallas = (File(base, "ui/tele").walkTopDown().filter { it.extension == "kt" } + MIGRADOS.map { File(base, it) }).toList()
+    private val pantallas = (listOf("ui/tele", "ui/aparatos").flatMap { d -> File(base, d).walkTopDown().filter { it.extension == "kt" }.toList() } + MIGRADOS.map { File(base, it) }).toList()
 
     private fun revisa(que: String, regla: Regex, archivos: List<File> = pantallas) {
         val faltas = archivos.flatMap { f ->
