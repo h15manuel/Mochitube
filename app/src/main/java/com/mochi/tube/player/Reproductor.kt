@@ -802,6 +802,7 @@ object Reproductor {
                 }.onFailure { android.util.Log.w("MochiTube", "MPD arreglado no anduvo, uso el original: ${Fallas.causa(it)}") }
                     .getOrElse { DashManifestParser().parse(base, mpd.byteInputStream()) }
                 DashMediaSource.Factory(DefaultDashChunkSource.Factory(datos), null)
+                    .setSubtitleParserFactory(androidx.media3.exoplayer.source.SubtituloAparte.LECTORES)
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())
             }
             info.isLive && info.containsHlsUrl() ->

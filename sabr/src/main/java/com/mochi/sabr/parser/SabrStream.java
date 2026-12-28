@@ -797,7 +797,7 @@ public class SabrStream {
                     throw new UnknownPartError(msg + ", then " + peekHex(part));
                 }
 
-                Log.e(TAG, msg);
+                Log.d(TAG, msg);
                 part.skip(); // an essential part to continue reading
             }
 
