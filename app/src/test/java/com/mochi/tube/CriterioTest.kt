@@ -142,6 +142,11 @@ class CriterioTest {
         assertEquals(listOf("y", "x"), Criterio.nuevos(listOf("y", "x"), listOf("a")))
     }
 
+    @Test fun loViejoNoAvisa() {
+        listOf("1 k vistas • hace 2 días", "hace 1 semana", "Transmitido hace 3 meses", "2 years ago", "hace 1 año").forEach { assertTrue(it, Criterio.viejo(it)) }
+        listOf("234 vistas • hace 17 minutos", "hace 1 día", "5 hours ago", "5.4 K lo están viendo", "", "120 mil vistas", "3 millones de vistas").forEach { assertFalse(it, Criterio.viejo(it)) }
+    }
+
     @Test fun silencio() {
         assertTrue(Criterio.deNoche(23, h)); assertTrue(Criterio.deNoche(3, h)); assertFalse(Criterio.deNoche(8, h))
         assertTrue(Criterio.deNoche(3, Horario(nocheDesde = 0, nocheHasta = 9))); assertFalse(Criterio.deNoche(3, Horario(nocheDesde = 0, nocheHasta = 0)))

@@ -496,7 +496,8 @@ object Reproductor {
         val p = asegurarPlayer(rearmar = true)
         p.playWhenReady = quiereSonar
         aplicarPreferencias(tambienSubtitulos = nuevo) // el tope de un Short no es el de un video normal
-        // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada).
+        // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada). Si es un reintento, esa fuente es la que falló.
+        if (!nuevo) fuentesPrecarga.remove(videoId)?.let { runCatching { precargador?.remove(it) } }
         val preparado = if (esShort) fuentesPrecarga[videoId]?.let { item -> runCatching { precargador?.getMediaSource(item) }.getOrNull() } else null
         if (preparado != null) {
             p.setMediaSource(preparado)
@@ -527,7 +528,6 @@ object Reproductor {
                 if (otra == null || otra.isUnplayable) continue
                 info = otra
             }
-            info?.let { if (!it.isLive && !it.isUnplayable) Ajustes.contarVideo(it.containsSabrFormats() && !it.containsDashFormats()) }
             val usaSabr = info?.let { sirveSabr(videoId, it) } == true
             val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente: ${Fallas.causa(e)}") }.getOrNull() }
@@ -539,6 +539,7 @@ object Reproductor {
                     Yt.probarOtroCliente(); cargar(videoId, inicioMs); return@launch
                 }
                 cargando = false
+                p.clearMediaItems() // que no quede detrás la imagen del video anterior
                 error = when {
                     info == null -> "YouTube no responde ahora. Prueba de nuevo en un ratito."
                     info.isUnplayable && info.playabilityReason?.contains("LOGIN_REQUIRED") == true ->
@@ -596,6 +597,11 @@ object Reproductor {
             player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
             return
         }
+        if (!hayRed()) {
+            cargando = false
+            error = "Se cortó el internet. Toca para seguir donde quedaste."
+            return
+        }
         if (dejarSabr(e.errorCodeName, e)) return
         if (reintentos++ < 2) {
             // Los enlaces de YouTube vencen o un cliente deja de andar: pedir los formatos de nuevo (y con otro cliente).
@@ -644,7 +650,10 @@ object Reproductor {
             // Se guarda antes de soltar el motor: si abres el Short a medio pedir, la carga espera y lo encuentra listo.
             runCatching {
                 motorLibre.withLock {
-                    Yt.formatos(id)?.takeIf { !it.isUnplayable && !it.isLive && (it.containsDashFormats() || sirveSabr(id, it)) }?.let { precargados[id] = System.currentTimeMillis() to it }
+                    // Un pedido que ya salió se termina y se guarda, aunque pases a otra tarjeta.
+                    if (!precargados.containsKey(id)) withContext(kotlinx.coroutines.NonCancellable) {
+                        Yt.formatos(id)?.takeIf { !it.isUnplayable && !it.isLive && (it.containsDashFormats() || sirveSabr(id, it)) }?.let { precargados[id] = System.currentTimeMillis() to it }
+                    }
                 }
             }
             if (precargados.size > 8) precargados.minByOrNull { it.value.first }?.let { precargados.remove(it.key) }

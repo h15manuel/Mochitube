@@ -109,20 +109,18 @@ object Yt {
 
     suspend fun historial(): Fila? = io { sm.contentService.history?.toFila() }
 
-    data class Novedad(val id: String, val titulo: String, val mini: String?)
+    /** [info]: «234 vistas • hace 17 minutos», en el idioma de la cuenta. */
+    data class Novedad(val id: String, val titulo: String, val mini: String?, val info: String)
 
     /**
      * Lo último de tus suscripciones, de lo más nuevo a lo más viejo. No sale de la campanita: YouTube no se la entrega a una cuenta
      * vinculada como tele (lo que cada canal tiene puesto ahí se mira con [campanitaApagada]). Null si no respondió.
      */
     suspend fun novedades(): List<Novedad>? = suscripciones()?.items?.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }
-        ?.mapNotNull { v -> v.id?.let { Novedad(it, v.title, v.thumb) } }
+        ?.mapNotNull { v -> v.id?.let { Novedad(it, v.title, v.thumb, v.info) } }
 
-    /**
-     * Si en YouTube dejaste ese canal en «Ninguna». Los estados vienen en orden: Todas, Personalizadas, Ninguna. Se mira solo el último y
-     * en una ficha recién pedida: el motor, al mirar el primero, lo cambia por «Ninguna». Null si no viene el dato.
-     */
-    fun campanitaApagada(f: Ficha): Boolean? = f.raw?.notificationStates?.takeIf { it.size == 3 }?.let { it[2]?.isSelected }
+    /** Si en YouTube dejaste ese canal en «Ninguna». Null si no viene el dato. */
+    fun campanitaApagada(f: Ficha): Boolean? = runCatching { Puente.campanitaApagada(f.raw?.notificationStates) }.getOrNull()
 
     suspend fun listas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
 

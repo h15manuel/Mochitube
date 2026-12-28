@@ -52,7 +52,8 @@ internal fun Notificaciones(onVincular: () -> Unit, onAvisos: () -> Unit) {
     val h = Avisos.horario; val e = Avisos.estado
     GrupoAjustes("Cuándo") {
         Opciones("Resumen del día", "Llega cerca de esa hora, solo si hay algo nuevo") {
-            listOf(9, 13, 18, 20, 22).forEach { r -> Pill("$r:00", h.resumen == r, { Avisos.cambiarHorario(h.copy(resumen = r)) }) }
+            // Ninguna cae dentro de un horario de silencio: ahí esperaría hasta la mañana.
+            listOf(9, 13, 18, 20, 21).forEach { r -> Pill("$r:00", h.resumen == r, { Avisos.cambiarHorario(h.copy(resumen = r)) }) }
         }
         Opciones("Horario de silencio", "Nada llega hasta que termine. Tampoco mientras ves algo en Mochi Tube") {
             listOf(0 to 0, 22 to 7, 23 to 8, 0 to 9).forEach { (d, a) ->

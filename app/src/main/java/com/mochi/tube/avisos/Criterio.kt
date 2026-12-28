@@ -62,6 +62,11 @@ object Criterio {
         return (if (hasta < 0) lista else lista.take(hasta)).filter { it !in conocidos }
     }
 
+    private val ANTIGUO = Regex("(\\d+)\\s*(d[ií]as?|days?|semanas?|weeks?|mes|meses|months?|años?|years?)\\b", RegexOption.IGNORE_CASE)
+
+    /** De hace dos días o más. Al suscribirte a un canal, sus videos de antes entran a la lista y no son noticia. */
+    fun viejo(info: String): Boolean = ANTIGUO.findAll(info).any { m -> m.groupValues[2].first().lowercaseChar() != 'd' || m.groupValues[1].toInt() >= 2 }
+
     /** Suma lo que hay en el historial. Del mismo video queda el porcentaje más alto. */
     fun aprender(e: Estado, historial: Map<String, Mirado>): Estado {
         val m = LinkedHashMap(e.mirados)

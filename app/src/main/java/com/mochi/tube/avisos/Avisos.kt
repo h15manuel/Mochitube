@@ -55,7 +55,7 @@ object Avisos {
         p = app.getSharedPreferences("avisos", Context.MODE_PRIVATE)
         if (Aparato.esTele) return
         activo = p.getBoolean("activo", false)
-        horario = Horario(p.getInt("resumen", 20), p.getInt("noche_desde", 23), p.getInt("noche_hasta", 8))
+        horario = Horario(p.getInt("resumen", 20).coerceAtMost(21), p.getInt("noche_desde", 23), p.getInt("noche_hasta", 8))
         estado = Criterio.deTexto(p.getString("estado", "").orEmpty())
         if (activo) Revision.programar(app)
     }

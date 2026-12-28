@@ -61,7 +61,7 @@ class Revision(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         var pedidos = 0; var apagados = 0; var sinDato = 0
         val porId = bandeja.associateBy { it.id }
         for (n in Criterio.nuevos(bandeja.map { it.id }, antes.conocidos.toSet()).mapNotNull { porId[it] }) {
-            if (n.id in vistos) { revisados += n.id; continue }
+            if (n.id in vistos || Criterio.viejo(n.info)) { revisados += n.id; continue }
             if (++pedidos > POR_VEZ) break
             val f = intentar { Yt.ficha(n.id) }.getOrNull() ?: continue
             revisados += n.id
