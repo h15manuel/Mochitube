@@ -66,6 +66,12 @@ object Ajustes {
     var velAnim by mutableStateOf(1f); private set
     /** Tiempo total visto en la app, en segundos (para la tarjeta de «Tú»). */
     var segundosVistos by mutableStateOf(0L); private set
+    /** Cuántos videos se abrieron en este aparato y cuántos YouTube dio solo por SABR (se cuentan aquí, no se mandan a nadie). */
+    var abiertos by mutableStateOf(0); private set
+    var soloSabr by mutableStateOf(0); private set
+    fun contarVideo(sabr: Boolean) { abiertos++; if (sabr) soloSabr++; p.edit().putInt("abiertos", abiertos).putInt("solo_sabr", soloSabr).apply() }
+    /** «Permitir que la IA controle esta app» (por Mochi Puente). Parte apagado. */
+    var ia by mutableStateOf(false); private set
     /** Cómo te saluda la tele (vacío = el nombre de tu cuenta). */
     var apodo by mutableStateOf(""); private set
     /** Día en que se empezó a usar (para «unido el …»). */
@@ -103,6 +109,8 @@ object Ajustes {
         estiloInicio = p.getInt("estilo_inicio", 0)
         esquinas = p.getInt("esquinas", 25)
         velAnim = p.getFloat("vel_anim", 1f)
+        ia = p.getBoolean("ia", false)
+        abiertos = p.getInt("abiertos", 0); soloSabr = p.getInt("solo_sabr", 0)
         apodo = p.getString("apodo", "").orEmpty()
         segundosVistos = p.getLong("seg_vistos", 0L)
         desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
@@ -134,6 +142,7 @@ object Ajustes {
     val umbralAtrasVivo: Long get() = when (latenciaVivo) { 0 -> 10_000L; 2 -> 45_000L; else -> 25_000L }
     /** Nombre corto de la latencia elegida. */
     val nombreLatencia: String get() = when (latenciaVivo) { 0 -> "Baja"; 2 -> "Alta"; else -> "Normal" }
+    fun cambiarIa(v: Boolean) { ia = v; p.edit().putBoolean("ia", v).apply() }
     fun cambiarApodo(v: String) { apodo = v.trim().take(24); p.edit().putString("apodo", apodo).apply() }
     fun cambiarAutoplay(v: Boolean) { autoplay = v; p.edit().putBoolean("autoplay", v).apply() }
     fun cambiarHdr(v: Boolean) { hdr = v; p.edit().putBoolean("hdr", v).apply() }

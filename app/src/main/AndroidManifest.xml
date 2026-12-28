@@ -19,6 +19,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
 
+    <!-- Opcional: que tus IA manejen la app. Solo entran apps firmadas con la misma llave, y parte apagado. -->
+    <permission android:name="com.mochi.tube.permission.PUENTE" android:protectionLevel="signature" android:label="Manejar Mochi Tube con la IA"/>
+    <queries><package android:name="com.mochi.puente"/></queries>
+
     <application android:label="Mochi Tube" android:icon="@mipmap/ic_launcher" android:banner="@drawable/banner" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/Tube" android:supportsRtl="false"
         android:name=".TubeApp" android:usesCleartextTraffic="false">
@@ -57,6 +61,8 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <provider android:name=".data.ProveedorIA" android:authorities="com.mochi.tube.ia" android:exported="true"
+            android:permission="com.mochi.tube.permission.PUENTE"/>
         <receiver android:name=".data.ResultadoInstalacion" android:exported="false"/>
         <service android:name=".player.ServicioReproduccion" android:exported="true"
             android:foregroundServiceType="mediaPlayback">

@@ -232,6 +232,7 @@ private fun Version() {
             FilaValor(if (a.nueva != null) "Instalar la versión nueva" else "Buscar una versión nueva", estado) { scope.launch { if (a.nueva != null) a.instalar(ctx) else a.revisar(ctx, forzar = true) } }
             Raya(); ToggleRow("Versiones de prueba", "Llegan antes, pero pueden fallar", Ajustes.versionesPrueba, onChange = Ajustes::cambiarVersionesPrueba)
         }
+        if (Ajustes.abiertos > 0) Text("Videos abiertos en esta tele: ${Ajustes.abiertos} · con formato nuevo de YouTube (SABR): ${Ajustes.soloSabr}", color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(start = 4.dp))
     }, {
         Bloque("Gracias a") {
             Text("Mochy Music, de realidkroo: de ahí viene el diseño", fontSize = Letra.Detalle)

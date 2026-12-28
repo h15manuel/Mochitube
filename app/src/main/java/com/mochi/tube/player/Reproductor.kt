@@ -448,6 +448,7 @@ object Reproductor {
                 if (otra == null || otra.isUnplayable) continue
                 info = otra
             }
+            info?.let { if (!it.isLive && !it.isUnplayable) Ajustes.contarVideo(it.containsSabrFormats() && !it.containsDashFormats()) }
             val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente", e) }.getOrNull() }
             ensureActive()

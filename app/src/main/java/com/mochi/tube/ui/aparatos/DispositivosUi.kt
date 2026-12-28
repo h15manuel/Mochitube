@@ -91,6 +91,11 @@ fun DispositivosPagina() {
             }
         }
     }
+    // Solo para quien tiene el conector de IA en su celular: los demás ni lo ven.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (remember { com.mochi.tube.data.ProveedorIA.hayPuente(ctx) }) Box(Modifier.fillMaxWidth().padding(top = 12.dp).clip(Forma.Tarjeta).background(Pal.Card).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        com.mochi.diseno.ToggleRow("Permitir que la IA controle esta app", "Qué suena, pausa, cola y mandar a la tele. Nunca tu cuenta ni tus ajustes", com.mochi.tube.data.Ajustes.ia, onChange = com.mochi.tube.data.Ajustes::cambiarIa)
+    }
     var encender by remember { mutableStateOf<Vinculado?>(null) }
     encender?.let { v -> HojaEncender(v) { encender = null } }
     tocado?.let { v -> HojaMenu(v.nombre, listOfNotNull(

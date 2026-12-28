@@ -62,6 +62,9 @@ object Remoto {
         mandar(t, sigue?.id ?: a.videoId, ms, r.esShort && sigue == null, sonaba)
     }
 
+    /** Un video cualquiera, directo a [t]. Si aquí suena otro, se calla cuando la tele confirma. */
+    fun enviar(t: Vinculado, id: String, ms: Long) = mandar(t, id, ms, false, true)
+
     /** Estando con la tele, un video que tocas en el celular va a la tele. */
     fun abrir(id: String, ms: Long, short: Boolean) { tele?.let { mandar(it, id, ms, short, true) } }
 
@@ -129,6 +132,7 @@ object Remoto {
     // ---------- Control ----------
 
     private fun pedir(o: Orden) { if (fase != Fase.LOCAL && !sinConexion) ordenes.trySend(o) }
+    fun sonar(si: Boolean) = pedir(Orden.Sonar(si))
     fun alternar() = pedir(Orden.Sonar(!estado.sonando))
     fun ir(ms: Long) = pedir(Orden.Ir(ms.coerceAtLeast(0)))
     fun saltar(seg: Int) = ir(estado.ms + seg * 1000L)
