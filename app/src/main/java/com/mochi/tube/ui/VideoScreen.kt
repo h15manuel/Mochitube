@@ -545,17 +545,18 @@ private fun Acciones(videoId: String, f: Ficha?) {
         }
     }
     // Con los números de «Me gusta» y «No me gusta» la fila no entra en un teléfono común («Guardar» quedaba cortado):
-    // bajo 400 dp de ancho útil, Compartir y Guardar van solo con ícono.
+    // bajo 460 dp de ancho útil, Compartir y Guardar van solo con ícono.
     val compacta = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp /
-        androidx.compose.ui.platform.LocalDensity.current.fontScale < 400f
-    PillRow {
+        androidx.compose.ui.platform.LocalDensity.current.fontScale < 460f
+    val aire = if (compacta) 12.dp else 16.dp
+    PillRow(espacio = if (compacta) 5.dp else 8.dp) {
         GhostButton(f?.likes?.takeIf { it.isNotBlank() } ?: "Me gusta", AppIcons.Like, { cambiar(if (estado == 1) 0 else 1) },
-            selected = estado == 1, label = "Me gusta")
+            selected = estado == 1, label = "Me gusta", aire = aire)
         // El número de «No me gusta» (Return YouTube Dislike), siempre: con letra grande se achican Compartir y Guardar.
         var dislikes by remember(videoId) { mutableStateOf<Long?>(null) }
         LaunchedEffect(videoId) { dislikes = com.mochi.tube.data.Dislikes.de(videoId) }
         GhostButton(dislikes?.let { com.mochi.tube.data.Dislikes.corto(it) }, AppIcons.NoMeGusta,
-            { cambiar(if (estado == 2) 0 else 2) }, selected = estado == 2, label = "No me gusta")
+            { cambiar(if (estado == 2) 0 else 2) }, selected = estado == 2, label = "No me gusta", aire = aire)
         GhostButton(if (compacta) null else "Compartir", AppIcons.Share, {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$videoId")
             ctx.startActivity(Intent.createChooser(i, "Compartir video"))

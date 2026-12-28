@@ -81,6 +81,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -322,29 +325,24 @@ fun BotonAtras(onBack: () -> Unit, modifier: Modifier = Modifier, tam: Dp = 40.d
     ) { Icon(AppIcons.Back, null, Modifier.size(tam * 0.45f), tint = Color.White) }
 }
 
-/** Interruptor de Mochy: encendido = carril gris con bola blanca; apagado = carril oscuro con borde y bola gris. */
+/** Interruptor: encendido = carril blanco con bola negra; apagado = carril gris con bola blanca (igual en toda la app y en la tele). */
 @Composable
 fun InterruptorMochy(valor: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val p by animateFloatAsState(if (valor) 1f else 0f, Resortes.Asentar, label = "interruptor")
-    val carril by animateColorAsState(if (valor) Color(0xFF8A8A8E) else Color(0xFF1A1A1D), tween(200), label = "carril")
+    val carril by animateColorAsState(if (valor) com.mochi.diseno.Pal.Vidrio else com.mochi.diseno.Pal.Alta, tween(200), label = "carril")
+    val bola by animateColorAsState(if (valor) Color.Black else Color.White, tween(200), label = "bola")
     Box(
         modifier
-            .size(width = 56.dp, height = 32.dp)
+            .size(width = 54.dp, height = 32.dp)
             .clip(CircleShape)
             .background(carril)
-            .border(1.5.dp, Color(0xFF3A3A3F).copy(alpha = 1f - p), CircleShape)
             .clickable { onChange(!valor) }
-            .semantics { selected = valor },
+            .semantics {
+                role = androidx.compose.ui.semantics.Role.Switch
+                toggleableState = androidx.compose.ui.state.ToggleableState(valor)
+            },
     ) {
-        val d = LocalDensity.current
-        Box(
-            Modifier
-                .padding(4.dp)
-                .offset(x = 24.dp * p)
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(if (valor) Color.White else Color(0xFF8A8A8E)),
-        )
+        Box(Modifier.padding(4.dp).offset(x = 22.dp * p).size(24.dp).clip(CircleShape).background(bola))
     }
 }
 
@@ -364,16 +362,26 @@ fun TituloSeccion(texto: String, modifier: Modifier = Modifier, onClick: (() -> 
     }
 }
 
-/** Grupo de ajustes: título blanco y una tarjeta de 28 dp con varias filas. */
+/** Nombre de un grupo de ajustes: chico y gris, encima de su bloque. */
+@Composable
+fun Rotulo(texto: String) = Text(texto, color = Pal.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp).semantics { heading() })
+
+/** Dentro de un grupo, cada fila se separa de la anterior con una línea fina. */
+private val LocalEnGrupo = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Grupo de ajustes: rótulo gris y un bloque redondeado con varias filas. */
 @Composable
 fun GrupoAjustes(titulo: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        if (titulo != null) Text(titulo, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 10.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Pal.Card).padding(vertical = 6.dp), content = content)
+        if (titulo != null) Rotulo(titulo)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Pal.Card).padding(vertical = 6.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalEnGrupo provides true) { content() }
+        }
     }
 }
 
-/** Fila de ajuste: círculo con ícono, título (+ detalle) y lo que va a la derecha (interruptor, valor o «›»). */
+/** Fila de ajuste: ícono, título (+ detalle) y lo que va a la derecha (interruptor, valor o «›»). */
 @Composable
 fun FilaAjuste(
     icono: ImageVector?,
@@ -383,14 +391,19 @@ fun FilaAjuste(
     derecha: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val src = remember { MutableInteractionSource() }
+    val enGrupo = LocalEnGrupo.current
+    var conLinea by remember { mutableStateOf(false) }
+    val minimo = with(LocalDensity.current) { 20.dp.toPx() }
     Row(
         Modifier.fillMaxWidth()
+            .onPlaced { conLinea = enGrupo && it.positionInParent().y > minimo }
+            .drawBehind { if (conLinea) drawLine(Pal.Border, Offset(20.dp.toPx(), 0f), Offset(size.width - 20.dp.toPx(), 0f), 1.dp.toPx()) }
             .let { if (onClick != null) it.resaltado(src, 22.dp).clickable(src, null, onClick = onClick) else it }
             .heightIn(min = 60.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icono != null) { CirculoIcono(icono, claro = true, tam = 36.dp); Spacer(Modifier.width(14.dp)) }
+        if (icono != null) { Icon(icono, null, Modifier.size(22.dp), tint = Color.White); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(titulo, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
             if (!sub.isNullOrBlank()) Text(sub, color = Pal.Muted, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
@@ -416,17 +429,17 @@ fun FilaIr(icono: ImageVector?, titulo: String, valor: String? = null, sub: Stri
 @Composable
 fun Divisor(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Pal.Border))
 
-/** Control segmentado de Mochy: carril negro y la opción elegida en blanco con letra negra. */
+/** Control segmentado de Mochy: carril negro y la opción elegida en gris claro. */
 @Composable
 fun Segmentado(opciones: List<String>, elegida: Int, onElegir: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.clip(CircleShape).background(Color.Black).padding(4.dp)) {
         opciones.forEachIndexed { i, o ->
             val sel = i == elegida
-            val fondo by animateColorAsState(if (sel) Color.White else Color.Transparent, tween(180), label = "seg")
+            val fondo by animateColorAsState(if (sel) com.mochi.diseno.Pal.Elegido else Color.Transparent, tween(180), label = "seg")
             Box(
-                Modifier.weight(1f).heightIn(min = 36.dp).clip(CircleShape).background(fondo).clickable { onElegir(i) }.padding(horizontal = 10.dp),
+                Modifier.weight(1f).heightIn(min = 36.dp).clip(CircleShape).background(fondo).clickable { onElegir(i) }.semantics { selected = sel }.padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(o, color = if (sel) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            ) { Text(o, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
     }
 }
@@ -490,6 +503,7 @@ fun PaginaMochy(
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
     accion: (@Composable () -> Unit)? = null,
+    tono: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val d = LocalDensity.current
@@ -497,6 +511,9 @@ fun PaginaMochy(
     val encogido by remember { derivedStateOf { scroll.value > umbral } }
     val p by animateFloatAsState(if (encogido) 1f else 0f, tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.57f, 0.53f, 0f, 1f)), label = "encoger")
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // El tono de la página arriba, que baja a negro y se va al bajar.
+        if (tono != null) Box(Modifier.fillMaxWidth().height(300.dp).graphicsLayer { alpha = 1f - p }
+            .background(Brush.verticalGradient(listOf(tono.copy(alpha = 0.6f), Color.Transparent))))
         // En horizontal el contenido queda centrado con un ancho cómodo de lectura.
         Column(Modifier.fillMaxHeight().widthIn(max = 760.dp).fillMaxWidth().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(16.dp))

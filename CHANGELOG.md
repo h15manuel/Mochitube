@@ -5,6 +5,8 @@
 - A whole new interface for the TV, made for the remote: Home, Subscriptions, Search, You and Settings, plus its own player (OK pauses, left/right skips, up shows chapters, down shows options and what's next).
 - The TV now looks and feels like Mochi Play: a greeting, a big cover with its color fading down, «Seguir viendo» with the minutes left, your channels in circles, colorful categories in Search, and Settings as cards.
 - Connect your phone and your TV once (same number on both screens), then «Ver en la tele» sends the video from the minute you're at and your phone becomes the remote: pause, skip, next, volume, queue, and bring it back.
+- Settings on the phone got the same look as on the TV: a search box, recommendations and cards with colored shapes, and pages made of rounded blocks. Nothing was removed.
+- Fixed: the «Guardar» button under a video no longer gets cut off on normal-size phones.
 - Optional second step: let your phone turn the TV on and open the video, using the remote control that Android TV already has.
 - Optional, off by default: let your AI assistants see what's playing, pause, skip, queue videos and send them to the TV (only if you have Mochi Puente). They can't touch your account.
 - Sign in on the TV with a code or by pointing your phone at the QR.

@@ -98,14 +98,14 @@ fun PrimaryButton(text: String, icon: ImageVector?, onClick: () -> Unit, modifie
 
 /** Botón secundario: píldora gris; elegido = blanca con letra negra (como los chips elegidos de Mochy). */
 @Composable
-fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, label: String? = text) {
+fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, label: String? = text, aire: Dp = 16.dp) {
     val src = remember { MutableInteractionSource() }
     val fondo = if (selected) Color.White else Color(0xFF26262A)
     val tinta = if (selected) Color.Black else Color.White
     Row(
         modifier.heightIn(min = 42.dp).aplastar(src, 0.94f).clip(CircleShape).background(fondo)
             .clickable(src, null, onClick = onClick)
-            .padding(horizontal = if (text == null) 13.dp else 16.dp)
+            .padding(horizontal = if (text == null) 13.dp else aire)
             .semantics { if (label != null) contentDescription = label; this.selected = selected },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -131,17 +131,17 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     val src = remember { MutableInteractionSource() }
     Box(
         modifier.heightIn(min = 38.dp).aplastar(src, 0.94f).clip(CircleShape)
-            .background(if (selected) Color.White else Color(0xFF2C2C30))
+            .background(if (selected) com.mochi.diseno.Pal.Elegido else com.mochi.diseno.Pal.CardStrong)
             .clickable(src, null, onClick = onClick).padding(horizontal = 16.dp).semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (selected) Color.Black else Color(0xFFD0D0D4)) }
+    ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (selected) Color.White else Color(0xFFD0D0D4)) }
 }
 
 @Composable
-fun PillRow(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), content: @Composable RowScope.() -> Unit) {
+fun PillRow(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), espacio: Dp = 8.dp, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(padding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(espacio),
         content = content,
     )
 }
