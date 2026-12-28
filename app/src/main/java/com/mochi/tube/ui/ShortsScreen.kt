@@ -63,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mochi.tube.data.Fila
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
 import com.mochi.tube.player.Reproductor
@@ -76,7 +75,11 @@ object EstadoShorts {
     var items by mutableStateOf<List<Video>>(emptyList())
     var cargando by mutableStateOf(false)
     var pagina by mutableIntStateOf(0)
-    private var fila: Fila? = null
+    /** Cambia cuando la lista empieza de nuevo: el pager parte otra vez desde el primero. */
+    var generacion by mutableIntStateOf(0); private set
+    /** El próximo ingreso conserva la lista: la abrió un Short tocado en otra pantalla, o vienes de mirar un canal. */
+    var conservar = false
+    private var sigue: String? = null
     private var pidiendo = false
     val gustados = mutableSetOf<String>()
     /** El Short no cabe sobre la barra de pestañas (pantalla baja): la barra se vuelve translúcida. */
@@ -85,33 +88,53 @@ object EstadoShorts {
     /** YouTube no respondió (sin internet): se muestra «Reintentar» en vez de «No hay Shorts». */
     var fallo by mutableStateOf(false); private set
 
+    /** La próxima tanda: la que sigue, una nueva si se acabó o, si YouTube cambió algo, la lista del motor. */
+    suspend fun tanda(sigue: String?): com.mochi.tube.data.ShortsYt.Tanda? {
+        val yt = com.mochi.tube.data.ShortsYt
+        if (sigue != null) intentar { yt.seguir(sigue) }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+        intentar { yt.primera() }.onFailure { android.util.Log.w("MochiTube", "Shorts recomendados: falló", it) }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+        return intentar { Yt.shorts() }.getOrNull()?.let { com.mochi.tube.data.ShortsYt.Tanda(it.items, null) }
+    }
+
     suspend fun cargar(forzar: Boolean = false) {
-        // Si se abrió un Short tocado en otra pantalla, la lista tiene solo ese: igual se piden los recomendados
-        // para poder seguir pasando (antes quedaba un único Short).
-        if ((fila != null && !forzar) || cargando) return
+        // Si se abrió un Short tocado en otra pantalla, la lista tiene ese y los de su estante: igual se piden más.
+        if (cargando || (items.size > 1 && !forzar)) return
         cargando = true
         try {
-            // intentar (no runCatching): salir de Shorts a medio cargar no debe dejar «Reintentar».
-            fila = intentar { Yt.shorts() }.getOrNull()
-            fallo = fila == null
-            // Sin repetidos: el pager usa el ID como clave y uno repetido cerraba la app.
-            val nuevos = fila?.items.orEmpty().filter { it.id != null }.distinctBy { it.id }
-            if (forzar || items.isEmpty()) { items = nuevos; pagina = 0 }
-            else items = (items + nuevos).distinctBy { it.id }
+            val t = tanda(null)
+            fallo = t == null
+            if (t == null) return
+            val nuevos = nuevosShorts(if (forzar) emptyList() else items, t.items, com.mochi.tube.data.Ajustes.shortsVistos)
+                .ifEmpty { nuevosShorts(if (forzar) emptyList() else items, t.items, emptySet()) }
+            sigue = t.sigue
+            if (forzar) { items = nuevos; pagina = 0; generacion++ } else items = items + nuevos
         } finally { cargando = false }
     }
 
+    /** Pide más hasta que llegue alguno que no hayas visto (a veces una tanda entera viene repetida). */
     suspend fun mas() {
-        val f = fila ?: return
-        if (pidiendo) return
+        if (pidiendo || cargando) return
         pidiendo = true
         try {
-            // Si falla (corte de red) no pasa nada grave: al seguir deslizando se vuelve a pedir.
-            intentar { Yt.seguir(f) }.getOrNull()?.let { n ->
-                fila = n
-                items = (items + n.items.filter { it.id != null }).distinctBy { it.id }
+            repeat(4) {
+                val t = tanda(sigue) ?: return
+                sigue = t.sigue
+                val nuevos = nuevosShorts(items, t.items, com.mochi.tube.data.Ajustes.shortsVistos)
+                if (nuevos.isNotEmpty()) { items = items + nuevos; return }
             }
         } finally { pidiendo = false }
+    }
+
+    /** Al entrar a Shorts: sigue con los que no has visto, en vez de mostrar otra vez los mismos. */
+    fun alEntrar() {
+        if (conservar) return
+        renovar()
+    }
+
+    fun renovar() {
+        val vistos = com.mochi.tube.data.Ajustes.shortsVistos
+        items = items.filter { it.id !in vistos }
+        pagina = 0; generacion++
     }
 
     /**
@@ -122,8 +145,14 @@ object EstadoShorts {
         // Si ya estaba en la lista con sus datos (título, canal), se usa ese (un enlace trae solo el ID).
         val v = items.firstOrNull { it.id == v.id && it.title.isNotBlank() } ?: v
         items = (listOf(v) + siguientes.filter { it.id != null } + items).distinctBy { it.id }
-        pagina = 0
+        pagina = 0; generacion++; conservar = true
     }
+}
+
+/** Lo que suma una tanda: con ID, sin repetir (el pager usa el ID como clave y uno repetido cerraba la app) y sin lo ya visto. */
+internal fun nuevosShorts(ya: List<Video>, llegaron: List<Video>, vistos: Set<String>): List<Video> {
+    val estan = ya.mapNotNull { it.id }.toHashSet()
+    return llegaron.filter { v -> v.id != null && v.id !in vistos && estan.add(v.id) }
 }
 
 /**
@@ -133,7 +162,9 @@ object EstadoShorts {
 @Composable
 fun ShortsScreen(onCanal: (String, String) -> Unit) {
     val e = EstadoShorts
-    LaunchedEffect(Unit) { e.cargar() }
+    remember { e.alEntrar(); true }
+    LaunchedEffect(e.generacion) { e.conservar = false; if (e.items.size < 2) e.cargar() }
+    val pedidos = rememberCoroutineScope()
     LaunchedEffect(com.mochi.tube.data.Red.vuelta) {
         if (com.mochi.tube.data.Red.vuelta > 0 && e.fallo && e.items.isEmpty()) e.cargar(true)
     }
@@ -147,21 +178,23 @@ fun ShortsScreen(onCanal: (String, String) -> Unit) {
             e.items.isEmpty() -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
                 EmptyNote("No hay Shorts ahora", if (Yt.conCuenta()) "Prueba de nuevo en un ratito." else "Vincula tu cuenta para ver los Shorts que te recomienda YouTube.")
             }
-            else -> {
+            else -> androidx.compose.runtime.key(e.generacion) {
                 val pager = rememberPagerState(initialPage = e.pagina.coerceIn(0, e.items.lastIndex)) { e.items.size }
                 LaunchedEffect(pager, e.items) {
                     snapshotFlow { pager.settledPage }.collect { p ->
                         e.pagina = p
                         val v = e.items.getOrNull(p) ?: return@collect
+                        com.mochi.tube.data.Ajustes.vioShort(v.id!!)
                         com.mochi.tube.enlace.Remoto.sonaraAqui()
-                        Reproductor.abrir(v.id!!, v.title, v.author, v.thumb, short = true)
+                        Reproductor.abrir(v.id, v.title, v.author, v.thumb, short = true)
                         // Mientras suena este, se preparan los 3 que siguen (y el anterior), así el salto es inmediato.
                         Reproductor.precargarShorts(p, (listOf(p + 1, p + 2, p + 3, p - 1)).mapNotNull { i -> e.items.getOrNull(i)?.id?.let { i to it } })
-                        if (p >= e.items.size - 4) e.mas()
+                        // Aparte, para que pasar al siguiente nunca espere a que lleguen más.
+                        if (p >= e.items.size - 6) pedidos.launch { e.mas() }
                     }
                 }
                 VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { e.items[it].id!! }) { p ->
-                    PaginaShort(e.items[p], p == pager.settledPage, onCanal)
+                    PaginaShort(e.items[p], p == pager.settledPage) { id, n -> e.conservar = true; onCanal(id, n) }
                 }
             }
         }

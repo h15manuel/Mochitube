@@ -317,8 +317,9 @@ fun CampoTele(texto: String, ayuda: String, onTexto: (String) -> Unit, modifier:
     if (!escribiendo) FocoSurface({ escribiendo = true }, modifier.fillMaxWidth().focusRequester(boton), shape = Forma.Completa, color = Pal.CardStrong) { dentro { Text(texto, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     else {
         androidx.activity.compose.BackHandler { salir() }
+        var valor by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
         androidx.compose.foundation.text.BasicTextField(
-            texto, onTexto, modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.Alta).focusRequester(campo), singleLine = true,
+            valor.takeIf { it.text == texto } ?: com.mochi.tube.ui.alFinal(texto), { valor = it; onTexto(it.text) }, modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.Alta).focusRequester(campo), singleLine = true,
             textStyle = com.mochi.diseno.letra(color = Pal.Text, fontSize = Letra.Texto), cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.Text),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = accion),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions { salir(); onListo() }, decorationBox = { dentro(it) },

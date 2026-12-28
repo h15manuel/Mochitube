@@ -151,24 +151,35 @@ object EstadoInicio {
     var cargadoSinCuenta = false
     val paginas = HashMap<String, Pagina>()
 
-    suspend fun cargar(forzar: Boolean = false) {
+    suspend fun cargar(forzar: Boolean = false, conservar: Boolean = false) {
         if (cargando || (cargado && !forzar)) return
         cargando = true
         try {
             cargadoSinCuenta = !Yt.conCuenta()
             // intentar (no runCatching): si cambias de pestaña a medio cargar, Inicio no queda vacío y «cargado».
             val f = intentar { Yt.inicio() }.getOrDefault(emptyList())
+            // Al refrescar sin internet se queda lo que ya había.
+            if (f.isEmpty() && conservar && filas.isNotEmpty()) return
             // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
             filas = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
-            paginas.clear(); elegida = 0
+            paginas.clear(); elegida = 0; usoFilas = false
             cargado = true
         } finally { cargando = false }
         cargarShorts(forzar)
     }
 
+    private var usoFilas = false
+
+    /** «Recomendados» no termina: primero suma las demás filas que ya llegaron y después le pide a YouTube un Inicio nuevo. */
+    private suspend fun otraTanda(): Fila? {
+        val l = if (!usoFilas && filas.size > 1) filas.drop(1) else Yt.inicio()
+        usoFilas = true
+        return l.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO }.takeIf { it.isNotEmpty() }?.let { Fila("", it, null) }
+    }
+
     /** Shorts recomendados para tu cuenta, para los estantes de Recomendados (se piden más al bajar). */
     var shorts by mutableStateOf<List<Video>>(emptyList()); private set
-    private var filaShorts: Fila? = null
+    private var filaShorts: com.mochi.tube.data.ShortsYt.Tanda? = null
     private var pidiendoShorts = false
     private var finShorts = false
 
@@ -176,8 +187,8 @@ object EstadoInicio {
         if (pidiendoShorts || (filaShorts != null && !forzar)) return
         pidiendoShorts = true
         try {
-            val f = intentar { Yt.shorts() }.getOrNull()
-            if (f != null || forzar) { filaShorts = f; shorts = soloShorts(f?.items.orEmpty()); finShorts = f?.raw?.nextPageKey.isNullOrBlank() }
+            val f = EstadoShorts.tanda(null)
+            if (f != null || forzar) { filaShorts = f; shorts = nuevosShorts(emptyList(), f?.items.orEmpty(), Ajustes.shortsVistos); finShorts = f?.sigue == null }
         } finally { pidiendoShorts = false }
     }
 
@@ -186,21 +197,16 @@ object EstadoInicio {
         if (pidiendoShorts || finShorts) return
         pidiendoShorts = true
         try {
-            val r = intentar { Yt.seguir(f) }
-            val n = r.getOrNull()
-            if (n != null) { filaShorts = n; shorts = soloShorts(shorts + n.items); finShorts = n.raw?.nextPageKey.isNullOrBlank() }
-            // Solo se dan por terminados si YouTube dijo que no hay más; un corte de red se reintenta al seguir bajando.
-            else if (r.isSuccess) finShorts = true
+            val n = EstadoShorts.tanda(f.sigue)
+            if (n != null) { filaShorts = n; shorts = shorts + nuevosShorts(shorts, n.items, Ajustes.shortsVistos); finShorts = n.sigue == null }
         } finally { pidiendoShorts = false }
     }
-
-    private fun soloShorts(l: List<Video>) = l.filter { it.kind == Video.Kind.VIDEO && it.id != null }.distinctBy { it.id }
 
     /** Los chips: las filas que arma YouTube para tu cuenta y, después, las secciones generales (como la app de YouTube). */
     val nombres: List<String> get() = filas.map { it.title.ifBlank { "Para ti" } } + Yt.Seccion.entries.map { it.nombre }
 
     fun pagina(i: Int): Pagina? {
-        filas.getOrNull(i)?.let { fila -> return paginas.getOrPut("$i-${fila.title}") { Pagina { fila } } }
+        filas.getOrNull(i)?.let { fila -> return paginas.getOrPut("$i-${fila.title}") { Pagina(renovar = if (i == 0) ::otraTanda else null) { fila } } }
         val s = Yt.Seccion.entries.getOrNull(i - filas.size) ?: return null
         if (filas.isEmpty()) return null
         return paginas.getOrPut("s-${s.name}") { Pagina { Yt.seccion(s) } }
@@ -259,6 +265,7 @@ fun InicioScreen(onOpen: (Video) -> Unit, onBuscar: () -> Unit, onCuenta: () -> 
                         // Solo «Recomendados» (la fila larga) salta los de la portada; en las filas cortas se veían
                         // los 5 en la portada y la lista quedaba vacía.
                         estilo = estilo, saltar = if (estilo == 0 && e.elegida == 0) minOf(EnPortada, pagina.items.size) else 0, arriba = 0.dp,
+                        alRefrescar = { e.cargar(true, conservar = true) },
                         filtro = if (conEstantes) ({ v: Video -> !v.shorts }) else null, shorts = poolShorts,
                     ) {
                         item(key = "cabecera", contentType = "cabecera") {
@@ -444,6 +451,9 @@ object EstadoBuscar {
     var pedirFoco by mutableStateOf(0)
 }
 
+/** El texto con la marquita al final. */
+internal fun alFinal(t: String) = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
+
 /** Las tarjetas de categoría de la portada de Buscar (como «Para ti» de Mochy), teñidas con colores apagados. */
 private val Categorias = listOf(
     Triple("Música", Color(0xFF5B4A6E), AppIcons.Audio),
@@ -489,8 +499,10 @@ fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
         ) {
             Box(Modifier.weight(1f)) {
                 if (e.texto.isEmpty()) Text("Videos, canales, música…", color = Pal.Placeholder, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                // Si el texto cambia desde afuera (una sugerencia, la voz), la marquita queda al final y no donde ibas escribiendo.
+                var campo by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
                 BasicTextField(
-                    e.texto, { e.texto = it }, singleLine = true,
+                    campo.takeIf { it.text == e.texto } ?: alFinal(e.texto), { campo = it; e.texto = it.text }, singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -853,7 +865,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 
 @Composable
 fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, onBack: () -> Unit) {
-    val pagina = remember(titulo) { Pagina(pedir) }
+    val pagina = remember(titulo) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(titulo, onBack)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).

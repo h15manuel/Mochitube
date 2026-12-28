@@ -333,10 +333,22 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) Reproductor.player?.pause()
     }
 
-    override fun onStart() { super.onStart(); com.mochi.tube.enlace.Dispositivos.visible(true) }
+    private var salio = 0L
+
+    override fun onStart() {
+        super.onStart()
+        com.mochi.tube.enlace.Dispositivos.visible(true)
+        // Volver después de un rato trae cosas nuevas, como en YouTube.
+        val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
+        salio = 0L
+        if (com.mochi.tube.data.Aparato.esTele) return
+        if (fuera > 10 * 60_000L) EstadoShorts.renovar()
+        if (fuera > 30 * 60_000L && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }
+    }
 
     override fun onStop() {
         super.onStop()
+        salio = android.os.SystemClock.elapsedRealtime()
         com.mochi.tube.enlace.Dispositivos.visible(false)
         // El chat en vivo no se sigue leyendo con la app de fondo (gasta datos); al volver se reconecta solo.
         if (!isInPictureInPictureMode) com.mochi.tube.data.ChatVivo.cerrar()

@@ -16,6 +16,9 @@ public final class Puente {
     /** El cliente HTTP del motor: agrega solo la cuenta vinculada (Authorization) y los encabezados de YouTube. */
     public static OkHttpClient cliente() { return RetrofitOkHttpHelper.getClient(); }
 
+    /** Deja lista la llave de la cuenta (se renueva sola si venció); el motor lo hace antes de cada pedido suyo. */
+    public static void prepararCuenta() { com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().checkAuth(); }
+
     /** Cuerpo JSON con el contexto del cliente WEB de YouTube más [datos] (un fragmento «"clave":valor»). */
     public static String consultaWeb(String datos) { return PostDataHelper.createQueryWeb(datos); }
 

@@ -77,6 +77,13 @@ object Ajustes {
     /** Día en que se empezó a usar (para «unido el …»). */
     var desde by mutableStateOf(0L); private set
     /** Últimas búsquedas, la más nueva primero (solo en este teléfono). */
+    /** Los últimos Shorts que viste en este aparato, para no repetirlos al volver. */
+    var shortsVistos: Set<String> = emptySet(); private set
+    fun vioShort(id: String) {
+        if (id in shortsVistos) return
+        shortsVistos = (shortsVistos + id).toList().takeLast(400).toSet()
+        p.edit().putString("shorts_vistos", shortsVistos.joinToString(" ")).apply()
+    }
     var busquedas by mutableStateOf<List<String>>(emptyList()); private set
 
     /** Segundos de video cargados por adelantado (mínimo, máximo) según [buffer]: todos mantienen 8 s mínimo (arranque rápido). */
@@ -114,6 +121,7 @@ object Ajustes {
         apodo = p.getString("apodo", "").orEmpty()
         segundosVistos = p.getLong("seg_vistos", 0L)
         desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
+        shortsVistos = p.getString("shorts_vistos", "").orEmpty().split(' ').filter { it.isNotBlank() }.toSet()
         busquedas = p.getString("busquedas", "").orEmpty().split('\n').filter { it.isNotBlank() }
     }
 

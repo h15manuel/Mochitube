@@ -35,7 +35,11 @@ import kotlinx.coroutines.launch
  * Lista de videos que se sigue cargando sola al llegar abajo (como YouTube). Vive fuera de la pantalla para que al
  * cambiar de pestaña no se pierda lo cargado ni dónde estabas.
  */
-class Pagina(private val pedir: suspend () -> Fila?) {
+class Pagina(
+    /** De dónde sale otra tanda cuando YouTube dice que no hay más (Inicio no termina nunca); null = la lista tiene final. */
+    private val renovar: (suspend () -> Fila?)? = null,
+    private val pedir: suspend () -> Fila?,
+) {
     val items = mutableStateListOf<Video>()
     var cargando by mutableStateOf(false); private set
     var error by mutableStateOf(false); private set
@@ -44,6 +48,7 @@ class Pagina(private val pedir: suspend () -> Fila?) {
     var errorMas by mutableStateOf(false); private set
     private var ultima: Fila? = null
     private var fin = false
+    private var agotada = false
     val estado = LazyListState()
 
     suspend fun primera(forzar: Boolean = false) {
@@ -54,24 +59,34 @@ class Pagina(private val pedir: suspend () -> Fila?) {
             val f = intentar { pedir() }.getOrNull()
             if (f == null && items.isEmpty()) error = true
             if (f != null) { items.clear(); items.addAll(f.items.distinctBy { clave(it) }); error = false; errorMas = false }
-            ultima = f; fin = f?.raw?.nextPageKey.isNullOrBlank(); listo = true
+            ultima = f; fin = f?.raw?.nextPageKey.isNullOrBlank(); agotada = false; listo = true
         } finally { cargando = false }
     }
 
     suspend fun mas() {
-        val f = ultima ?: return
-        if (cargando || fin) return
+        var f = ultima ?: return
+        if (cargando || agotada || (fin && renovar == null)) return
         cargando = true; errorMas = false
         try {
-            val r = intentar { com.mochi.tube.data.Yt.seguir(f) }
-            val sig = r.getOrNull()
-            if (sig != null) {
-                val ya = items.map { clave(it) }.toHashSet()
-                items.addAll(sig.items.filter { clave(it) !in ya }.distinctBy { clave(it) })
-                ultima = sig
-                fin = sig.raw?.nextPageKey.isNullOrBlank()
-            } else if (r.isFailure) errorMas = true // error de red: se puede reintentar
-            else fin = true // YouTube contestó que no hay más
+            // Una tanda puede venir entera repetida: se sigue pidiendo (con tope) hasta que llegue algo nuevo.
+            repeat(4) {
+                val r = intentar { if (fin) renovar?.invoke() else com.mochi.tube.data.Yt.seguir(f) }
+                if (r.isFailure) { errorMas = true; return } // error de red: se puede reintentar
+                val sig = r.getOrNull()
+                if (sig == null) {
+                    // YouTube contestó que no hay más: se empieza otra tanda, si esta lista tiene de dónde.
+                    if (fin || renovar == null) { fin = true; agotada = true; return }
+                    fin = true
+                } else {
+                    val ya = items.map { clave(it) }.toHashSet()
+                    val nuevos = sig.items.filter { clave(it) !in ya }.distinctBy { clave(it) }
+                    items.addAll(nuevos)
+                    ultima = sig; f = sig
+                    fin = sig.raw?.nextPageKey.isNullOrBlank()
+                    if (nuevos.isNotEmpty() || (fin && renovar == null)) return
+                }
+            }
+            agotada = true
         } finally { cargando = false }
     }
 
@@ -132,9 +147,15 @@ private fun ListaFeed(
         if (com.mochi.tube.data.Red.vuelta > 0 && pagina.error && pagina.items.isEmpty()) pagina.primera(true)
     }
     LaunchedEffect(pagina, estado) {
-        snapshotFlow { estado.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } }
+        fun cerca() = estado.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 }
+        // También mira cuántos hay: si llegaron pocos y sigues cerca del final, pide otra vez (antes se quedaba pegado ahí).
+        snapshotFlow { cerca() to (pagina.items.size to pagina.listo) }
             .distinctUntilChanged()
-            .collect { if (it && pagina.listo) pagina.mas() }
+            .collect { (al, cuantos) ->
+                if (!al || !cuantos.second) return@collect
+                kotlinx.coroutines.delay(100) // que la lista termine de acomodarse antes de decidir
+                if (cerca()) pagina.mas()
+            }
     }
     val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     LazyColumn(

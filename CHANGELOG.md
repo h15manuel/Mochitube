@@ -6,6 +6,9 @@
 - The TV now looks and feels like Mochi Play: a greeting, a big cover with its color fading down, «Seguir viendo» with the minutes left, your channels in circles, colorful categories in Search, and Settings as cards.
 - Connect your phone and your TV once (same number on both screens), then «Ver en la tele» sends the video from the minute you're at and your phone becomes the remote: pause, skip, next, volume, queue, and bring it back.
 - Settings on the phone got the same look as on the TV: a search box, recommendations and cards with colored shapes, and pages made of rounded blocks. Nothing was removed.
+- Shorts are now the ones YouTube recommends for you and never run out (before, they came only from your subscriptions). Ads are skipped, and coming back shows new ones instead of the same.
+- Home keeps loading as you scroll, and you can pull down to refresh it.
+- Fixed: picking a suggestion in Search leaves the cursor at the end of the text, not in the middle.
 - Fixed: the «Guardar» button under a video no longer gets cut off on normal-size phones.
 - Optional second step: let your phone turn the TV on and open the video, using the remote control that Android TV already has.
 - Optional, off by default: let your AI assistants see what's playing, pause, skip, queue videos and send them to the TV (only if you have Mochi Puente). They can't touch your account.
