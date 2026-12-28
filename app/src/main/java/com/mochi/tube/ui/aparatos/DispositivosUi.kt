@@ -268,6 +268,8 @@ fun BarraRemota(modifier: Modifier = Modifier) {
                     Text(e.titulo.ifBlank { texto }, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (e.titulo.isNotBlank()) Text(texto, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1)
                 }
+                // Mientras se envía, arrepentirse es un toque.
+                if (r.fase == Remoto.Fase.ENVIANDO) RoundIconButton(AppIcons.Close, "Cancelar el envío", { r.desconectar() }, Pal.Alta)
                 if (r.fase == Remoto.Fase.REMOTO && !r.sinConexion) RoundIconButton(if (e.sonando) Iconos.Pause else AppIcons.Play, if (e.sonando) "Pausar en la tele" else "Seguir en la tele", { r.alternar() }, Pal.Alta)
             }
             if (e.dur > 0 && !e.vivo) ProgressLine(e.ms.toFloat() / e.dur, height = 3.dp)

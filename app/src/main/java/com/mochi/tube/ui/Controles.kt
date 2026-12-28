@@ -773,7 +773,7 @@ private fun FilaMenu(icono: ImageVector, titulo: String, valor: String, onClick:
     ) {
         Icon(icono, null, Modifier.size(20.dp), tint = Pal.Text)
         Text(titulo, Modifier.padding(start = 16.dp).weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(valor, color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
+        Text(valor, color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 190.dp))
         Icon(AppIcons.Derecha, null, Modifier.padding(start = 4.dp).size(18.dp), tint = Pal.Muted)
     }
 }

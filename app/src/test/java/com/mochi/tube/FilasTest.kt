@@ -15,9 +15,16 @@ class FilasTest {
         assertEquals(listOf("1" to listOf("b", "c"), "2" to listOf("d")), r.map { x -> x.title to x.items.map { it.id } })
     }
 
+    @Test fun losGrupitosSeJuntan() {
+        assertEquals(listOf(5), EstadoTele.juntar(listOf(f("", "b", "c"), f("x", "d"), f("", "e", "g"))).map { it.items.size })
+        val r = EstadoTele.juntar((1..10).map { f("", "a$it", "b$it") })
+        assertEquals(listOf(12, 8), r.map { it.items.size }); assertEquals("a7", r[1].items.first().id)
+    }
+
     @Test fun lasFilasDelVideoVanEnOrden() {
-        assertEquals(listOf("A continuación", "También te puede gustar", "Más de este canal", "Recomendados"),
-            EstadoTele.filasDelVideo("a", listOf(f("Lo de YouTube", "b"), f("", "c")), "canal").map { it.titulo })
+        val muchos = (1..20).map { "v$it" }.toTypedArray()
+        assertEquals(listOf("A continuación", "Directos", "También te puede gustar", "Más de este canal", "Recomendados"),
+            EstadoTele.filasDelVideo("a", listOf(f("", *muchos), f("Directos", "p", "q", "r", "s"), f("", "c")), "canal").map { it.titulo })
         assertEquals(listOf("Recomendados"), EstadoTele.filasDelVideo("a", emptyList(), null).map { it.titulo })
     }
 }

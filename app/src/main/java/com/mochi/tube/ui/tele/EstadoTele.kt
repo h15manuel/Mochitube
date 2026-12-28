@@ -84,12 +84,24 @@ object EstadoTele {
      * recomendados. Nada se repite de una fila a otra. Las dos últimas se piden recién cuando llegas a ellas.
      */
     fun filasDelVideo(id: String, sugeridas: List<Fila>, canal: String?): List<FilaTele> {
-        val propias = sinRepetir(id, sugeridas)
+        val propias = juntar(sinRepetir(id, sugeridas))
         val ya = propias.flatMap { it.items }.mapTo(hashSetOf(id)) { clave(it) }
         fun nuevos(f: Fila?) = f?.let { x -> x.copy(items = x.items.filter { ya.add(clave(it)) }) }
-        return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title.ifBlank { "También te puede gustar" }, Pagina { f }) } +
+        return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title, Pagina { f }) } +
             listOfNotNull(canal?.let { c -> FilaTele("Más de este canal", Pagina { nuevos(Yt.canal(c).firstOrNull { f -> f.items.any { it.kind == Video.Kind.VIDEO && !it.shorts } }) }) }) +
             FilaTele("Recomendados", Pagina(renovar = EstadoInicio::inicioNuevo) { nuevos(EstadoInicio.inicioNuevo()) })
+    }
+
+    /**
+     * YouTube manda lo sugerido en grupitos de 2 o 3 sin nombre: se juntan en dos filas llenas (la segunda sigue cargando). Los
+     * grupos con nombre y suficientes videos quedan como fila propia.
+     */
+    internal fun juntar(filas: List<Fila>): List<Fila> {
+        val (conNombre, sueltas) = filas.partition { it.title.isNotBlank() && it.items.size >= 4 }
+        val todos = sueltas.flatMap { it.items }
+        val corte = if (todos.size >= 16) 12 else todos.size
+        return listOf(Fila("", todos.take(corte), if (corte == todos.size) sueltas.lastOrNull()?.raw else null)).filter { it.items.isNotEmpty() } + conNombre +
+            listOf(Fila("También te puede gustar", todos.drop(corte), sueltas.lastOrNull()?.raw)).filter { it.items.isNotEmpty() }
     }
 
     /** Cada video una sola vez, en la primera fila donde aparece, y sin el que se está viendo. Las filas que quedan vacías se van. */
