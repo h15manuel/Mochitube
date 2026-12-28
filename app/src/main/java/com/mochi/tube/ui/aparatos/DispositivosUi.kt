@@ -181,8 +181,9 @@ private fun HojaEncender(v: Vinculado, onCerrar: () -> Unit) {
     var aviso by remember { mutableStateOf("") }
     var ocupado by remember { mutableStateOf(false) }
     var listo by remember { mutableStateOf(false) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { permiso?.close() } }
-    fun hacer(que: suspend () -> Unit) { if (ocupado) return; ocupado = true; aviso = ""; scope.launch { com.mochi.tube.data.intentar { que() }.onFailure { aviso = "No pude hablar con la tele. Revisa que esté encendida y en el mismo Wi-Fi" }; ocupado = false } }
+    val cerrada = remember { booleanArrayOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cerrada[0] = true; permiso?.close() } }
+    fun hacer(que: suspend () -> Unit) { if (ocupado) return; ocupado = true; aviso = ""; scope.launch { com.mochi.tube.data.intentar { que() }.onFailure { permiso?.close(); permiso = null; codigo = ""; aviso = "No pude hablar con la tele. Revisa que esté encendida y en el mismo Wi-Fi" }; ocupado = false } }
     Hoja(escribe = permiso != null && !listo, onDismissRequest = onCerrar, title = { Text(if (listo) "¡Listo!" else "Permitir encenderla · 2 de 2") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -205,7 +206,7 @@ private fun HojaEncender(v: Vinculado, onCerrar: () -> Unit) {
         confirmButton = {
             when {
                 listo -> BotonTexto(onClick = onCerrar) { Text("Listo") }
-                permiso == null -> BotonTexto(onClick = { hacer { val h = Dispositivos.teles.firstOrNull { it.id == v.id }?.host ?: throw java.io.IOException(); permiso = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.empezar(v.id, h) } } }) { Text("Pedir el código") }
+                permiso == null -> BotonTexto(onClick = { hacer { val h = Dispositivos.teles.firstOrNull { it.id == v.id }?.host ?: throw java.io.IOException(); val p = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { c.empezar(v.id, h) }; if (cerrada[0]) p.close() else permiso = p } }) { Text("Pedir el código") }
                 else -> BotonTexto(enabled = codigo.length == 6, onClick = { hacer {
                     if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { permiso!!.terminar(codigo) }) listo = true else aviso = "Ese no es el código de la pantalla. Míralo de nuevo"
                 } }) { Text("Comprobar") }

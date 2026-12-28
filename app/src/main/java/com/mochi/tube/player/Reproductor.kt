@@ -114,7 +114,8 @@ object Reproductor {
         if (hasta < 0) return // se resuelve en onPlaybackStateChanged
         temporizador = scope.launch {
             delay(hasta - System.currentTimeMillis())
-            sonar(false); dormirA = null
+            sonar(false); Sesion.cancelarCuenta(); com.mochi.tube.enlace.Remoto.sonaraAqui() // también la tele, si la estás manejando
+            dormirA = null
         }
     }
 
@@ -143,7 +144,8 @@ object Reproductor {
         if (cargando) { sonar(!quiereSonar); return }
         when {
             p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
-            p.playWhenReady && p.playbackState != Player.STATE_IDLE -> p.pause()
+            // Con una llamada o un aviso encima, Android lo tiene callado y el botón dice «play»: tocarlo es seguir, no pausar.
+            p.playWhenReady && p.playbackState != Player.STATE_IDLE && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE -> p.pause()
             else -> { if (p.playbackState == Player.STATE_IDLE) p.prepare(); p.play() }
         }
     }
@@ -201,6 +203,8 @@ object Reproductor {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000))
         (p.trackSelector as? DefaultTrackSelector)?.let { selector = it }
+        // Con la pantalla apagada, que ni el procesador ni el Wi-Fi se duerman mientras suena.
+        p.setWakeMode(C.WAKE_MODE_NETWORK)
         p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, n: Int, ms: Long) { cuadrosPerdidos += n }
         })

@@ -92,7 +92,7 @@ class ControlRemoto(context: Context) {
     }
 
     /** Despierta la tele y abre el video en Mochi Tube. Devuelve cuando la tele recibió los pedidos, no cuando el video suena. */
-    fun encenderYAbrir(id: String, host: String, video: String, segundo: Long) {
+    fun encenderYAbrir(id: String, host: String, video: String, segundo: Long, sigue: () -> Boolean) {
         require(Mensajes.idValido(video)) { "video" }
         val h = prefs.getString(id, null) ?: throw IOException("sin permiso")
         conectar(host, 6466, h).use { s ->
@@ -107,7 +107,9 @@ class ControlRemoto(context: Context) {
                 dentro(40)?.let { prendida = it[1]?.firstOrNull() == 1L }
             }
             if (prendida == null) throw IOException("la tele no contestó")
+            if (!sigue()) return // te arrepentiste mientras contestaba: no se enciende nada
             if (prendida == false) { manda(Proto.despertar()); Thread.sleep(3_000) }
+            if (!sigue()) return
             manda(Proto.abrir("mochitube://ver/$video?t=${segundo.coerceIn(0, 86_400)}"))
             Thread.sleep(600) // que alcance a salir antes de cortar
         }

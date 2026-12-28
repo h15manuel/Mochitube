@@ -80,8 +80,8 @@ internal object Proto {
 
     // ---------- Encender y abrir ----------
 
-    /** Solo teclas (2) y abrir enlaces (512), más el saludo (1): no pide micrófono, texto ni volumen. */
-    const val FUNCIONES = 1L or 2L or 512L
+    /** Saludo (1), teclas (2), saber si está encendida (32) y abrir enlaces (512): no pide micrófono, texto ni volumen. */
+    const val FUNCIONES = 1L or 2L or 32L or 512L
     fun configurar(suyas: Long) = Escribe().dentro(1, Escribe().num(1, FUNCIONES and suyas).dentro(2, Escribe().num(3, 1).texto(4, "1").texto(5, "mochitube").texto(6, "1.0.0"))).listo()
     fun activo(suyas: Long) = Escribe().dentro(2, Escribe().num(1, FUNCIONES and suyas)).listo()
     fun pong(v: Long) = Escribe().dentro(9, Escribe().num(1, v)).listo()

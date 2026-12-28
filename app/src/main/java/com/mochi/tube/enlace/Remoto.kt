@@ -39,7 +39,8 @@ object Remoto {
     private var ultimoAviso = 0L
     private var pedidoEnCurso = ""
     /** Lo que se está mandando: si la tele no contesta, se enciende y se abre con esto. */
-    private var porAbrir: Orden.Abrir? = null
+    @Volatile private var porAbrir: Orden.Abrir? = null
+    private var despertado = ""
     var encendiendo by mutableStateOf(false); private set
     private var rechazos = 0
 
@@ -99,7 +100,7 @@ object Remoto {
             } else {
                 ordenes.trySend(Orden.Cancelar(nuevo.pedido))
                 aviso = if (ok.isNullOrEmpty()) if (plazo > 30_000L) "La tele no respondió. Enciéndela y abre Mochi Tube" else "La tele no respondió. Abre Mochi Tube en la tele" else "En la tele: $ok"
-                if (fase == Fase.ENVIANDO) despuesDe { }
+                if (fase == Fase.ENVIANDO) { Sesion.volverAContar(); despuesDe { } }
             }
         }
     }
@@ -157,7 +158,7 @@ object Remoto {
 
     /** Deja la tele como está y el celular vuelve a lo suyo. Si todavía se estaba enviando, se cancela en la tele. */
     fun desconectar() {
-        envio?.cancel()
+        envio?.cancel(); porAbrir = null; encendiendo = false
         if (fase == Fase.ENVIANDO) despuesDe { ordenes.trySend(Orden.Cancelar(pedidoEnCurso)); fase = Fase.LOCAL } else soltar()
     }
 
@@ -173,9 +174,10 @@ object Remoto {
         hilo?.cancel()
         val cola = ordenes
         ultimoAviso = System.currentTimeMillis(); sinConexion = false
-        var desperto = false
         hilo = scope.launch {
-            launch { while (true) { delay(1000); if (System.currentTimeMillis() - ultimoAviso > 10_000) sinConexion = true } }
+            launch { while (true) { delay(1000); if (System.currentTimeMillis() - ultimoAviso > 10_000) sinConexion = true
+                // Cinco minutos sin saber de ella: se deja de insistir (gasta batería).
+                if (fase == Fase.REMOTO && System.currentTimeMillis() - ultimoAviso > 300_000) { aviso = "Se perdió la conexión con la tele"; soltar(); return@launch } } }
             while (true) {
                 val r = intentar { withContext(Dispatchers.IO) { conversar(t, cola) } }
                 val e = r.exceptionOrNull()
@@ -183,13 +185,13 @@ object Remoto {
                 if ((e is NoEsQuienDice || e is Rechazo) && ++rechazos >= 6) { aviso = "Esa tele ya no reconoce este celular. Conéctala de nuevo en Dispositivos"; envio?.cancel(); soltar(); return@launch }
                 // Apagada o en otra app: si le diste permiso, se enciende y se abre Mochi Tube con el video. Una vez por envío.
                 val v = porAbrir
-                if (e is java.io.IOException && v != null && !desperto && Dispositivos.control.permitido(t.id)) {
-                    desperto = true; encendiendo = true
+                if (e is java.io.IOException && v != null && despertado != v.pedido && Dispositivos.control.permitido(t.id)) {
+                    despertado = v.pedido; encendiendo = true
                     val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host
-                    if (host != null) intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000) } }
+                    if (host != null) intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, v.id, v.ms / 1000) { porAbrir?.pedido == v.pedido } } }
                 }
                 // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo.
-                if (fase == Fase.REMOTO) while (cola.tryReceive().isSuccess) { /* se bota */ }
+                if (fase == Fase.REMOTO) { while (cola.tryReceive().isSuccess) { /* se bota */ }; porAbrir?.let { cola.trySend(it) } }
                 delay(1500)
             }
         }

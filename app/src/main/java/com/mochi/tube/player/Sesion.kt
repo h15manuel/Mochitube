@@ -75,6 +75,9 @@ object Sesion {
         return true
     }
 
+    /** No se pudo mandar a la tele: el video sigue aquí y la reproducción automática vuelve a valer. */
+    fun volverAContar() { cancelado = false; revisar() }
+
     fun cancelarCuenta() { cancelado = true; pararCuenta() }
 
     fun reintentarFicha() { Reproductor.actual?.let { pedirFicha(it.videoId) } }

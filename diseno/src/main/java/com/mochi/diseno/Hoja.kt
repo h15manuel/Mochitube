@@ -1,6 +1,7 @@
 package com.mochi.diseno
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -120,7 +121,7 @@ fun Hoja(
                     .widthIn(max = if (tele) 520.dp else 560.dp).fillMaxWidth()
                     .onSizeChanged { alto = it.height.toFloat().coerceAtLeast(1f) }
                     .graphicsLayer { translationY = bajada }
-                    .clip(forma).background(Pal.HojaFondo)
+                    .clip(forma).background(Pal.HojaFondo).then(if (tele) Modifier.border(1.dp, Pal.Linea, forma) else Modifier)
                     // Lo de adentro no cierra la hoja al tocarlo.
                     .pointerInput(Unit) { detectTapGestures { } }
                     .then(

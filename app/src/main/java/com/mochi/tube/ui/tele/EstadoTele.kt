@@ -79,6 +79,8 @@ object EstadoTele {
 
     /** Sube cada vez que el foco llega a la barra: la pantalla vuelve arriba. */
     var alaBarra by mutableStateOf(0)
+    /** Hay contenido pasando por debajo de la barra: se oscurece. */
+    var bajada by mutableStateOf(false)
 
     fun abrir(v: Video) {
         when (v.kind) {

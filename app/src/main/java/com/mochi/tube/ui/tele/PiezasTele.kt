@@ -82,7 +82,7 @@ internal fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 internal fun linea(v: Video): String {
     val min = minutosQueQuedan(v)
     val partes = Enlaces.lineaInfo(v.author, v.info).split(" · ").filter { it.isNotBlank() && !it.startsWith("@") }
-    return if (min != null) "Quedan $min min" else partes.take(2).joinToString(" · ")
+    return if (min != null) "Quedan $min min" else partes.take(2).joinToString(" · ") { if (it.equals("Sin vistas", true)) "Recién subido" else it }
 }
 
 /** Solo con datos de verdad: lo visto y lo que dura. */
@@ -112,6 +112,7 @@ fun ListaTele(estado: LazyListState = rememberLazyListState(), arriba: Dp = Bajo
             else -> 0f
         }
     } }
+    LaunchedEffect(estado) { androidx.compose.runtime.snapshotFlow { estado.firstVisibleItemIndex > 0 || estado.firstVisibleItemScrollOffset > 40 }.collect { EstadoTele.bajada = it } }
     val antes = remember { intArrayOf(EstadoTele.alaBarra) }
     LaunchedEffect(EstadoTele.alaBarra) { if (EstadoTele.alaBarra != antes[0]) { antes[0] = EstadoTele.alaBarra; estado.animateScrollToItem(0) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides espec) {
@@ -173,7 +174,7 @@ fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, tamano: Tamano = Taman
                 Miniatura(v, Modifier.fillMaxSize(), grande = tamano == Tamano.GRANDE)
                 // Con la barra de avance sobra la duración: ya dice cuánto queda.
                 if (minutosQueQuedan(v) == null) Marca(v, Modifier.align(Alignment.BottomEnd))
-                if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp), height = 4.dp)
+                if (v.watched in 1..100) ProgressLine(v.watched / 100f, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 9.dp).clip(Forma.Completa).background(Pal.Velo), height = 6.dp)
             }
         }
         Text(v.title, style = if (tamano == Tamano.GRANDE) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

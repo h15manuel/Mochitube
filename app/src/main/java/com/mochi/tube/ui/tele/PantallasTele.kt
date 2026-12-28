@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,9 +56,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -153,18 +148,13 @@ fun TeleApp() {
     val guardados = rememberSaveableStateHolder()
     val pagina = e.pila.lastOrNull()
     val pantalla = (pagina ?: e.tab).toString()
-    // Con contenido pasando por debajo, la barra se oscurece; arriba del todo deja ver la imagen.
-    var bajado by remember(pantalla, e.alaBarra) { mutableFloatStateOf(0f) }
-    val sigue = remember(pantalla, e.alaBarra) { object : NestedScrollConnection {
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f); return Offset.Zero }
-    } }
     AnimeBackground(e.tinte, 0.8f, LocalMotion.current.reduce, alto = 0.55f, pantalla = "$pantalla#${e.alaBarra}") {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
         Box(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
             .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
             // ↑ desde lo primero de la pantalla vuelve a la barra, a la sección abierta.
             val mover = androidx.compose.ui.platform.LocalFocusManager.current
-            Box(Modifier.fillMaxSize().nestedScroll(sigue).onKeyEvent { k ->
+            Box(Modifier.fillMaxSize().onKeyEvent { k ->
                 if (k.type != KeyEventType.KeyDown || k.key != Key.DirectionUp || pagina != null) false
                 else { if (!mover.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { menu.requestFocus() }; true }
             }.focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
@@ -183,7 +173,7 @@ fun TeleApp() {
                     }
                 }
             } }
-            if (pagina == null) BarraTele(e.tab, bajado > 40f, menu) { runCatching { contenido.requestFocus() } }
+            if (pagina == null) BarraTele(e.tab, e.bajada, menu) { runCatching { contenido.requestFocus() } }
         }
         if (e.viendo && Reproductor.actual != null) ReproductorTele()
         AvisoCorto(Modifier.align(Alignment.TopCenter))
@@ -195,10 +185,10 @@ fun TeleApp() {
 @Composable
 private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, onBajar: () -> Unit) {
     val fondo by animateFloatAsState(if (oscura) 1f else 0f, label = "barra")
-    val capsula = lerp(Pal.BarraSobreImagen, Pal.Bar, fondo)
+    val capsula = lerp(Pal.Bar.copy(alpha = 0.82f), Pal.Bar, fondo)
     val abierta = lerp(Pal.ElegidoSobreImagen, Pal.Alta, fondo)
     Box(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f + 0.5f * fondo), 0.7f to Color.Black.copy(alpha = 0.25f + 0.6f * fondo), 1f to Color.Transparent))
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.60f + 0.35f * fondo), 0.7f to Color.Black.copy(alpha = 0.35f + 0.5f * fondo), 1f to Color.Transparent))
             // El contenido pasa por debajo de la barra y Android no lo veía «más abajo»: ↓ se lleva el foco a mano.
             .onPreviewKeyEvent { k -> if (k.key != Key.DirectionDown) false else { if (k.type == KeyEventType.KeyDown) onBajar(); true } }
             .onFocusChanged { if (it.hasFocus && com.mochi.diseno.TeclaTele.vertical()) EstadoTele.alaBarra++ }
@@ -452,7 +442,8 @@ private fun BuscarTele() {
         filas = null; primero = null
         val r = intentar { Yt.buscar(b.buscado) }.getOrDefault(emptyList())
         primero = r.firstOrNull()?.items?.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts }
-        filas = EstadoTele.aFilas(r, "Más resultados")
+        // El primero ya va en grande arriba: no se repite abajo. Y el título largo de YouTube sobra.
+        filas = EstadoTele.aFilas(r.mapIndexed { i, f -> if (i == 0) f.copy(title = "Más resultados", items = f.items.filter { it.id == null || it.id != primero?.id }) else f }, "Más resultados")
         // Lo que tenía el foco (la búsqueda reciente) ya no está: pasa al primer resultado.
         primero?.let { EstadoTele.recuperar = clave(it) }
     }
