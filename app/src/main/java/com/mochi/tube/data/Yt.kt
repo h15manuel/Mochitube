@@ -109,6 +109,15 @@ object Yt {
 
     suspend fun historial(): Fila? = io { sm.contentService.history?.toFila() }
 
+    /** Un aviso de la campanita: quién y qué dijo (YouTube los manda en una sola frase, «Canal ha subido: Título»). */
+    data class Novedad(val id: String, val quien: String, val titulo: String, val mini: String?)
+
+    suspend fun notificaciones(): List<Novedad> = io {
+        sm.notificationsService.notificationItems?.mediaItems.orEmpty().mapNotNull { m ->
+            m.videoId?.let { Novedad(it, m.secondTitle?.toString().orEmpty().substringBefore(" • "), m.title.orEmpty(), m.cardImageUrl) }
+        }
+    }
+
     suspend fun listas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
 
     suspend fun tendencias(): List<Fila> = io { sm.contentService.trendingObserve.primero().orEmpty().mapNotNull { it.toFila() } }
@@ -310,6 +319,7 @@ object Yt {
     suspend fun salir() = io {
         sm.signInService.selectedAccount?.let { sm.signInService.removeAccount(it) }
         sm.invalidateCache()
+        com.mochi.tube.avisos.Avisos.borrarTodo()
         revisarCuenta()
     }
 

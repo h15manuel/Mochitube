@@ -248,7 +248,12 @@ private fun HojaDireccion(onCerrar: () -> Unit) {
 object VerEnTele {
     var elegir by mutableStateOf(false)
     var conectar by mutableStateOf(false)
-    fun tocar() { when (Dispositivos.teles.size) { 0 -> conectar = true; 1 -> Remoto.verEnTele(Dispositivos.teles.first()); else -> elegir = true } }
+    /** Un video que llegó de un aviso (null = lo que suena aquí). */
+    private var video: String? = null
+    fun mandar(id: String) { video = id; decidir() }
+    fun tocar() { video = null; decidir() }
+    fun a(t: com.mochi.tube.enlace.Vinculado) { elegir = false; val id = video; video = null; if (id != null) Remoto.enviar(t, id, 0) else Remoto.verEnTele(t) }
+    private fun decidir() { when (Dispositivos.teles.size) { 0 -> conectar = true; 1 -> a(Dispositivos.teles.first()); else -> elegir = true } }
 }
 
 /** La barrita con lo que está en la tele (donde va el mini) y, al tocarla, el control completo. */
@@ -256,7 +261,7 @@ object VerEnTele {
 fun BarraRemota(modifier: Modifier = Modifier) {
     val r = Remoto
     var abierta by remember { mutableStateOf(false) }
-    if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.elegir = false; r.verEnTele(t) } }) { VerEnTele.elegir = false }
+    if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.a(t) } }) { VerEnTele.elegir = false }
     if (r.fase == Remoto.Fase.LOCAL) return
     val e = r.estado; val nombre = r.tele?.nombre.orEmpty()
     val texto = when { r.encendiendo -> "Encendiendo $nombre…"; r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; else -> "En $nombre" }

@@ -123,6 +123,7 @@ sealed class Destino {
     data class Canal(val id: String, val titulo: String) : Destino()
     data class Lista(val video: Video) : Destino()
     data object Historial : Destino()
+    data object Avisos : Destino()
     data object Ajustes : Destino()
     data class Seccion(val s: SeccionAjustes) : Destino()
 }
@@ -211,6 +212,7 @@ class MainActivity : ComponentActivity() {
     private fun manejar(i: Intent?) {
         i ?: return
         if (i.getBooleanExtra(EXTRA_VER, false) && Reproductor.actual != null) { videoAbierto = true; return }
+        com.mochi.tube.avisos.Avisos.deAviso(i)?.let { (que, id) -> return tocarAviso(que, id) }
         val texto = when (i.action) {
             Intent.ACTION_VIEW -> i.dataString
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
@@ -238,6 +240,16 @@ class MainActivity : ComponentActivity() {
             live = false, upcoming = false, shorts = true, watched = 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null))
         else if (id != null) abrirVideo(id, "", "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", Enlaces.segundoInicial(texto) * 1000L)
         else if (i.action == Intent.ACTION_SEND) irABuscar(texto.trim(), recordar = true)
+    }
+
+    /** Tocaste una notificación: abre el video, lo manda a la tele o muestra la lista del resumen. */
+    private fun tocarAviso(que: String, id: String) {
+        val avisos = com.mochi.tube.avisos.Avisos
+        if (que == avisos.LISTA) { if (pantallaCompleta) ponerPantallaCompleta(false); videoAbierto = false; pila.removeAll { it == Destino.Avisos }; pila.add(Destino.Avisos); return }
+        val a = avisos.buscar(id) ?: return
+        avisos.quitar(id); avisos.tocado(a)
+        if (que == avisos.EN_TELE) com.mochi.tube.ui.aparatos.VerEnTele.mandar(id)
+        else { com.mochi.tube.data.Cola.alAbrir(id); abrirVideo(id, a.titulo, a.canal, a.mini) }
     }
 
     /**
@@ -375,6 +387,7 @@ class MainActivity : ComponentActivity() {
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
         if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }; return }
+        com.mochi.tube.avisos.Avisos.entregarCola()
         if (fuera > 10 * 60_000L) EstadoShorts.renovar()
         if (fuera > 30 * 60_000L && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }
     }
@@ -469,8 +482,9 @@ class MainActivity : ComponentActivity() {
                     is Destino.Canal -> CanalScreen(d.id, d.titulo, ::abrir) { pila.removeAt(pila.lastIndex) }
                     is Destino.Lista -> ListaScreen(d.video.title, { d.video.raw?.let { Yt.abrirGrupo(it) } }, ::abrir) { pila.removeAt(pila.lastIndex) }
                     Destino.Historial -> ListaScreen("Historial", { Yt.historial() }, ::abrir) { pila.removeAt(pila.lastIndex) }
+                    Destino.Avisos -> ListaScreen("Tus avisos", { com.mochi.tube.avisos.Avisos.fila() }, ::abrir, vacio = "Aquí quedan los últimos videos que te avisé.") { pila.removeAt(pila.lastIndex) }
                     Destino.Ajustes -> AjustesScreen({ pila.add(Destino.Seccion(it)) }) { pila.removeAt(pila.lastIndex) }
-                    is Destino.Seccion -> SeccionAjustesScreen(d.s, onVincular = { vincular = true }, onBack = { pila.removeAt(pila.lastIndex) }, onSeccion = { pila.add(Destino.Seccion(it)) })
+                    is Destino.Seccion -> SeccionAjustesScreen(d.s, onVincular = { vincular = true }, onBack = { pila.removeAt(pila.lastIndex) }, onSeccion = { pila.add(Destino.Seccion(it)) }, onAvisos = { pila.add(Destino.Avisos) })
                     Tab.INICIO -> InicioScreen(::abrir, onBuscar = { tab = Tab.BUSCAR }, onCuenta = { tab = Tab.BIBLIO })
                     Tab.SHORTS -> ShortsScreen(onCanal = { id, n -> tab = Tab.INICIO; pila.add(Destino.Canal(id, n)) })
                     Tab.SUBS -> SuscripcionesScreen(::abrir, onCuenta = { vincular = true })

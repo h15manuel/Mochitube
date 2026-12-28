@@ -72,6 +72,7 @@ enum class SeccionAjustes(val grupo: String, val titulo: String, val icono: Imag
     SPONSORBLOCK("Al ver un video", "SponsorBlock", AppIcons.Escudo, Formas.Trebol, Tonos.Verde),
     DATOS("Al ver un video", "Almacenamiento", AppIcons.Disco, Formas.Gema, Tonos.Violeta),
     DISPOSITIVOS("Tu tele", "Dispositivos", com.mochi.diseno.AppIcons.Tv, Formas.Galleta, Tonos.Azul, ancha = true),
+    AVISOS("Tu app", "Notificaciones", AppIcons.Campana, Formas.Sol, Tonos.Violeta, ancha = true),
     PERSONALIZAR("Tu app", "Personalización", AppIcons.Paleta, Formas.Rafaga, Tonos.Rosa),
     CUENTA("Tu app", "Cuenta", AppIcons.User, Formas.Trebol, Tonos.Agua),
     ACERCA("Tu app", "Actualizar y créditos", AppIcons.Info, Formas.Rafaga, Tonos.Rojo, ancha = true),
@@ -102,6 +103,9 @@ private val Buscables = listOf(
     Hallazgo("Latencia en los directos", "vivo stream", SeccionAjustes.DATOS),
     Hallazgo("Estadísticas en los directos", "vivo stream", SeccionAjustes.DATOS),
     Hallazgo("Conectar mi tele", "dispositivos aparatos encender tv ia inteligencia", SeccionAjustes.DISPOSITIVOS),
+    Hallazgo("Notificaciones inteligentes", "avisos campanita videos nuevos canales", SeccionAjustes.AVISOS),
+    Hallazgo("Resumen del día", "avisos notificaciones hora", SeccionAjustes.AVISOS),
+    Hallazgo("Horario de silencio", "avisos notificaciones noche no molestar", SeccionAjustes.AVISOS),
     Hallazgo("Estilo de Inicio", "lista grilla personalizacion", SeccionAjustes.PERSONALIZAR),
     Hallazgo("Shorts en Recomendados", "inicio", SeccionAjustes.PERSONALIZAR),
     Hallazgo("Bordes de miniatura", "esquinas redondeado", SeccionAjustes.PERSONALIZAR),
@@ -208,11 +212,12 @@ private fun Recomendado(icono: ImageVector, titulo: String, ruta: String, onClic
 
 /** Una sección de Configuración: título grande, su tono arriba y bloques redondeados. */
 @Composable
-fun SeccionAjustesScreen(s: SeccionAjustes, onVincular: () -> Unit, onBack: () -> Unit, onSeccion: (SeccionAjustes) -> Unit = {}) {
+fun SeccionAjustesScreen(s: SeccionAjustes, onVincular: () -> Unit, onBack: () -> Unit, onSeccion: (SeccionAjustes) -> Unit = {}, onAvisos: () -> Unit = {}) {
     PaginaMochy(s.titulo, onBack, tono = s.tono) {
         when (s) {
             SeccionAjustes.CUENTA -> Cuenta(onVincular)
             SeccionAjustes.DISPOSITIVOS -> com.mochi.diseno.MochiTema { com.mochi.tube.ui.aparatos.DispositivosPagina() }
+            SeccionAjustes.AVISOS -> Notificaciones(onVincular, onAvisos)
             SeccionAjustes.PERSONALIZAR -> Personalizar()
             SeccionAjustes.SPONSORBLOCK -> SponsorBlock()
             SeccionAjustes.DATOS -> Datos()
@@ -225,7 +230,7 @@ fun SeccionAjustesScreen(s: SeccionAjustes, onVincular: () -> Unit, onBack: () -
 /** Opciones en chips que bajan de línea (con letra grande no se esconden «1080p» ni «Máximo»). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Opciones(titulo: String?, sub: String?, content: @Composable () -> Unit) {
+internal fun Opciones(titulo: String?, sub: String?, content: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         if (titulo != null) Text(titulo, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (sub != null) Text(sub, color = Pal.Muted, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
@@ -239,7 +244,7 @@ private fun Opciones(titulo: String?, sub: String?, content: @Composable () -> U
 
 /** Nota chica debajo de un grupo. */
 @Composable
-private fun Nota(texto: String) = Text(texto, color = Pal.Muted, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+internal fun Nota(texto: String) = Text(texto, color = Pal.Muted, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
 
 // ---------- Cuenta
 

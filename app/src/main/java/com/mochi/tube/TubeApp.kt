@@ -19,5 +19,6 @@ class TubeApp : Application() {
         Sesion.init(this)
         com.mochi.tube.enlace.Dispositivos.init(this)
         com.mochi.tube.enlace.ReceptorTele.init(this)
+        com.mochi.tube.avisos.Avisos.init(this)
     }
 }

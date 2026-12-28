@@ -77,6 +77,9 @@ dependencies {
     implementation("androidx.media3:media3-database:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
 
+    // Notificaciones inteligentes: mirar la campanita cada tanto aunque la app esté cerrada.
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
+
     // Código QR para entrar con la cuenta en la tele.
     implementation("com.google.zxing:core:3.5.3")
 

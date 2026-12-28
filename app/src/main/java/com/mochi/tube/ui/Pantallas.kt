@@ -869,13 +869,13 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 }
 
 @Composable
-fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, onBack: () -> Unit) {
+fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen acá.", onBack: () -> Unit) {
     val pagina = remember(titulo) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(titulo, onBack)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).
         FeedVertical(pagina, { v -> com.mochi.tube.data.Cola.poner(titulo, pagina.items.toList()); onOpen(v) },
-            vacio = { EmptyNote("Esta lista está vacía", "Cuando le agregues videos, aparecen acá.") }, modifier = Modifier.weight(1f), estilo = 1)
+            vacio = { EmptyNote("Esta lista está vacía", vacio) }, modifier = Modifier.weight(1f), estilo = 1)
     }
 }
 

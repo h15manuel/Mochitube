@@ -65,6 +65,7 @@
         <provider android:name=".data.ProveedorIA" android:authorities="com.mochi.tube.ia" android:exported="true"
             android:permission="com.mochi.tube.permission.PUENTE"/>
         <receiver android:name=".data.ResultadoInstalacion" android:exported="false"/>
+        <receiver android:name=".avisos.AccionAviso" android:exported="false"/>
         <service android:name=".player.ServicioReproduccion" android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

@@ -14,6 +14,8 @@
 - On the phone, «A continuación» no longer ends: after the last suggestion come your recommendations, loading as you scroll.
 - The TV's Home also refreshes when you come back after 30 minutes, like on the phone.
 - Option menus are more compact, on the phone and on the TV. Nothing was removed.
+- Smart notifications on the phone (off by default): new videos from the channels with the bell on in your YouTube. The channels you watch the most notify right away (up to 5 a day), the rest come together in a daily summary, and nothing arrives at night or while you're watching. Each one has «Ver en la tele», «Más tarde» and «Menos de este canal». What it learns stays on the phone.
+- While a video is being sent to the TV, an ✕ on the bar cancels it.
 - Fixed: sending a video to a TV that was off. The app now turns the screen on by itself (some TVs ignore the wake key), and if the TV can't be woken up the video waits (up to 10 minutes) and starts when you turn it on. Cancelling on the phone also cancels it on a sleeping TV.
 - Fixed on the TV: 4K vertical Shorts no longer trip the TV's video decoder, and the time bar no longer stays at 0:00 after moving to another video.
 - Fixed: picking a suggestion in Search leaves the cursor at the end of the text, not in the middle.

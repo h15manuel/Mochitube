@@ -223,6 +223,7 @@ object AppIcons {
     val Chat = icon("chat", "M4 5h16v11H9l-5 4V5z")
     val Enviar = icon("enviar", "M4 12l16-8-6 16-3-7-7-1z")
     val Lista = icon("lista", "M4 6h16M4 12h16M4 18h10")
+    val Campana = icon("campana", "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15z", "M10 21.5h4")
     val Reloj = icon("reloj", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7v5l3 2")
     val Paleta = icon("paleta", "M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z", "M7.5 11h.01M10 7.5h.01M14.5 7.5h.01")
     val Llave = icon("llave", "M15 3a6 6 0 0 0-5.6 8.2L3 17.6V21h3.4l1-1v-2h2v-2h2l1.4-1.4A6 6 0 1 0 15 3z", "M16.5 7.5h.01")
