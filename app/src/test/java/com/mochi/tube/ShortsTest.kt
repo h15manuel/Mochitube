@@ -30,4 +30,16 @@ class ShortsTest {
         fun v(id: String?) = Video(id, "", "", "", null, 0, null, false, false, true, 0, null, null, Video.Kind.VIDEO, null)
         assertEquals(listOf("c"), nuevosShorts(listOf(v("a")), listOf(v("a"), v("b"), v("c"), v("c"), v(null)), setOf("b")).map { it.id })
     }
+
+    @Test fun `en la tele ningun video pasa de 4K horizontal`() {
+        assertEquals(3840 to 2160, com.mochi.tube.player.topeDeVideo(0, tele = true, short = true))
+        assertEquals(3840 to 2160, com.mochi.tube.player.topeDeVideo(0, tele = true, short = false))
+        assertEquals(3840 to 1920, com.mochi.tube.player.topeDeVideo(1080, tele = true, short = true))
+        assertEquals(3840 to 1080, com.mochi.tube.player.topeDeVideo(1080, tele = true, short = false))
+    }
+
+    @Test fun `en el celular el tope de calidad sigue igual`() {
+        assertEquals(null, com.mochi.tube.player.topeDeVideo(0, tele = false, short = true))
+        assertEquals(Int.MAX_VALUE to 720, com.mochi.tube.player.topeDeVideo(720, tele = false, short = true))
+    }
 }

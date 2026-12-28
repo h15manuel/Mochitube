@@ -297,7 +297,8 @@ object Reproductor {
         // Con datos móviles (red medida) vale el tope de datos, si se eligió uno.
         val h = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
-            if (h > 0) setMaxVideoSize(Int.MAX_VALUE, h) else clearVideoSizeConstraints()
+            val tope = topeDeVideo(h, com.mochi.tube.data.Aparato.esTele, esShort)
+            if (tope != null) setMaxVideoSize(tope.first, tope.second) else clearVideoSizeConstraints()
             if (Ajustes.audioOriginal) { setPreferredAudioLanguages(); setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN) }
             else { setPreferredAudioLanguage(Locale.getDefault().language); setPreferredAudioRoleFlags(0) }
             setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos)
@@ -423,6 +424,7 @@ object Reproductor {
         player?.stop()
         val p = asegurarPlayer(rearmar = true)
         p.playWhenReady = quiereSonar
+        if (com.mochi.tube.data.Aparato.esTele) aplicarPreferencias() // el tope de un Short no es el de un video normal
         // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada).
         val preparado = if (esShort) fuentesPrecarga[videoId]?.let { item -> runCatching { precargador?.getMediaSource(item) }.getOrNull() } else null
         if (preparado != null) {
@@ -845,4 +847,15 @@ object Pistas {
     }
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
+}
+
+/**
+ * Ancho y alto máximos según la calidad elegida ([h], 0 = sin tope), o null si no hay. En la tele nunca se pasa de 3840×2160:
+ * hay Shorts en 4K vertical (2160×3840) y los decodificadores de las teles fallan con eso. La calidad de un Short se mide
+ * por su lado corto: «1080p» es 1080×1920.
+ */
+internal fun topeDeVideo(h: Int, tele: Boolean, short: Boolean): Pair<Int, Int>? = when {
+    !tele -> if (h > 0) Int.MAX_VALUE to h else null
+    short -> 3840 to (if (h > 0) h * 16 / 9 else 2160).coerceAtMost(2160)
+    else -> 3840 to (if (h > 0) h else 2160).coerceAtMost(2160)
 }

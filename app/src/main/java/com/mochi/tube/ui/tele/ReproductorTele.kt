@@ -137,7 +137,8 @@ fun ReproductorTele() {
     var shortsPasados by remember { mutableIntStateOf(0) }
     LaunchedEffect(actual.videoId, r.esShort) { if (r.esShort) { shortsPasados++; datosShort = true; delay(4500) }; datosShort = false }
 
-    LaunchedEffect(Unit) { while (true) { r.player?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; if (barraHasta != 0L && barraHasta < System.currentTimeMillis()) barraHasta = 0L; delay(300) } }
+    // Por video: si no, al pasar a otro sin salir, la barra se quedaba en 0:00.
+    LaunchedEffect(actual.videoId) { while (true) { r.player?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; if (barraHasta != 0L && barraHasta < System.currentTimeMillis()) barraHasta = 0L; delay(300) } }
     // Se salta de una vez, cuando dejas de apretar: buscar en cada paso trababa el video.
     LaunchedEffect(destino) { val d = destino ?: return@LaunchedEffect; delay(450); r.player?.seekTo(d); pos = d; destino = null }
     LaunchedEffect(controles, tecla, r.reproduciendo, hoja) { if (controles && hoja.isEmpty() && r.reproduciendo) { delay(5000); controles = false } }

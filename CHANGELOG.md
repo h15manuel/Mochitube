@@ -10,6 +10,7 @@
 - The Shorts you watch (for 3 seconds or more) are saved to your YouTube history, so its recommendations learn from them.
 - Home keeps loading as you scroll, and you can pull down to refresh it.
 - On the TV, «Recomendados» keeps loading as you move right, and Home has a Shorts row: down goes to the next one, up to the previous one, with no end.
+- Fixed on the TV: 4K vertical Shorts no longer trip the TV's video decoder, and the time bar no longer stays at 0:00 after moving to another video.
 - Fixed: picking a suggestion in Search leaves the cursor at the end of the text, not in the middle.
 - Fixed: the «Guardar» button under a video no longer gets cut off on normal-size phones.
 - Optional second step: let your phone turn the TV on and open the video, using the remote control that Android TV already has.
