@@ -1,5 +1,6 @@
 package com.mochi.tube.player
 
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -16,6 +17,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle
 import com.mochi.sabr.DefaultSabrChunkSource
+import com.mochi.sabr.GoogleVideoHosts
 import com.mochi.sabr.SabrMediaSource
 import com.mochi.sabr.manifest.SabrManifestParser
 import java.io.IOException
@@ -24,7 +26,7 @@ import java.io.IOException
 @OptIn(UnstableApi::class)
 internal object FuenteSabr {
     fun sirve(info: MediaItemFormatInfo): Boolean =
-        info.containsSabrFormats() && !info.serverAbrStreamingUrl.isNullOrBlank() && !info.videoPlaybackUstreamerConfig.isNullOrBlank()
+        info.containsSabrFormats() && GoogleVideoHosts.isTrusted(info.serverAbrStreamingUrl) && !info.videoPlaybackUstreamerConfig.isNullOrBlank()
 
     fun crear(info: MediaItemFormatInfo, item: MediaItem, sinHdr: Boolean): MediaSource? {
         val formatos = elegibles(info.adaptiveFormats.orEmpty(), sinHdr)
@@ -46,8 +48,10 @@ internal object FuenteSabr {
         return if (normales.any { it.mimeType?.startsWith("audio") == true }) normales else f
     }
 
+    private fun deYoutube(url: String) = Uri.parse(url).let { u -> u.scheme == "https" && u.host.orEmpty().let { it == "youtube.com" || it.endsWith(".youtube.com") } }
+
     private fun subtitulo(s: MediaSubtitle): MediaSource? {
-        val url = s.baseUrl?.takeIf { it.startsWith("https://") } ?: return null
+        val url = s.baseUrl?.takeIf { deYoutube(it) } ?: return null
         val codigo = s.languageCode?.takeIf { it.isNotBlank() } ?: return null
         val auto = s.vssId?.startsWith("a.") == true
         val formato = Format.Builder().setId(s.vssId).setSampleMimeType(s.mimeType).setLanguage(codigo)

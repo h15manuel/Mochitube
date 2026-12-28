@@ -92,7 +92,7 @@ object Actualizador {
             nueva = mejor?.takeIf { it.build > mia }
             estado = if (nueva != null) Estado.HAY else Estado.AL_DIA
         }.onFailure {
-            android.util.Log.w("MochiTube", "No pude revisar actualizaciones", it)
+            android.util.Log.w("MochiTube", "No pude revisar actualizaciones: ${com.mochi.tube.player.Fallas.causa(it)}")
             mensaje = "No pude revisar. Prueba de nuevo en un ratito."
             estado = Estado.ERROR
         }
@@ -152,7 +152,7 @@ object Actualizador {
             }
         }
         if (bajada.isFailure) {
-            android.util.Log.w("MochiTube", "Falló la descarga", bajada.exceptionOrNull())
+            android.util.Log.w("MochiTube", "Falló la descarga: ${com.mochi.tube.player.Fallas.causa(bajada.exceptionOrNull())}")
             mensaje = "Se cortó la descarga. Revisa la conexión y prueba de nuevo."; estado = Estado.ERROR; return
         }
         if (!mismaFirma(ctx, archivo)) {
@@ -162,7 +162,7 @@ object Actualizador {
         estado = Estado.INSTALANDO
         val ok = withContext(Dispatchers.IO) { runCatching { abrirInstalador(ctx, archivo) } }
         if (ok.isFailure) {
-            android.util.Log.w("MochiTube", "No pude abrir el instalador", ok.exceptionOrNull())
+            android.util.Log.w("MochiTube", "No pude abrir el instalador: ${com.mochi.tube.player.Fallas.causa(ok.exceptionOrNull())}")
             mensaje = "No pude abrir el instalador de Android."; estado = Estado.ERROR
         }
     }

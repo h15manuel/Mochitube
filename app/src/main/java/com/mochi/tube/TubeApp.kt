@@ -11,6 +11,7 @@ import com.mochi.tube.player.Sesion
 class TubeApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.mochi.tube.player.Fallas.callarReproductor()
         Aparato.init(this)
         Ajustes.init(this)
         Imagenes.init(this)

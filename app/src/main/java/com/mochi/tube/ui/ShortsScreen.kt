@@ -92,7 +92,7 @@ object EstadoShorts {
     suspend fun tanda(sigue: String?): com.mochi.tube.data.ShortsYt.Tanda? {
         val yt = com.mochi.tube.data.ShortsYt
         if (sigue != null) intentar { yt.seguir(sigue) }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
-        intentar { yt.primera() }.onFailure { android.util.Log.w("MochiTube", "Shorts recomendados: falló", it) }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+        intentar { yt.primera() }.onFailure { android.util.Log.w("MochiTube", "Shorts recomendados: ${com.mochi.tube.player.Fallas.causa(it)}") }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
         return intentar { Yt.shorts() }.getOrNull()?.let { com.mochi.tube.data.ShortsYt.Tanda(it.items, null) }
     }
 

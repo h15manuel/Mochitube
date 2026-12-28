@@ -159,6 +159,7 @@ object Reproductor {
 
     fun init(context: Context) {
         app = context.applicationContext
+        com.mochi.sabr.ValidatedNetwork.setSupplier { hayRed() } // sin red, un servidor que no contesta no queda marcado como malo
         if (Ajustes.cacheMb > 0) {
             cache = runCatching {
                 SimpleCache(File(app.cacheDir, "video"), LeastRecentlyUsedCacheEvictor(Ajustes.cacheMb * 1024L * 1024L), StandaloneDatabaseProvider(app))
@@ -226,7 +227,7 @@ object Reproductor {
             // Pausa que llega de afuera (audífonos, aviso, pantalla de bloqueo) mientras carga: también se respeta.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (cargando) quiereSonar = playWhenReady }
             override fun onPlayerError(e: PlaybackException) {
-                android.util.Log.w("MochiTube", "Error del reproductor", e)
+                android.util.Log.w("MochiTube", "Error del reproductor: ${Fallas.causa(e)}")
                 reintentarOFallar(e)
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) = aplicarVolumenEstable()
@@ -292,7 +293,7 @@ object Reproductor {
     }
 
     /** Calidad máxima, audio original o del teléfono y subtítulos según Ajustes. */
-    fun aplicarPreferencias() {
+    fun aplicarPreferencias(tambienSubtitulos: Boolean = true) {
         val p = player ?: return
         // Con datos móviles (red medida) vale el tope de datos, si se eligió uno.
         val h = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
@@ -304,7 +305,7 @@ object Reproductor {
             setMaxVideoBitrate(if (conSabr) topeSabr else Int.MAX_VALUE)
             if (Ajustes.audioOriginal) { setPreferredAudioLanguages(); setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN) }
             else { setPreferredAudioLanguage(Locale.getDefault().language); setPreferredAudioRoleFlags(0) }
-            setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos)
+            if (tambienSubtitulos) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos)
             setPreferredTextLanguage(Locale.getDefault().language)
             setSelectUndeterminedTextLanguage(true)
         }.build()
@@ -342,7 +343,7 @@ object Reproductor {
                 setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1.5f, 0f))
                 enabled = true
             }
-        }.onFailure { android.util.Log.w("MochiTube", "Volumen estable no disponible", it) }.getOrNull()
+        }.onFailure { android.util.Log.w("MochiTube", "Volumen estable no disponible: ${Fallas.causa(it)}") }.getOrNull()
     }
 
     // ---------- Abrir videos ----------
@@ -399,7 +400,8 @@ object Reproductor {
         Sesion.alAbrir(videoId)
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
-        cargar(videoId, inicioPedido)
+        olvidarSabr()
+        cargar(videoId, inicioPedido, nuevo = true)
     }
 
     /** Abierto desde un enlace, el video no trae título ni canal: se completan cuando llega la ficha. */
@@ -414,6 +416,7 @@ object Reproductor {
     fun reintentar() {
         val a = actual ?: return
         error = null; reintentos = 0; quiereSonar = true
+        olvidarSabr()
         cargar(a.videoId, posicionDe(a.videoId))
     }
 
@@ -430,23 +433,28 @@ object Reproductor {
     /** YouTube pidió renovar la sesión de este video: se le hace caso una sola vez. */
     private var renovado: String? = null
     private var topeSabr = Int.MAX_VALUE
+    /** Por video: cuántas veces se bajó la calidad y cuántas se volvió a cargar. */
     private var bajadasSabr = 0
+    private var recargasSabr = 0
     /** Medios segundos seguidos esperando datos, y sonando sin cortes. */
     private var esperaSabr = 0
     private var sonadoSabr = 0
 
+    private fun olvidarSabr() { sinSabr = null; renovado = null; bajadasSabr = 0; recargasSabr = 0; topeSabr = Int.MAX_VALUE }
+
     private fun sirveSabr(videoId: String, info: MediaItemFormatInfo) =
         Ajustes.sabr && sinSabr != videoId && !info.isLive && !info.isUnplayable && !info.containsDashFormats() && FuenteSabr.sirve(info)
 
-    /** Con otra vía que suene bien, cambia a esa desde el mismo minuto. Devuelve false si no era SABR. */
+    /** Con otra vía que suene bien, cambia a esa desde el mismo minuto. Devuelve false si no era SABR o si lo que falta es internet. */
     private fun dejarSabr(motivo: String, e: Throwable? = null): Boolean {
         val id = actual?.videoId ?: return false
-        if (!conSabr) return false
+        if (!conSabr || !hayRed()) return false
         android.util.Log.w("MochiTube", "SABR falló a los ${sonadoSabr / 2} s ($motivo)")
-        // Si venía sonando bien hace rato (la sesión vence cada unas 6 horas), se pide otra; si no, por el camino de siempre.
+        if (sonadoSabr >= 1_200) recargasSabr = 0 // diez minutos sin problemas: es otra falla
+        // Si venía sonando bien (la sesión vence cada unas 6 horas), se carga otra vez, dos veces como mucho; si no, por el camino de siempre.
         val renovar = generateSequence(e) { it.cause }.take(8).filterIsInstance<com.mochi.sabr.parser.exceptions.SabrReloadPlayerError>().firstOrNull()
         if (renovar != null && renovado != id) { renovado = id; Yt.renovarSesion(id, renovar.reloadPlaybackToken) }
-        else if (sonadoSabr < 120) { sinSabr = id; Yt.probarOtroCliente() }
+        else if (sonadoSabr < 120 || recargasSabr++ >= 2) { sinSabr = id; Yt.probarOtroCliente() }
         quiereSonar = player?.playWhenReady ?: true
         cargar(id, posicionDe(id))
         return true
@@ -456,19 +464,30 @@ object Reproductor {
     private fun cuidarSabr(p: ExoPlayer) {
         if (!conSabr || cargando || !p.playWhenReady) return
         if (p.isPlaying) { esperaSabr = 0; sonadoSabr++; return }
-        if (p.playbackState != Player.STATE_BUFFERING) return
+        if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) return // sin red no es culpa del formato: se espera a que vuelva
         esperaSabr++
         if (esperaSabr >= 30) { dejarSabr("15 s sin datos"); return }
         val aMano = p.trackSelectionParameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }
-        if (esperaSabr == 8 && sonadoSabr > 0 && bajadasSabr < 3 && !aMano) {
-            val ahora = p.videoFormat?.bitrate?.takeIf { it > 0 } ?: return
+        if ((esperaSabr == 8 || esperaSabr == 18) && bajadasSabr < 3 && !aMano) {
+            val ahora = (p.videoFormat ?: elegido(p))?.bitrate?.takeIf { it > 0 } ?: return
             bajadasSabr++; topeSabr = (ahora * 0.6).toInt().coerceAtLeast(300_000)
             android.util.Log.i("MochiTube", "SABR: baja la calidad")
             p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoBitrate(topeSabr).build()
         }
     }
 
-    private fun cargar(videoId: String, inicioMs: Long = 0L) {
+    /** La calidad elegida aunque todavía no llegue el primer cuadro. */
+    private fun elegido(p: ExoPlayer) = p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+        ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
+
+    /** Hay una red con salida (no se exige que Android la haya «validado»: con un bloqueador de avisos en casa nunca lo hace). */
+    private fun hayRed(): Boolean = runCatching {
+        val c = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        c.getNetworkCapabilities(c.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
+    /** [nuevo]: recién abierto. Al volver a cargar el mismo se respetan los subtítulos que pusiste a mano. */
+    private fun cargar(videoId: String, inicioMs: Long = 0L, nuevo: Boolean = false) {
         val partio = android.os.SystemClock.elapsedRealtime()
         carga?.cancel()
         conSabr = false
@@ -476,7 +495,7 @@ object Reproductor {
         player?.stop()
         val p = asegurarPlayer(rearmar = true)
         p.playWhenReady = quiereSonar
-        aplicarPreferencias() // el tope de un Short no es el de un video normal
+        aplicarPreferencias(tambienSubtitulos = nuevo) // el tope de un Short no es el de un video normal
         // Short ya preparado por el gestor de precarga: arranca al instante (sin pedir nada).
         val preparado = if (esShort) fuentesPrecarga[videoId]?.let { item -> runCatching { precargador?.getMediaSource(item) }.getOrNull() } else null
         if (preparado != null) {
@@ -485,7 +504,7 @@ object Reproductor {
             p.setPlaybackSpeed(1f)
             p.prepare(); p.playWhenReady = true
             cargando = false
-            android.util.Log.i("MochiTube", "Short $videoId desde la precarga")
+            android.util.Log.i("MochiTube", "Short desde la precarga")
             vigilar()
             return
         }
@@ -511,7 +530,7 @@ object Reproductor {
             info?.let { if (!it.isLive && !it.isUnplayable) Ajustes.contarVideo(it.containsSabrFormats() && !it.containsDashFormats()) }
             val usaSabr = info?.let { sirveSabr(videoId, it) } == true
             val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr) } }
-                .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente", e) }.getOrNull() }
+                .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente: ${Fallas.causa(e)}") }.getOrNull() }
             ensureActive()
             if (fuente == null && usaSabr) { sinSabr = videoId; Yt.probarOtroCliente(); cargar(videoId, inicioMs); return@launch }
             if (fuente == null) {
@@ -535,11 +554,11 @@ object Reproductor {
             val vivo = info?.isLive == true
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
-            conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0; bajadasSabr = 0
-            // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta.
-            topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
+            conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0
+            // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta. Si ya hubo que bajar, se queda abajo.
+            if (bajadasSabr == 0) topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
                 .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()
-            aplicarPreferencias()
+            aplicarPreferencias(tambienSubtitulos = false)
             android.util.Log.i("MochiTube", "Fuente lista en ${android.os.SystemClock.elapsedRealtime() - partio} ms (sabr=$usaSabr)")
             if (!vivo && inicioMs > 0) p.setMediaSource(fuente, inicioMs) else p.setMediaSource(fuente)
             // En directos no se toca la velocidad: la ajusta ExoPlayer para mantenerse cerca del vivo.
@@ -564,7 +583,7 @@ object Reproductor {
     }
 
     private fun registrar(videoId: String, info: MediaItemFormatInfo?) {
-        android.util.Log.i("MochiTube", "Formatos $videoId: " + (info?.let {
+        android.util.Log.i("MochiTube", "Formatos: " + (info?.let {
             "cliente=${it.clientInfo?.clientName} dash=${it.containsDashFormats()} sabr=${it.containsSabrFormats()} hls=${it.containsHlsUrl()} " +
                 "url=${it.containsUrlFormats()} hlsExt=${it.hasExtendedHlsFormats()} dashUrl=${it.containsDashUrl()} live=${it.isLive} injugable=${it.isUnplayable} motivo=${it.playabilityReason}"
         } ?: "sin respuesta"))
@@ -673,7 +692,7 @@ object Reproductor {
                 fuentesPrecarga[id] = fuente.mediaItem
                 rangoPrecarga[id] = rango
                 runCatching { gestor.add(fuente, rango); gestor.invalidate() }
-                android.util.Log.i("MochiTube", "Short $id preparado (posición $rango)")
+                android.util.Log.i("MochiTube", "Short preparado (posición $rango)")
             }
         }
     }
@@ -708,9 +727,9 @@ object Reproductor {
             val largo = f.clen?.toLongOrNull()?.let { minOf(it, bytes) } ?: bytes
             val spec = androidx.media3.datasource.DataSpec.Builder().setUri(Uri.parse(f.url)).setPosition(0).setLength(largo).build()
             runCatching { androidx.media3.datasource.cache.CacheWriter(ds, spec, null, null).cache() }
-                .onFailure { android.util.Log.i("MochiTube", "Precarga: no se pudo guardar ${f.iTag}: ${it.message}") }
+                .onFailure { android.util.Log.i("MochiTube", "Precarga: no se pudo guardar ${f.iTag}: ${Fallas.causa(it)}") }
         }
-        android.util.Log.i("MochiTube", "Precarga lista ${info.videoId}: video ${video?.iTag} audio ${audio?.iTag}")
+        android.util.Log.i("MochiTube", "Precarga lista: video ${video?.iTag} audio ${audio?.iTag}")
     }
 
     /**
@@ -763,7 +782,7 @@ object Reproductor {
                 // Si el arreglo de pistas rompiera el MPD, se usa el original (mejor sin nombres que sin video).
                 val manifest = runCatching {
                     DashManifestParser().parse(base, Pistas.arreglarMpd(mpd, info.subtitles.orEmpty(), sinHdr).byteInputStream())
-                }.onFailure { android.util.Log.w("MochiTube", "MPD arreglado no anduvo, uso el original", it) }
+                }.onFailure { android.util.Log.w("MochiTube", "MPD arreglado no anduvo, uso el original: ${Fallas.causa(it)}") }
                     .getOrElse { DashManifestParser().parse(base, mpd.byteInputStream()) }
                 DashMediaSource.Factory(DefaultDashChunkSource.Factory(datos), null)
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())

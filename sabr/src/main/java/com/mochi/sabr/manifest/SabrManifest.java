@@ -406,7 +406,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         try {
             refresher.refresh(reloadPlaybackToken, session -> onSessionRefreshed(refreshedSessionId, session));
         } catch (RuntimeException e) {
-            Log.e(TAG, "Session refresh failed to start: %s", e.getMessage());
+            Log.e(TAG, "Session refresh failed to start: %s", Log.why(e));
             onSessionRefreshed(refreshedSessionId, null);
         }
 
@@ -470,7 +470,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
 
         for (SabrStream sabrStream : sabrStreams.values()) {
             if (!sabrStream.acceptsUrl(session.serverAbrStreamingUrl)) {
-                return "of another broadcast";
+                return "of another broadcast or server";
             }
 
             for (FormatId formatId : sabrStream.getFormatSelector().formatIds) {

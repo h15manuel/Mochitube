@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 
 import com.mochi.sabr.manifest.SabrManifestParser;
 import com.mochi.sabr.parser.misc.EnabledTrackTypes;
+import com.mochi.sabr.parser.ump.UMPPart;
 import com.mochi.sabr.parser.ump.UMPPartId;
 import com.mochi.sabr.protos.misc.FormatId;
 import com.mochi.sabr.protos.videostreaming.ClientAbrState;
@@ -147,6 +148,10 @@ public final class SabrLiveHeadProtocol {
     }
 
     private static byte[] readPart(DataInputStream input, int size) throws IOException {
+        if (size < 0 || size > UMPPart.MAX_CONTROL_SIZE) {
+            throw new IOException("Broken UMP part of size " + size);
+        }
+
         byte[] data = new byte[size];
         input.readFully(data);
         return data;

@@ -594,7 +594,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                     parseLength(getResponseHeader(chunk, "Content-Length")), chunk.bytesLoaded());
         }
 
-        Log.e(TAG, "Chunk load failed: " + e.getMessage());
+        Log.e(TAG, "Chunk load failed: " + Log.why(e));
 
         // FIX: the server asks for the player response again, e.g. as the session expires about 6 h into a video. The chunk is
         // loaded again with a new session, swapped in while the player plays what it buffered (see SabrManifest#requestSessionRefresh).
@@ -620,7 +620,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         // LoadErrorHandlingPolicy, which fails the load: the app reloads the video with the token.
         if (cause instanceof SabrReloadPlayerError || cause instanceof SabrBackoffError || cause instanceof PoTokenError
                 || cause instanceof SabrProtocolError) {
-            Log.e(TAG, "SABR control signal, letting the error policy decide: " + cause.getMessage());
+            Log.e(TAG, "SABR control signal, letting the error policy decide: " + Log.why(cause));
             return false;
         }
 

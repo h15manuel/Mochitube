@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import androidx.media3.extractor.ExtractorInput;
+import com.mochi.sabr.GoogleVideoHosts;
 import com.mochi.sabr.parser.exceptions.BrokenPartError;
 import com.mochi.sabr.parser.exceptions.BrokenResponseError;
 import com.mochi.sabr.parser.exceptions.MediaSegmentMismatchError;
@@ -615,7 +616,7 @@ public class SabrStream {
 
         Log.d(TAG, "Process SabrRedirect: %s", sabrRedirect);
 
-        if (!sabrRedirect.hasRedirectUrl()) {
+        if (!sabrRedirect.hasRedirectUrl() || !GoogleVideoHosts.isTrusted(sabrRedirect.getRedirectUrl())) {
             Log.d(TAG, "Server requested to redirect to an invalid URL");
             return;
         }
@@ -629,7 +630,7 @@ public class SabrStream {
                 listener.onRedirect(fromUrl, this.url);
             } catch (RuntimeException e) {
                 // The stream goes on without it
-                Log.e(TAG, "Redirect listener failed: %s", e.getMessage());
+                Log.e(TAG, "Redirect listener failed: %s", Log.why(e));
             }
         }
     }
@@ -888,9 +889,13 @@ public class SabrStream {
     }
 
     /**
-     * Whether the stream can go on at the URL: not a live stream's of another broadcast, which it would have to start again at
+     * Whether the stream can go on at the URL: one of YouTube's media servers, and not a live stream's of another broadcast, which it would have to start again at
      */
     public boolean acceptsUrl(@Nullable String url) {
+        if (!GoogleVideoHosts.isTrusted(url)) {
+            return false;
+        }
+
         if (!processor.isLive() || this.url == null) {
             return true;
         }
@@ -901,6 +906,9 @@ public class SabrStream {
     private void setUrl(String url) {
         Log.d(TAG, "New URL"); // never logged: it is signed
         UrlQueryString newQueryString = UrlQueryStringFactory.parse(url);
+        if (!GoogleVideoHosts.isTrusted(url)) {
+            throw new SabrStreamError("Not a media server of YouTube");
+        }
         if (!acceptsUrl(url)) {
             String bc = UrlQueryStringFactory.parse(this.url).get("id");
             throw new SabrStreamError(String.format("Broadcast ID changed from %s to %s. The download will need to be restarted.", bc, newQueryString.get("id")));

@@ -152,7 +152,7 @@ object Yt {
     suspend fun buscar(q: String, opciones: Int): List<Fila> =
         if (opciones == 0) buscar(q) else io {
             val g = runCatching { sm.contentService.getSearch(q, opciones) }
-                .onFailure { android.util.Log.w("MochiTube", "Búsqueda filtrada ($opciones) falló", it) }.getOrNull()
+                .onFailure { android.util.Log.w("MochiTube", "Búsqueda filtrada ($opciones) falló: ${com.mochi.tube.player.Fallas.causa(it)}") }.getOrNull()
             val filas = g.orEmpty().mapNotNull { it.toFila() }
             // Las listas llegan con el ID de su primer video: se marcan como lista para que abran la lista.
             if (opciones == com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.TYPE_PLAYLIST)
@@ -248,15 +248,15 @@ object Yt {
         val r = runCatching {
             Crudo.post(ruta, Puente.consultaTV("\"$campo\":${org.json.JSONObject.quote(params)},\"commentText\":${org.json.JSONObject.quote(texto)}"))
         }.getOrElse { e ->
-            android.util.Log.w("MochiTube", "Comentar: ${e.message} ${(e as? Crudo.Rechazo)?.cuerpo}")
+            android.util.Log.w("MochiTube", "Comentar: ${com.mochi.tube.player.Fallas.causa(e)} ${(e as? Crudo.Rechazo)?.codigo ?: ""}")
             return@io if (padre != null) "YouTube no dejó responder desde esta cuenta. Prueba con un comentario normal."
             else "No se pudo publicar. Prueba de nuevo."
         }
         // YouTube contesta 200 también cuando no publica: hay que mirar qué dice.
         val texto200 = r.toString()
-        android.util.Log.i("MochiTube", "Comentar: " + texto200.take(300))
         val error = Crudo.buscar(r, "showErrorAction") ?: Crudo.buscar(r, "errorMessage")
         val ok = texto200.contains("STATUS_SUCCEEDED") || texto200.contains("createCommentAction") || texto200.contains("createCommentReplyAction")
+        android.util.Log.i("MochiTube", "Comentar: ${if (error == null && ok) "publicado" else "no publicado"}")
         if (error != null || !ok) (error as? org.json.JSONObject)?.let { Crudo.texto(Crudo.buscar(it, "text") as? org.json.JSONObject).ifEmpty { null } }
             ?: "YouTube no publicó el comentario."
         else null

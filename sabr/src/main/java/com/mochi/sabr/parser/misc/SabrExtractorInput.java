@@ -175,17 +175,23 @@ public final class SabrExtractorInput implements ExtractorInput {
             byte[] target,
             int offset,
             int length,
-            boolean allowEndOfInput) {
-        throwShouldNotBeCalled();
-        return false;
+            boolean allowEndOfInput) throws IOException {
+        fetchData();
+
+        // Media3's MP4 extractor peeks 8 bytes at a "meta" box. Only within the part: nothing asks for more.
+        if (data == null || getRemaining() < length) {
+            throwShouldNotBeCalled();
+        }
+
+        return data.data.peekFully(target, offset, length, allowEndOfInput);
     }
 
     @Override
     public void peekFully(
             byte[] target,
             int offset,
-            int length) {
-        throwShouldNotBeCalled();
+            int length) throws IOException {
+        peekFully(target, offset, length, false);
     }
 
     @Override
@@ -203,7 +209,9 @@ public final class SabrExtractorInput implements ExtractorInput {
 
     @Override
     public void resetPeekPosition() {
-        // Nothing is ever peeked: the peek position is the read position
+        if (data != null) {
+            data.data.resetPeekPosition();
+        }
     }
 
     @Override

@@ -109,6 +109,17 @@ public final class GoogleVideoHosts {
                 && equals(getQueryParameter(uri.getRawQuery(), "lsig"), getQueryParameter(otherUri.getRawQuery(), "lsig"));
     }
 
+    /**
+     * Whether the URL is of YouTube's media servers: the only ones that may get the session's tokens
+     */
+    public static boolean isTrusted(@Nullable String url) {
+        URI uri = parse(url);
+        String host = uri != null ? uri.getHost() : null;
+
+        return host != null && "https".equalsIgnoreCase(uri.getScheme()) && uri.getRawUserInfo() == null
+                && host.toLowerCase(java.util.Locale.ROOT).endsWith(GOOGLEVIDEO_SUFFIX);
+    }
+
     public static @Nullable String getHost(@Nullable String url) {
         URI uri = parse(url);
 

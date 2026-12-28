@@ -183,7 +183,7 @@ object ChatVivo {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.w("MochiTube", "Chat: ${e.message} ${(e as? Crudo.Rechazo)?.cuerpo?.take(200) ?: ""}")
+                android.util.Log.w("MochiTube", "Chat: ${com.mochi.tube.player.Fallas.causa(e)} ${(e as? Crudo.Rechazo)?.codigo ?: ""}")
                 fallos++
                 error = "Chat desconectado. Reintentando…"
                 if (fallos > 3) { cont = null; enTodos = false }
