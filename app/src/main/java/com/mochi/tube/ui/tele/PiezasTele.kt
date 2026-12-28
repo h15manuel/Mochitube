@@ -252,6 +252,12 @@ fun FilaDe(titulo: String, videos: List<Video>, tamano: Tamano = Tamano.NORMAL, 
 @Composable
 private fun TarjetaShortTele(v: Video, modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
+    val enfocado by source.collectIsFocusedAsState()
+    LaunchedEffect(enfocado, v.id) {
+        if (!enfocado) return@LaunchedEffect
+        kotlinx.coroutines.delay(500) // si vas de pasada, no se pide nada
+        v.id?.let { com.mochi.tube.player.Reproductor.adelantar(it) }
+    }
     Box(modifier.width(148.dp).aspectRatio(9f / 16f).tarjeta(v, source, onClick).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
         RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = 480, vacio = Pal.CardStrong)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Pal.Bg)))

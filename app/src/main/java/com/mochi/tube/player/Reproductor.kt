@@ -632,7 +632,24 @@ object Reproductor {
     private var ultimoVideo: androidx.media3.common.Format? = null
     private var ultimoAudio: androidx.media3.common.Format? = null
 
-    private suspend fun formatosUnoAUno(videoId: String): MediaItemFormatInfo? = motorLibre.withLock { Yt.formatos(videoId) }
+    /** Si otro pedido del mismo video estaba en camino, al terminar se usa lo que trajo. */
+    private suspend fun formatosUnoAUno(videoId: String): MediaItemFormatInfo? = motorLibre.withLock { tomarPrecargado(videoId) ?: Yt.formatos(videoId) }
+
+    private var asomado: kotlinx.coroutines.Job? = null
+    /** En la tele, la tarjeta en que te detienes: se piden sus datos, que es lo que más demora al abrir. */
+    fun adelantar(id: String) {
+        asomado?.cancel()
+        asomado = scope.launch {
+            if (cargando || id == actual?.videoId || precargados[id]?.let { System.currentTimeMillis() - it.first < 30 * 60_000L } == true) return@launch
+            // Se guarda antes de soltar el motor: si abres el Short a medio pedir, la carga espera y lo encuentra listo.
+            runCatching {
+                motorLibre.withLock {
+                    Yt.formatos(id)?.takeIf { !it.isUnplayable && !it.isLive && (it.containsDashFormats() || sirveSabr(id, it)) }?.let { precargados[id] = System.currentTimeMillis() to it }
+                }
+            }
+            if (precargados.size > 8) precargados.minByOrNull { it.value.first }?.let { precargados.remove(it.key) }
+        }
+    }
 
     private fun tomarPrecargado(videoId: String): MediaItemFormatInfo? {
         val (t, info) = precargados.remove(videoId) ?: return null
