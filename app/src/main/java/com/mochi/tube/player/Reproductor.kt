@@ -330,7 +330,7 @@ object Reproductor {
     /** Lo último que pediste: sonar o quedar en pausa. Cargar y reintentar lo respetan. */
     private var quiereSonar = true
     /** Desde dónde se pidió empezar: si falla antes de sonar, «Reintentar» vuelve ahí y no al principio. */
-    private var inicioPedido = 0L
+    var inicioPedido = 0L; private set
 
     /** Abre un video. Si es el mismo que ya suena, no lo corta. */
     /** Lo que suena es un Short (se repite en bucle y no va al mini reproductor). */

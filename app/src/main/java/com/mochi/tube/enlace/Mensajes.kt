@@ -42,7 +42,15 @@ object Mensajes {
     fun idValido(s: String) = ID.matches(s)
     fun limpio(s: String, max: Int): String = s.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(max)
 
-    fun escribir(o: Orden): ByteArray = when (o) {
+    /** Una cola con títulos largos (japonés, emojis) puede no caber: se acorta hasta que entre en un mensaje. */
+    fun escribir(o: Orden): ByteArray {
+        var b = armar(o)
+        var n = (o as? Orden.Abrir)?.cola?.size ?: 0
+        while (b.size > Canal.MAX_CHICO && n > 0 && o is Orden.Abrir) { n--; b = armar(o.copy(cola = o.cola.take(n))) }
+        return b
+    }
+
+    private fun armar(o: Orden): ByteArray = when (o) {
         is Orden.Abrir -> JSONObject().put("c", "abrir").put("pedido", o.pedido).put("id", o.id).put("ms", o.ms).put("short", o.short).put("sonando", o.sonando)
            .put("cola", JSONArray(o.cola.take(MAX_COLA).map(::video)))
         is Orden.Cancelar -> JSONObject().put("c", "cancelar").put("pedido", o.pedido)

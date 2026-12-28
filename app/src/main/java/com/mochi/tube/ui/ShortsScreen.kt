@@ -153,6 +153,7 @@ fun ShortsScreen(onCanal: (String, String) -> Unit) {
                     snapshotFlow { pager.settledPage }.collect { p ->
                         e.pagina = p
                         val v = e.items.getOrNull(p) ?: return@collect
+                        com.mochi.tube.enlace.Remoto.sonaraAqui()
                         Reproductor.abrir(v.id!!, v.title, v.author, v.thumb, short = true)
                         // Mientras suena este, se preparan los 3 que siguen (y el anterior), así el salto es inmediato.
                         Reproductor.precargarShorts(p, (listOf(p + 1, p + 2, p + 3, p - 1)).mapNotNull { i -> e.items.getOrNull(i)?.id?.let { i to it } })

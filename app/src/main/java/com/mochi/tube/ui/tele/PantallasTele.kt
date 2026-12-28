@@ -263,7 +263,7 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
     var cual by remember { mutableIntStateOf(0) }
     val v = ideas.getOrNull(cual % ideas.size.coerceAtLeast(1))
     val cal = remember { java.util.Calendar.getInstance() }
-    val nombre = Ajustes.apodo.ifBlank { EstadoBiblio.cuenta?.nombre?.substringBefore(' ').orEmpty() }
+    val nombre = Ajustes.apodo.ifBlank { EstadoBiblio.cuenta?.nombre?.substringBefore(' ').orEmpty().replaceFirstChar { it.uppercase() } }
     val (hola, frase) = saludo(cal.get(java.util.Calendar.HOUR_OF_DAY), nombre)
     val fecha = remember { java.text.SimpleDateFormat("EEEE d 'de' MMMM", java.util.Locale("es", "CL")).format(cal.time).replaceFirstChar { it.uppercase() } }
     Box(Modifier.fillMaxWidth().height(392.dp)) {
@@ -271,10 +271,10 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.18f to Color.Black.copy(alpha = 0.25f), 0.5f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.06f), 0.62f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }, grande = true) { b -> EstadoTele.tinte = Color(tonoLimpio(colorDe(b).toArgb())) }
-        Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 470.dp)) {
+        Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 450.dp)) {
             Text(fecha, color = Pal.MutedImagen, fontSize = Letra.Detalle)
             Text(hola, style = MaterialTheme.typography.headlineSmall)
             Text(frase, color = Pal.MutedImagen, fontSize = Letra.Detalle)

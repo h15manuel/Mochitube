@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
 
     private fun abrirVideo(id: String, titulo: String, autor: String, thumb: String?, inicioMs: Long = 0L, abrirHoja: Boolean = true) {
         // Con la tele tomada, lo que tocas en el celular se abre allá.
-        if (com.mochi.tube.enlace.Remoto.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO) { com.mochi.tube.enlace.Remoto.abrir(id, inicioMs, false); return }
+        if (com.mochi.tube.enlace.Remoto.fase != com.mochi.tube.enlace.Remoto.Fase.LOCAL) { com.mochi.tube.enlace.Remoto.abrir(id, inicioMs, false); return }
         Reproductor.abrir(id, titulo, autor, thumb ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", inicioMs = inicioMs)
         if (tab == Tab.SHORTS) tab = Tab.INICIO
         if (abrirHoja) videoAbierto = true

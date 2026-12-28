@@ -55,7 +55,7 @@ internal class Cercanos(context: Context, private val yo: () -> String, private 
             override fun onStartDiscoveryFailed(t: String, e: Int) { if (busqueda === this) busqueda = null }
             override fun onStopDiscoveryFailed(t: String, e: Int) {}
             override fun onServiceFound(i: NsdServiceInfo) { hilo.post { if (busqueda != null) { porMirar.addLast(i); mirar() } } }
-            override fun onServiceLost(i: NsdServiceInfo) { idDe(i)?.let(seFue) }
+            override fun onServiceLost(i: NsdServiceInfo) { idDe(i)?.let { id -> hilo.post { seFue(id) } } }
         }
         busqueda = l
         intentar { nsd.discoverServices(TIPO, NsdManager.PROTOCOL_DNS_SD, l) }.onFailure { busqueda = null }
@@ -78,7 +78,10 @@ internal class Cercanos(context: Context, private val yo: () -> String, private 
                     val host = (x.host as? Inet4Address)?.takeIf(::deLaCasa)?.hostAddress
                     val dato = { k: String -> x.attributes[k]?.let { String(it) } }
                     val id = dato("id")?.takeIf(Saludo::idValido) ?: idDe(x)
-                    if (host != null && id != null && id != yo() && x.port in 1..65535) visto(Cercano(id, host, x.port, dato("n")?.let(::limpio), dato("t") == "1"))
+                    if (host != null && id != null && id != yo() && x.port in 1..65535) {
+                        val c = Cercano(id, host, x.port, dato("n")?.let(::limpio), dato("t") == "1")
+                        hilo.post { visto(c) }
+                    }
                     listo()
                 }
             })

@@ -63,7 +63,7 @@ object Dispositivos {
     var recien by mutableStateOf<String?>(null); private set
 
     @Volatile private var servidor: ServerSocket? = null
-    @Volatile private var aLaVista = false
+    @Volatile internal var aLaVista = false; private set
     @Volatile private var respuesta: CompletableDeferred<Boolean>? = null
     private var ventana: Job? = null
     private var apagado: Job? = null
@@ -202,12 +202,13 @@ object Dispositivos {
         }
     }
 
-    private suspend fun acordar(s: Socket, id: String, a: Saludo.Acuerdo, host: String, puerto: Int) {
+    private suspend fun acordar(s: Socket, id: String, a: Saludo.Acuerdo, host: String, puerto: Int, portero: Job? = null) {
         val mia = CompletableDeferred<Boolean>()
         synchronized(this) { if (respuesta?.isActive == true) throw Rechazo(Saludo.OCUPADO); respuesta = mia }
         try {
             a.canal.mandar(JSONObject().put("nombre", nombre).put("tele", Aparato.esTele).toString().toByteArray())
             val el = JSONObject(String(a.canal.recibir()))
+            portero?.cancel() // hasta aquí tenía 15 segundos: quien se queda callado no bloquea a los demás
             val suNombre = Cercanos.limpio(el.getString("nombre")); val esTele = el.getBoolean("tele")
             if (esTele == Aparato.esTele) { aviso = "Conecta un celular con una tele"; return }
             vinculo = Vinculo(a.numero, suNombre)
@@ -252,8 +253,9 @@ object Dispositivos {
         while (true) {
             val c = try { s.accept() } catch (e: java.io.IOException) { return }
             val de = c.inetAddress.hostAddress.orEmpty()
-            // Topes: solo la red de la casa, 6 conexiones en total y 2 sin identificar por dirección.
-            if (!Cercanos.deLaCasa(c.inetAddress) || abiertas.size >= 6 || (sinIdentificar[de] ?: 0) >= 2) { runCatching { c.close() }; continue }
+            // Topes: solo la red de la casa, 8 conexiones, 4 sin identificar en total y 2 por dirección (así siempre
+            // queda lugar para un celular ya conectado).
+            if (!Cercanos.deLaCasa(c.inetAddress) || abiertas.size >= 8 || sinIdentificar.values.sum() >= 4 || (sinIdentificar[de] ?: 0) >= 2) { runCatching { c.close() }; continue }
             abiertas[c] = ""; sinIdentificar.merge(de, 1, Int::plus)
             alcance.launch {
                 var identificado = false
@@ -276,7 +278,7 @@ object Dispositivos {
                 else Saludo.BIEN
             }
             when (e) {
-                is Saludo.Entrada.Nuevo -> { portero.cancel(); acordar(c, e.id, e.acuerdo, c.inetAddress.hostAddress ?: return, 0) }
+                is Saludo.Entrada.Nuevo -> acordar(c, e.id, e.acuerdo, c.inetAddress.hostAddress ?: return, 0, portero)
                 is Saludo.Entrada.Conocido -> {
                     val primero = Mensajes.orden(e.canal.recibir())   // si no tiene la clave, falla aquí
                     portero.cancel(); identificado()

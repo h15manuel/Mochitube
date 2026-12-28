@@ -81,6 +81,7 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
             if (rem.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO && v.id != null && !v.shorts) FilaMenuVideo(com.mochi.diseno.AppIcons.Tv, "Agregar a la cola de la tele") {
                 rem.agregar(v.id, v.title, v.author); cerrar(); toast(ctx, "Agregado a la cola de la tele")
             }
+            if (rem.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO && v.id != null && !v.shorts) FilaMenuVideo(AppIcons.Play, "Ver en este celular") { cerrar(); rem.soltarEnPausa(); onOpen(v) }
             FilaMenuVideo(AppIcons.Reloj, "Guardar en Ver más tarde") {
                 val id = v.id ?: return@FilaMenuVideo
                 cerrar()

@@ -100,7 +100,7 @@ class EnlaceTest {
     }
 
     @Test fun laColaMasLargaCabeEnUnMensaje() {
-        val larga = List(Mensajes.MAX_COLA) { EnCola("dQw4w9WgXcQ", "ñ".repeat(200), "ñ".repeat(200)) }
+        val larga = List(Mensajes.MAX_COLA) { EnCola("dQw4w9WgXcQ", "進".repeat(200), "撃".repeat(200)) }
         assertTrue(Mensajes.escribir(Orden.Abrir(pedido, "dQw4w9WgXcQ", 0, false, true, larga)).size <= Canal.MAX_CHICO)
     }
 }

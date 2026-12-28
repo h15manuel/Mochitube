@@ -37,55 +37,82 @@ object Remoto {
     private var envio: Job? = null
     private var ordenes = Channel<Orden>(Channel.UNLIMITED)
     private var ultimoAviso = 0L
+    private var pedidoEnCurso = ""
+    private var rechazos = 0
 
     // ---------- Ver en la tele ----------
 
-    /** Manda a [t] lo que suena aquí, desde el minuto en que va. */
+    /** Manda a [t] lo que suena aquí, desde el minuto en que va. Tocarlo dos veces seguidas no manda dos. */
     fun verEnTele(t: Vinculado) {
+        if (fase == Fase.ENVIANDO && tele?.id == t.id) return
         val a = Reproductor.actual ?: return
-        val p = Reproductor.player
-        val sonaba = Reproductor.reproduciendo || Reproductor.cargando
-        val vivo = p?.isCurrentMediaItemLive == true
+        val r = Reproductor
+        // Mientras un video carga, el reproductor todavía tiene el anterior: su minuto no sirve.
+        val mio = r.player?.takeIf { it.currentMediaItem?.mediaId == a.videoId }
+        val sonaba = r.reproduciendo || r.cargando || r.terminado
+        val desdeCero = r.terminado || r.esShort || mio?.isCurrentMediaItemLive == true
         // Si ya había terminado, sigue el próximo (o el mismo desde el principio).
-        val sigue = if (Reproductor.terminado) Sesion.siguiente else null
+        val sigue = if (r.terminado) Sesion.siguiente else null
+        val ms = if (desdeCero) 0 else mio?.currentPosition?.takeIf { it > 0 } ?: r.inicioPedido
         Sesion.cancelarCuenta()
-        mandar(t, sigue?.id ?: a.videoId, if (vivo || Reproductor.terminado || Reproductor.esShort) 0 else p?.currentPosition ?: 0, Reproductor.esShort, sonaba || Reproductor.terminado, desdeAqui = true)
+        mandar(t, sigue?.id ?: a.videoId, ms, r.esShort && sigue == null, sonaba)
     }
 
     /** Estando con la tele, un video que tocas en el celular va a la tele. */
-    fun abrir(id: String, ms: Long, short: Boolean) { tele?.let { mandar(it, id, ms, short, true, desdeAqui = false) } }
+    fun abrir(id: String, ms: Long, short: Boolean) { tele?.let { mandar(it, id, ms, short, true) } }
 
-    private fun mandar(t: Vinculado, id: String, ms: Long, short: Boolean, sonando: Boolean, desdeAqui: Boolean) {
+    private fun mandar(t: Vinculado, id: String, ms: Long, short: Boolean, sonando: Boolean) {
         val nuevo = Orden.Abrir(Saludo.idNuevo(), id, ms, short, sonando, cola(id))
+        if (fase == Fase.LOCAL || tele?.id != t.id) {
+            // Cambiar de tele: la anterior se pausa, para que no queden sonando las dos.
+            if (fase != Fase.LOCAL) soltarEnPausa() else soltar()
+            tele = t; fase = Fase.ENVIANDO; conectar(t)
+        }
         envio?.cancel()
-        val antes = fase
-        if (antes == Fase.LOCAL) { tele = t; fase = Fase.ENVIANDO; estado = EstadoRemoto(); conectar(t) }
+        pedidoEnCurso = nuevo.pedido
         envio = scope.launch {
             ordenes.trySend(nuevo)
             val ok = withTimeoutOrNull(30_000) {
-                while (true) {
+                var r: String? = null
+                while (r == null) {
                     val e = estado
-                    if (e.pedido == nuevo.pedido && e.error.isNotEmpty()) return@withTimeoutOrNull e.error
-                    if (e.pedido == nuevo.pedido && e.id == id && e.listo && (e.sonando || !sonando)) return@withTimeoutOrNull ""
-                    delay(150)
+                    if (e.pedido == nuevo.pedido && e.error.isNotEmpty()) r = e.error
+                    else if (e.pedido == nuevo.pedido && e.id == id && e.listo && (e.sonando || !sonando)) r = ""
+                    else delay(150)
                 }
-                @Suppress("UNREACHABLE_CODE") ""
+                r
             }
             if (ok == "") {
-                if (desdeAqui) {
-                    // El celular siguió sonando mientras la tele cargaba: se empareja el minuto.
-                    val aqui = Reproductor.player?.currentPosition ?: 0
-                    if (!short && !estado.vivo && Reproductor.actual?.videoId == id && kotlin.math.abs(aqui - estado.ms) > 3_000) ordenes.trySend(Orden.Ir(aqui))
+                if (fase == Fase.ENVIANDO) {
+                    // El celular siguió sonando mientras la tele cargaba: se empareja el minuto y recién ahora se calla.
+                    val p = Reproductor.player
+                    if (!short && sonando && !estado.vivo && Reproductor.actual?.videoId == id && p?.currentMediaItem?.mediaId == id && kotlin.math.abs(p.currentPosition - estado.ms) > 3_000)
+                        ordenes.trySend(Orden.Ir(p.currentPosition))
                     Reproductor.cerrar()
                 }
                 fase = Fase.REMOTO
             } else {
                 ordenes.trySend(Orden.Cancelar(nuevo.pedido))
                 aviso = if (ok.isNullOrEmpty()) "La tele no respondió. ¿Está abierto Mochi Tube en la tele?" else "En la tele: $ok"
-                if (antes == Fase.LOCAL) { delay(400); soltar() }
+                if (fase == Fase.ENVIANDO) despuesDe { }
             }
         }
     }
+
+    /** Da un momento para que salga lo último que se pidió y suelta la tele. */
+    private fun despuesDe(antes: () -> Unit) { antes(); val este = hilo; scope.launch { delay(400); if (hilo === este) soltar() } }
+
+    /** Algo va a sonar en el celular (un Short): se cancela el envío o se pausa la tele, para que no suenen los dos. */
+    fun sonaraAqui() {
+        when (fase) {
+            Fase.LOCAL -> {}
+            Fase.ENVIANDO -> desconectar()
+            Fase.REMOTO -> if (estado.sonando) pedir(Orden.Sonar(false))
+        }
+    }
+
+    /** «Ver en este celular»: la tele queda en pausa y el celular vuelve a lo suyo. */
+    fun soltarEnPausa() { pedir(Orden.Sonar(false)); envio?.cancel(); val cola = ordenes; val h = hilo; hilo = null; soltar(cerrarCola = false); scope.launch { delay(400); h?.cancel(); cola.close() } }
 
     private fun cola(id: String): List<EnCola> {
         val lista = Cola.videos.dropWhile { it.id != id }.drop(1)
@@ -106,6 +133,7 @@ object Remoto {
 
     /** Trae el video al celular: la tele se pausa y se cierra recién cuando aquí ya suena. */
     fun traer() {
+        if (fase == Fase.ENVIANDO) { desconectar(); return } // todavía suena aquí: basta con cancelar el envío
         val e = estado
         if (!Mensajes.idValido(e.id)) { desconectar(); return }
         envio?.cancel()
@@ -118,16 +146,19 @@ object Remoto {
             val ok = withTimeoutOrNull(25_000) { while (!Reproductor.reproduciendo) { if (Reproductor.error != null) return@withTimeoutOrNull false; delay(200) }; true } == true
             if (ok) ordenes.trySend(Orden.Cerrar) else aviso = "No pude abrirlo aquí. En la tele quedó en pausa"
             if (ok && !habia) aviso = "No pude avisarle a la tele: puede que siga sonando"
-            delay(400); soltar()
+            despuesDe { }
         }
     }
 
-    /** Deja la tele como está y el celular vuelve a lo suyo. */
-    fun desconectar() { envio?.cancel(); soltar() }
+    /** Deja la tele como está y el celular vuelve a lo suyo. Si todavía se estaba enviando, se cancela en la tele. */
+    fun desconectar() {
+        envio?.cancel()
+        if (fase == Fase.ENVIANDO) despuesDe { ordenes.trySend(Orden.Cancelar(pedidoEnCurso)); fase = Fase.LOCAL } else soltar()
+    }
 
-    private fun soltar() {
-        hilo?.cancel(); hilo = null
-        ordenes.close(); ordenes = Channel(Channel.UNLIMITED)
+    private fun soltar(cerrarCola: Boolean = true) {
+        hilo?.cancel(); hilo = null; rechazos = 0
+        if (cerrarCola) ordenes.close(); ordenes = Channel(Channel.UNLIMITED)
         fase = Fase.LOCAL; tele = null; estado = EstadoRemoto(); sinConexion = false
     }
 
@@ -142,7 +173,8 @@ object Remoto {
             while (true) {
                 val r = intentar { withContext(Dispatchers.IO) { conversar(t, cola) } }
                 val e = r.exceptionOrNull()
-                if (e is NoEsQuienDice || e is Rechazo) { aviso = "Esa tele ya no reconoce este celular. Conéctala de nuevo en Dispositivos"; envio?.cancel(); soltar(); return@launch }
+                // Puede ser otro aparato en la dirección vieja de la tele: se insiste mientras el Wi-Fi avisa la nueva.
+                if ((e is NoEsQuienDice || e is Rechazo) && ++rechazos >= 6) { aviso = "Esa tele ya no reconoce este celular. Conéctala de nuevo en Dispositivos"; envio?.cancel(); soltar(); return@launch }
                 // Lo que se pidió sin conexión no se manda después: llegaría tarde y a destiempo.
                 if (fase == Fase.REMOTO) while (cola.tryReceive().isSuccess) { /* se bota */ }
                 delay(1500)
@@ -164,7 +196,7 @@ object Remoto {
                 try {
                     while (true) {
                         val e = Mensajes.estado(c.canal.recibir())
-                        withContext(Dispatchers.Main) { estado = e; ultimoAviso = System.currentTimeMillis(); sinConexion = false }
+                        withContext(Dispatchers.Main) { estado = e; ultimoAviso = System.currentTimeMillis(); sinConexion = false; rechazos = 0 }
                     }
                 } finally { manda.cancel(); cierra.cancel() }
             }

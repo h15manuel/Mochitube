@@ -54,6 +54,8 @@ object ReceptorTele {
 
     private fun cumplir(o: Orden) {
         val r = Reproductor
+        // Mochi Tube ya no se ve en la tele: nada empieza a sonar detrás de otra app.
+        if (!Dispositivos.aLaVista && (o is Orden.Abrir || o is Orden.Buscar || o == Orden.Sonar(true) || o is Orden.Siguiente)) return
         when (o) {
             is Orden.Abrir -> {
                 if (o.pedido == pedido) return // el mismo envío repetido: ya está hecho
