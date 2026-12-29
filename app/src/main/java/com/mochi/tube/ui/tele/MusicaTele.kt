@@ -296,6 +296,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
     val restos = remember(v) { Array(v.size) { Animatable(0f) } }
     val aire = with(LocalDensity.current) { 22.dp.roundToPx() }
     val arriba = with(LocalDensity.current) { (maxHeight * 0.28f).roundToPx() }
+    val borde = with(LocalDensity.current) { 30.dp.toPx() }
     LaunchedEffect(va) {
         if (va == activo) return@LaunchedEffect
         val cerca = maxOf(0, va - 3)..minOf(v.lastIndex, va + 8)
@@ -312,7 +313,12 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
         p.forEachIndexed { n, x -> altos[visibles.first + n] = x.height }
         layout(c.maxWidth, c.maxHeight) {
             var y = arriba - (visibles.first until activo).sumOf { alto(it) + aire }
-            p.forEachIndexed { n, x -> val i = visibles.first + n; x.placeWithLayer(0, y) { translationY = restos[i].value }; y += x.height + aire }
+            p.forEachIndexed { n, x -> val i = visibles.first + n; val lugar = y
+                x.placeWithLayer(0, y) {
+                    val corre = restos[i].value; translationY = corre
+                    // Cerca de los bordes se desvanece entera: nunca se ve media línea cortada.
+                    val desde = lugar + corre; alpha = minOf((desde + x.height * 0.35f) / borde, (c.maxHeight - desde - x.height * 0.65f) / borde).coerceIn(0f, 1f)
+                }; y += x.height + aire }
         }
     }
 }
@@ -360,7 +366,7 @@ private fun VersoSobreElVideo(v: List<Verso>, reloj: () -> Long, quieta: Boolean
 
 /** Quién canta y de dónde viene la canción. Se abre con ↑, y sale sola cuando no hay letra que mostrar. */
 @Composable
-private fun QuienCanta(s: SobreLaCancion) = Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+private fun QuienCanta(s: SobreLaCancion) = Column(Modifier.fillMaxSize().padding(top = 28.dp), verticalArrangement = Arrangement.Center) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         if (s.foto != null) com.mochi.tube.ui.RedImagen(s.foto, Modifier.size(92.dp).clip(Forma.Completa), anchoMax = 240)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -368,7 +374,7 @@ private fun QuienCanta(s: SobreLaCancion) = Column(Modifier.fillMaxSize(), verti
             s.oyentes?.let { Text(it, color = Pal.MutedImagen, fontSize = Letra.Texto) }
         }
     }
-    s.historia?.let { Text(it, color = Pal.MutedImagen, fontSize = Letra.Texto, lineHeight = 1.45.em, maxLines = if (s.datos.size > 3) 6 else 9, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 18.dp)) }
+    s.historia?.let { Text(it, color = Pal.MutedImagen, fontSize = Letra.Texto, lineHeight = 1.45.em, maxLines = if (s.datos.size > 3) 6 else 9, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(top = 18.dp)) }
     if (s.datos.isNotEmpty()) Column(Modifier.padding(top = 18.dp).fillMaxWidth().clip(Forma.Tarjeta).background(Pal.SobreImagen).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         s.datos.take(6).forEach { (k, x) -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(k, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, modifier = Modifier.width(110.dp * LocalDensity.current.fontScale)); Text(x, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }

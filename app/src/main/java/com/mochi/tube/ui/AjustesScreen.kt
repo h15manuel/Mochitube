@@ -154,7 +154,7 @@ fun AjustesScreen(onSeccion: (SeccionAjustes) -> Unit, onBack: () -> Unit) {
 
 /** Ícono y nombre abajo; en la esquina, la forma con su tono (Reproducción lleva barras de sonido). */
 @Composable
-private fun TarjetaSeccion(s: SeccionAjustes, modifier: Modifier, onClick: () -> Unit) = TarjetaMochy(modifier, radio = 28.dp, onClick = onClick) {
+private fun TarjetaSeccion(s: SeccionAjustes, modifier: Modifier, onClick: () -> Unit) = TarjetaMochy(modifier.nacePagina(), radio = 28.dp, onClick = onClick) {
     Box(Modifier.fillMaxWidth().heightIn(min = 116.dp)) {
         if (s == SeccionAjustes.REPRODUCCION) Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp).size(150.dp, 92.dp).drawBehind(barras(s.tono)))
         else Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (s.ancha) 132.dp else 104.dp).clip(s.forma).background(s.tono))
@@ -204,7 +204,7 @@ private fun CampoBuscar(valor: String, onChange: (String) -> Unit) {
 @Composable
 private fun Recomendado(icono: ImageVector, titulo: String, ruta: String, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().resaltado(src, 22.dp).clickable(src, null, onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().nacePagina().resaltado(src, 22.dp).clickable(src, null, onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp)) {
         Icon(icono, null, Modifier.size(22.dp), tint = Color.White)
         Text(titulo, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
         Text(ruta, fontSize = 12.5.sp, color = Pal.Muted, modifier = Modifier.padding(top = 2.dp))

@@ -38,6 +38,8 @@ data class Motion(val speed: Float = 1f, val reduce: Boolean = false) {
     fun <T> bouncy(): FiniteAnimationSpec<T> =
         if (reduce) tween(0) else spring(dampingRatio = 0.72f, stiffness = stiffness)
 
+    internal fun velocidad() = speed
+
     fun intOffset(): FiniteAnimationSpec<IntOffset> = spring()
 
     fun ms(base: Int): Int = if (reduce) 0 else (base / speed).toInt()
