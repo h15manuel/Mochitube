@@ -23,6 +23,7 @@ import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Aparato
 import com.mochi.tube.data.Imagenes
 import com.mochi.tube.player.Reproductor
+import com.mochi.diseno.toast
 import com.mochi.tube.ui.tele.EstadoTele
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +65,13 @@ object Musica {
     private var gustadas by mutableStateOf<Set<String>>(emptySet())
     private var fallas = 0
 
-    fun init(context: Context) { app = context.applicationContext; VideoMudo.init(context) }
+    fun init(context: Context) {
+        app = context.applicationContext; VideoMudo.init(context)
+        // Apagaste la tele con otra app adelante: la música tampoco sigue.
+        app.registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { if (Aparato.esTele && Reproductor.musica) Reproductor.sonar(false) }
+        }, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
+    }
 
     /** Lo que viene, con su lugar en la cola. */
     val proximas: List<Pair<Int, Cancion>> get() { vuelta; return cola.proximas(60).map { it to cola.canciones[it] } }
@@ -85,27 +92,23 @@ object Musica {
         if (conVideo) buscarVideo(c)
         preparar?.cancel()
         preparar = alcance.launch {
-            if (Ajustes.autoplay && cola.repetir == ColaMusica.NO && cola.sigue(false) == null) masParecidas(c)
+            masParecidas(c)
             // Los datos de la que sigue se piden antes, así entra al tiro. Después de un rato: si estás pasando canciones, no.
             delay(10_000)
             cola.sigue(true)?.let { cola.canciones.getOrNull(it) }?.takeIf { it.deYoutube && it.id != c.id }?.let { Reproductor.adelantar(it.id); if (conVideo) VideoOficial.de(it) }
         }
     }
 
-    /** Una canción que llegó por un enlace de YouTube Music (la manda la IA o la compartes): suena como las del celular, y siguen parecidas. */
+    /**
+     * Una canción que llegó por un enlace de YouTube Music (la manda la IA o la compartes): parte al tiro, y su nombre, su disco y las parecidas
+     * se completan mientras suena. No hereda «al azar» ni «repetir» de lo que sonaba antes.
+     */
     fun desdeEnlace(id: String) {
-        pedida?.cancel()
-        pedida = alcance.launch {
-            val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(id) }.getOrDefault(emptyList()) }
-            val c = l.firstOrNull { it.id == id } ?: Cancion(id, "Canción", emptyList(), -1, "https://i.ytimg.com/vi/$id/hqdefault.jpg")
-            duenos.clear(); fallas = 0
-            cola.poner(listOf(c), 0); vuelta++
-            ir(0); mostrar()
-        }
+        duenos.clear(); fallas = 0
+        cola.repetir = ColaMusica.NO; cola.cambiarAzar(false)
+        cola.poner(listOf(Cancion(id, "", emptyList(), -1, "https://i.ytimg.com/vi/$id/hqdefault.jpg")), 0); vuelta++
+        ir(0); mostrar()
     }
-    private var pedida: Job? = null
-    /** Abriste otra cosa mientras se buscaba la canción del enlace: ya no la quieres. */
-    internal fun olvidarPedida() { pedida?.cancel() }
 
     /** La canción sigue sonando igual: el video llega cuando se encuentra. */
     private fun buscarVideo(c: Cancion) {
@@ -130,12 +133,25 @@ object Musica {
     }
 
     fun cambiarAzar() { cola.cambiarAzar(!cola.azar); vuelta++ }
-    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++ }
+    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++; actual?.let { c -> if (seAcaba) alcance.launch { masParecidas(c) } } }
 
-    fun cambiarMeGusta(si: Boolean = actual?.id !in gustadas) {
+    /** Solo las canciones que mandó un celular: el «me gusta» se guarda en él. */
+    val puedeGustar: Boolean get() = dueno != null
+
+    /**
+     * La tele no sabe cuáles ya eran tus favoritas, así que con el control solo agrega: quitar una de verdad por error sería peor. Se quitan
+     * desde el celular.
+     */
+    fun meGustaEsta() {
         val c = actual ?: return
-        gustadas = if (si) gustadas + c.id else gustadas - c.id
-        dueno?.let { EnlaceMochy.contarMeGusta(it, c.id, si) }
+        if (c.id in gustadas) toast(app, "Ya está en tus favoritas. Se quita desde tu celular") else cambiarMeGusta(true)
+    }
+
+    private fun cambiarMeGusta(si: Boolean) {
+        val c = actual ?: return; val d = dueno ?: return
+        val antes = gustadas
+        gustadas = if (si) antes + c.id else antes - c.id
+        alcance.launch { if (!EnlaceMochy.contarMeGusta(d, c.id, si)) { gustadas = if (si) gustadas - c.id else gustadas + c.id; toast(app, "No pude avisarle a tu celular. Prueba de nuevo") } }
     }
 
     fun cambiarVideo(si: Boolean) {
@@ -145,13 +161,26 @@ object Musica {
         if (si) buscarVideo(c) else ponerVideo(null)
     }
 
-    /** Se acabó la cola: sigue con canciones parecidas, como en Mochy Music. */
+    private val seAcaba get() = cola.repetir == ColaMusica.NO && cola.sigue(false) == null
+
+    /** Se acabó la cola: sigue con canciones parecidas, como en Mochy Music. La que llegó por un enlace recibe aquí su nombre. */
     private suspend fun masParecidas(c: Cancion) {
-        if (!c.deYoutube) return
+        val sinNombre = c.titulo.isEmpty()
+        if (!c.deYoutube || !sinNombre && !(Ajustes.autoplay && seAcaba)) return
+        val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(c.id) }.getOrDefault(emptyList()) }
+        if (actual?.id != c.id) return
+        if (sinNombre) {
+            val a = Reproductor.actual
+            (l.firstOrNull { it.id == c.id } ?: a?.takeIf { it.title.isNotBlank() }?.let { c.copy(titulo = it.title, artistas = listOfNotNull(it.author.ifBlank { null }?.let { n -> Cancion.Artista(null, n) })) })?.let {
+                cola.cambiar(cola.indice, it); actual = it; vuelta++
+                Reproductor.completarDatos(it.id, it.titulo, it.artista)
+                if (conVideo) buscarVideo(it)
+            }
+        }
         val ya = cola.canciones.mapTo(hashSetOf()) { it.id }
-        val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(c.id) }.getOrDefault(emptyList()) }.filter { it.segundos in 60..720 && ya.add(it.id) }.take(20)
-        if (l.isEmpty() || actual?.id != c.id) return
-        cola.ponerAlFinal(l); vuelta++
+        val nuevas = l.filter { it.segundos in 60..720 && ya.add(it.id) }.take(20)
+        if (nuevas.isEmpty() || !Ajustes.autoplay || !seAcaba) return
+        cola.ponerAlFinal(nuevas); vuelta++
     }
 
     // ---------- Avisos del reproductor ----------
@@ -175,7 +204,7 @@ object Musica {
 
     /** Se abrió un video o se cerró todo. */
     internal fun alSalir() {
-        pedida?.cancel(); preparar?.cancel(); cambio?.cancel(); VideoMudo.cerrar(); cola.vaciar(); actual = null; conVideo = false; video = null; EstadoTele.oyendo = false; vuelta++
+        preparar?.cancel(); cambio?.cancel(); VideoMudo.cerrar(); cola.vaciar(); actual = null; conVideo = false; video = null; EstadoTele.oyendo = false; vuelta++
         EnlaceMochy.revisar()
     }
 
@@ -188,7 +217,10 @@ object Musica {
         return ProgressiveMediaSource.Factory(FuenteCelular.Fabrica(d)).createMediaSource(item)
     }
 
-    suspend fun caratula(c: Cancion): Bitmap? = c.caratula?.let { Imagenes.cargar(it, 720) } ?: duenos[c.id]?.takeIf { !c.deYoutube }?.let { d ->
+    suspend fun caratula(c: Cancion): Bitmap? = c.caratula?.let { u ->
+        // La foto de un video: primero la grande, y sin sus franjas.
+        if ("i.ytimg.com/vi/" in u) (Imagenes.cargar("https://i.ytimg.com/vi/${c.id}/hq720.jpg", 720) ?: Imagenes.cargar(u, 720))?.let { withContext(Dispatchers.Default) { Franjas.sin(it) } } else Imagenes.cargar(u, 720)
+    } ?: duenos[c.id]?.takeIf { !c.deYoutube }?.let { d ->
         withContext(Dispatchers.IO) {
             runCatching { EnlaceMochy.archivo(d, "/cover/${c.id}").use { f ->
                 val largo = f.cabeceras["content-length"]?.toLongOrNull() ?: return@use null
@@ -236,7 +268,6 @@ object Musica {
             "/style" -> return hecho
         }
         if (metodo != "POST") return Respuesta.no(404)
-        if (ruta == "/play" || ruta == "/next" || ruta == "/queue" || ruta == "/jump") olvidarPedida() // manda lo último que pediste
         when (ruta) {
             "/play" -> {
                 val l = Cancion.lista(o.optJSONArray("songs"))

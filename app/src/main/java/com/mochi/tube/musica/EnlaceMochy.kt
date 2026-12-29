@@ -309,9 +309,9 @@ object EnlaceMochy {
     }
 
     /** Un «me gusta» dado en la tele, para que quede en la biblioteca del celular. */
-    internal fun contarMeGusta(celular: String, cancion: String, si: Boolean) {
-        val c = celulares.firstOrNull { it.id == celular } ?: return
-        alcance.launch(Dispatchers.IO) { intentar { hablar(c, "POST", "/changes", cuerpo = JSONObject().put(if (si) "liked" else "unliked", JSONArray().put(cancion)).toString()) } }
+    internal suspend fun contarMeGusta(celular: String, cancion: String, si: Boolean): Boolean {
+        val c = celulares.firstOrNull { it.id == celular } ?: return false
+        return withContext(Dispatchers.IO) { runCatching { hablar(c, "POST", "/changes", cuerpo = JSONObject().put(if (si) "liked" else "unliked", JSONArray().put(cancion)).toString()).estado in 200..299 }.getOrDefault(false) }
     }
 
     /** Un archivo del celular (una canción suya o su carátula). Hay que cerrarlo. Va por un enlace firmado que vence. */

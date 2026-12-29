@@ -5,6 +5,8 @@
 - A music screen for the TV: big cover, colors from the album, the queue with the remote, and lyrics that fill in word by word as they're sung, with lines that flow one after another (from Better Lyrics and LrcLib; when only the line is timed, the words are estimated). Up shows who sings: photo, story, release date, genre and credits. Going back keeps the music playing.
 - On the TV, a YouTube Music link now opens as music, with its lyrics and similar songs after it, instead of as a video.
 - When the music you sent ends, what follows is YouTube Music's own radio for that song, with artist, album and cover.
+- Turning the TV off always stops the music, even if you had left Mochi Tube.
+- The heart on the TV only adds to your phone's favorites, and tells you if your phone couldn't be reached.
 - The TV can keep listening with the app closed (you can turn it off). It only talks to phones you connected, only at home, and never copies your library or your account.
 - Fixed: when the internet dropped on the TV, the message said «tap».
 

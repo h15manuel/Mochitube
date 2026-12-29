@@ -24,6 +24,9 @@ class ColaMusica(private val suerte: Random = Random.Default) {
         ordenar()
     }
 
+    /** Llegaron los datos de la canción: mismo lugar, mismo orden. */
+    fun cambiar(i: Int, c: Cancion) { if (i in canciones.indices) canciones = canciones.toMutableList().also { it[i] = c } }
+
     fun vaciar() { canciones = emptyList(); indice = -1; orden = emptyList() }
 
     fun cambiarAzar(si: Boolean) { if (azar != si) { azar = si; ordenar() } }

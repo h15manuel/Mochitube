@@ -17,12 +17,16 @@ data class Cancion(
     /** La carátula grande: Google la manda del tamaño que se le pida. */
     val caratula: String? get() = mini?.takeIf { it.startsWith("https://") }?.replace(TAMANO, "=w720-h720-l90-rj")
 
+    /** La chica, para las listas: la de un video se pide en el tamaño que no trae franjas negras. */
+    val miniatura: String? get() = mini?.takeIf { it.startsWith("https://") }?.replace(CON_FRANJAS, "/mqdefault.jpg")
+
     fun aJson(): JSONObject = JSONObject().put("id", id).put("title", titulo).put("duration", segundos).put("thumbnailUrl", mini ?: JSONObject.NULL).put("explicit", explicita)
         .put("artists", JSONArray(artistas.map { JSONObject().put("id", it.id ?: JSONObject.NULL).put("name", it.nombre) }))
         .apply { album?.let { put("album", JSONObject().put("id", it.id).put("title", it.titulo)) } }
 
     companion object {
         private val DE_YOUTUBE = Regex("[A-Za-z0-9_-]{11}")
+        private val CON_FRANJAS = Regex("(?<=i\\.ytimg\\.com/vi/[A-Za-z0-9_-]{11})/(?:hq|sd)?default\\.jpg.*$")
         private val TAMANO = Regex("=w\\d+-h\\d+.*$")
 
         private fun JSONObject.texto(k: String, tope: Int = 300): String? = if (isNull(k)) null else optString(k).filterNot { it.isISOControl() }.take(tope).takeIf { it.isNotBlank() && it != "null" }
