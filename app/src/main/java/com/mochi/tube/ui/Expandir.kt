@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -51,7 +52,7 @@ object Expandir {
 /** De aquí puede nacer una página. Solo mira el dedo: el toque sigue siendo de la tarjeta. */
 fun Modifier.nacePagina(): Modifier = composed {
     val lugar = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    this.onGloballyPositioned { lugar[0] = it }.pointerInput(Unit) {
+    this.onPlaced { lugar[0] = it }.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             lugar[0]?.takeIf { it.isAttached }?.let { Expandir.tocar(it.boundsInWindow()) }
@@ -98,3 +99,6 @@ fun Modifier.paginaDeAtras(p: () -> Float): Modifier = this
 
 /** Entre pestañas: 1/8 de pantalla desde el lado de la pestaña. */
 fun Modifier.pestanaQueCorre(lado: Int, p: () -> Float): Modifier = graphicsLayer { val q = p(); if (q < 0.999f) { translationX = lado * (1f - q) * size.width / 8f; alpha = q.coerceIn(0f, 1f) } }
+
+/** La página que se va no recibe toques. */
+fun Modifier.sinToques(): Modifier = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }

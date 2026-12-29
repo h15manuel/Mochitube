@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.mochi.tube.ui.paginaDeAtras
 import com.mochi.tube.ui.paginaQueCrece
 import com.mochi.tube.ui.pestanaQueCorre
+import com.mochi.tube.ui.sinToques
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -141,7 +142,13 @@ class MainActivity : ComponentActivity() {
     private var tab by mutableStateOf(Tab.INICIO)
     private val pila = mutableStateListOf<Destino>()
     private val niveles = HashMap<Destino, Int>()
-    private fun apilar(d: Destino) { com.mochi.tube.ui.Expandir.alAbrir(d.toString()); niveles[d] = pila.size + 1; pila.add(d) }
+    private fun apilar(d: Destino) {
+        // Si esa página ya estaba más atrás, se vuelve a ella en vez de abrirla dos veces.
+        if (d in pila) { while (pila.last() != d) pila.removeAt(pila.lastIndex); return }
+        com.mochi.tube.ui.Expandir.alAbrir(d.toString()); niveles[d] = pila.size + 1; pila.add(d)
+    }
+    /** Solo la página que está a la vista se puede cerrar: un segundo toque mientras se va no hace nada. */
+    private fun volverDe(d: Any) { if (pila.isNotEmpty() && pila.last() == d) pila.removeAt(pila.lastIndex) }
     private var _videoAbierto by mutableStateOf(false)
     /** La hoja del reproductor (mini ↔ abierta), con los resortes de Mochy. */
     private val hoja = com.mochi.tube.ui.EstadoHoja()
@@ -488,10 +495,10 @@ class MainActivity : ComponentActivity() {
             androidx.activity.compose.PredictiveBackHandler(destino != null && !videoAbierto && !pantallaCompleta) { gesto ->
                 val antes: Any = pila.getOrNull(pila.lastIndex - 1) ?: tab
                 try {
-                    // Con el dedo se ve apenas un tercio del camino: lo demás lo hace al soltar.
-                    gesto.collect { if (!quieta) paginas.seekTo((it.progress * 0.34f).coerceIn(0f, 1f), antes) }
+                    // Con el dedo se ve una parte del camino; lo demás lo hace al soltar. (El resorte avanza casi todo al principio: por eso es poco.)
+                    gesto.collect { if (!quieta) paginas.seekTo((it.progress * 0.13f).coerceIn(0f, 1f), antes) }
                     pila.removeLastOrNull()
-                } catch (e: kotlinx.coroutines.CancellationException) { scope.launch { paginas.animateTo(clave) }; throw e }
+                } catch (e: kotlinx.coroutines.CancellationException) { scope.launch { paginas.animateTo(pila.lastOrNull() ?: tab) }; throw e }
             }
             val cambio = androidx.compose.animation.core.rememberTransition(paginas, label = "pantalla")
             fun nivel(x: Any) = if (x is Destino) niveles[x] ?: 1 else 0
@@ -506,16 +513,16 @@ class MainActivity : ComponentActivity() {
                     nivel(d) < nivel(otra) -> Modifier.fillMaxSize().paginaDeAtras { p.value }
                     d is Tab && otra is Tab && d != otra -> Modifier.fillMaxSize().pestanaQueCorre(if (d.ordinal > otra.ordinal) 1 else -1) { p.value }
                     else -> Modifier.fillMaxSize()
-                }) {
+                }.then(if (d == cambio.targetState) Modifier else Modifier.sinToques())) {
                 // Cada pantalla guarda dónde estabas (al volver de una subpágina no salta arriba).
                 guardados.SaveableStateProvider(d.toString()) {
                 when (d) {
-                    is Destino.Canal -> CanalScreen(d.id, d.titulo, ::abrir) { pila.removeAt(pila.lastIndex) }
-                    is Destino.Lista -> ListaScreen(d.video.title, { d.video.raw?.let { Yt.abrirGrupo(it) } }, ::abrir) { pila.removeAt(pila.lastIndex) }
-                    Destino.Historial -> ListaScreen("Historial", { Yt.historial() }, ::abrir) { pila.removeAt(pila.lastIndex) }
-                    Destino.Avisos -> ListaScreen("Tus avisos", { com.mochi.tube.avisos.Avisos.fila() }, ::abrir, vacio = "Aquí quedan los últimos videos que te avisé.") { pila.removeAt(pila.lastIndex) }
-                    Destino.Ajustes -> AjustesScreen({ apilar(Destino.Seccion(it)) }) { pila.removeAt(pila.lastIndex) }
-                    is Destino.Seccion -> SeccionAjustesScreen(d.s, onVincular = { vincular = true }, onBack = { pila.removeAt(pila.lastIndex) }, onSeccion = { apilar(Destino.Seccion(it)) }, onAvisos = { apilar(Destino.Avisos) })
+                    is Destino.Canal -> CanalScreen(d.id, d.titulo, ::abrir) { volverDe(d) }
+                    is Destino.Lista -> ListaScreen(d.video.title, { d.video.raw?.let { Yt.abrirGrupo(it) } }, ::abrir) { volverDe(d) }
+                    Destino.Historial -> ListaScreen("Historial", { Yt.historial() }, ::abrir) { volverDe(d) }
+                    Destino.Avisos -> ListaScreen("Tus avisos", { com.mochi.tube.avisos.Avisos.fila() }, ::abrir, vacio = "Aquí quedan los últimos videos que te avisé.") { volverDe(d) }
+                    Destino.Ajustes -> AjustesScreen({ apilar(Destino.Seccion(it)) }) { volverDe(d) }
+                    is Destino.Seccion -> SeccionAjustesScreen(d.s, onVincular = { vincular = true }, onBack = { volverDe(d) }, onSeccion = { apilar(Destino.Seccion(it)) }, onAvisos = { apilar(Destino.Avisos) })
                     Tab.INICIO -> InicioScreen(::abrir, onBuscar = { tab = Tab.BUSCAR }, onCuenta = { tab = Tab.BIBLIO })
                     Tab.SHORTS -> ShortsScreen(onCanal = { id, n -> tab = Tab.INICIO; apilar(Destino.Canal(id, n)) })
                     Tab.SUBS -> SuscripcionesScreen(::abrir, onCuenta = { vincular = true })
