@@ -49,7 +49,9 @@ object VideoOficial {
         val t = llano(Letras.titulo(c.titulo)); val quienes = c.artistas.map { llano(it.nombre) }.filter { it.isNotEmpty() }
         if (t.isEmpty()) return null
         val mismos = l.filter { val s = llano(Letras.titulo(it.titulo)); s == t || (s.length > 3 && t.length > 3 && (" $s ".contains(" $t ") || " $t ".contains(" $s "))) }
-        return mismos.firstOrNull { h -> val a = llano(h.artista); quienes.any { q -> a.contains(q) || q.contains(a) && a.isNotEmpty() } }
+        // Primero los que se llaman exactamente igual: «Numb» no es «Numb Encore».
+        val enOrden = mismos.sortedByDescending { llano(Letras.titulo(it.titulo)) == t }
+        return enOrden.firstOrNull { h -> val a = llano(h.artista); quienes.any { q -> a.contains(q) || q.contains(a) && a.isNotEmpty() } }
             ?: mismos.firstOrNull { llano(Letras.titulo(it.titulo)) == t && it.segundos > 0 && c.segundos > 0 && abs(it.segundos - c.segundos) <= 12 }
     }
 
@@ -100,7 +102,7 @@ object Calce {
         }.sortedBy { it.ms }
     }.getOrDefault(emptyList())
 
-    /** La letra con los tiempos del video, o null si no hay cómo estar seguros. */
+    /** La letra con los tiempos del video (negativos si el video partió después), o null si no hay cómo estar seguros. */
     internal fun calzar(letra: List<Verso>, p: List<Palabra>): List<Verso>? {
         if (p.size < 12) return null
         // Para cada verso, todos los momentos del video en que se canta algo casi igual, como «cuánto más tarde que en la canción».
@@ -112,7 +114,7 @@ object Calce {
         if (aFavor(d0) < maxOf(4, conAlgo.size / 4)) return null
         fun fino(d: Long, en: Collection<Int>) = en.mapNotNull { i -> posibles[i].filter { abs(it - d) <= CERCA }.minByOrNull { abs(it - d) } }.sorted().let { if (it.isEmpty()) d else it[it.size / 2] }
         // Si a mitad de camino los versos se ponen de acuerdo en otra diferencia, es que el video metió o sacó una parte.
-        var ahora = d0; var anterior = 0L
+        var ahora = d0
         return letra.mapIndexed { i, v ->
             val vienen = conAlgo.filter { it >= i }.take(5)
             // Se cambia recién en el verso que ya no calza, no en el anterior.
@@ -121,8 +123,7 @@ object Calce {
                 if (otra != null && aFavor(otra, vienen) >= 4) ahora = otra
             }
             val cerca = conAlgo.filter { abs(it - i) <= 6 }
-            anterior = maxOf(anterior, v.ms + fino(ahora, cerca)).coerceAtLeast(0)
-            Verso(anterior, v.texto)
+            Verso(v.ms + fino(ahora, cerca), v.texto)
         }
     }
 

@@ -18,7 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -53,7 +55,8 @@ object VideoMudo {
                 // Con otra app adelante, o en otra parte de Mochi Tube, no se gasta en una imagen que nadie ve.
                 while (!seMira() || Reproductor.cargando) delay(300)
                 intentos++
-                if (acompanar(c, id)) intentos = 0
+                if (acompanar(c, id, conSabr = intentos < 2)) intentos = 0
+                ensureActive()
                 soltar()
                 delay(1_000)
             }
@@ -64,8 +67,9 @@ object VideoMudo {
     private fun seMira() = EnlaceMochy.aLaVista && EstadoTele.oyendo && Musica.actual != null
 
     /** true si se dejó de mirar (se retoma después); false si falló. */
-    private suspend fun acompanar(c: Cancion, id: String): Boolean {
-        val (fuente, subtitulos) = Reproductor.soloImagen(id) ?: return false
+    private suspend fun acompanar(c: Cancion, id: String, conSabr: Boolean): Boolean {
+        val (fuente, subtitulos) = Reproductor.soloImagen(id, conSabr) ?: return false
+        currentCoroutineContext().ensureActive() // se canceló mientras se pedía
         var fallo: PlaybackException? = null
         val p = ExoPlayer.Builder(app).setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(6_000, 15_000, 500, 1_500).build()).build()
         player = p
@@ -82,24 +86,43 @@ object VideoMudo {
         fun lugar(): Long { val s = Reproductor.player?.currentPosition ?: 0; return calce?.let { Calce.enElVideo(letra, it, s) } ?: s }
         p.setMediaSource(fuente, lugar().coerceAtLeast(0)); p.prepare()
         val midiendo = alcance.launch { letra = Letras.de(c).orEmpty(); calce = Letras.calce(letra, subtitulos) }
-        var trabado = 0
+        var trabado = 0; var saltos = 0; var parejo = 0
+        var recien = true // recién saltó: el atraso con que quede dice cuánto demora en juntar datos
+        var adelanto = 0L
+        fun saltar(a: Long) { saltos++; parejo = 0; recien = true; trabado = 0; p.seekTo((a + adelanto).coerceAtLeast(0)) }
         try {
             while (fallo == null) {
                 if (!seMira()) return true
                 val m = Reproductor.player ?: return true
+                // La canción se está cargando de nuevo: su posición todavía no dice nada.
+                if (Reproductor.cargando) { p.playWhenReady = false; delay(400); continue }
                 val dur = p.duration
                 var meta = lugar()
                 if (dur > 5_000 && meta > dur - 300) meta %= dur // más corto que la canción: vuelve a empezar
-                p.playWhenReady = m.isPlaying && meta >= 0
                 val corre = p.currentPosition - meta.coerceAtLeast(0)
-                when {
-                    p.playbackState == Player.STATE_BUFFERING -> if (++trabado > 60) return false
-                    abs(corre) > 1_500 -> { p.seekTo(meta.coerceAtLeast(0)); trabado = 0 }
-                    // Una diferencia chica se corrige apurando o frenando la imagen un poquito: no se nota.
-                    else -> { trabado = 0; val v = if (abs(corre) < 90) 1f else (1f - corre / 4_000f).coerceIn(0.9f, 1.1f); if (abs(p.playbackParameters.speed - v) > 0.01f) p.setPlaybackSpeed(v) }
+                var espera = false
+                when (p.playbackState) {
+                    Player.STATE_BUFFERING -> if (++trabado > 60) return false
+                    Player.STATE_ENDED -> saltar(meta)
+                    else -> {
+                        trabado = 0
+                        if (saltos > 8) return false // esta tele o este internet no le siguen el paso
+                        when {
+                            // Mientras juntaba datos la canción siguió: la próxima vez cae más adelante, y la espera ahí.
+                            corre < -1_500 -> { if (recien) adelanto = (adelanto - corre + 500).coerceAtMost(8_000); saltar(meta) }
+                            corre > 9_000 || (corre > 1_500 && !recien) -> saltar(meta)
+                            corre > 400 -> espera = true
+                            // Una diferencia chica se corrige apurando o frenando la imagen un poquito: no se nota.
+                            else -> {
+                                recien = false; if (++parejo > 25) saltos = 0
+                                val v = if (abs(corre) < 90) 1f else (1f - corre / 4_000f).coerceIn(0.9f, 1.1f)
+                                if (abs(p.playbackParameters.speed - v) > 0.01f) p.setPlaybackSpeed(v)
+                            }
+                        }
+                    }
                 }
-                if (p.playbackState == Player.STATE_ENDED) p.seekTo(meta.coerceAtLeast(0))
-                delay(400)
+                p.playWhenReady = m.isPlaying && meta >= 0 && !espera
+                delay(if (espera) 100 else 400)
             }
             return false
         } finally { midiendo.cancel(); if (porMostrar === p) porMostrar = null }

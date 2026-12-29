@@ -663,9 +663,10 @@ object Reproductor {
     private suspend fun formatosUnoAUno(videoId: String): MediaItemFormatInfo? = motorLibre.withLock { tomarPrecargado(videoId) ?: Yt.formatos(videoId) }
 
     /** Para el video que acompaña a una canción (ver VideoMudo): su fuente y las direcciones de los subtítulos en el idioma que se habla. */
-    internal suspend fun soloImagen(id: String): Pair<MediaSource, List<String>>? {
+    internal suspend fun soloImagen(id: String, conSabr: Boolean): Pair<MediaSource, List<String>>? {
         val info = runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive } ?: return null
-        val sabr = Ajustes.sabr && !info.containsDashFormats() && FuenteSabr.sirve(info)
+        // Si el formato nuevo falló, sirve el enlace directo de siempre: con menos calidad, pero con video.
+        val sabr = conSabr && Ajustes.sabr && !info.containsDashFormats() && FuenteSabr.sirve(info)
         val f = withContext(Dispatchers.IO) { runCatching { fuenteDe(info, sabr) }.getOrNull() } ?: return null
         // Sin los traducidos, y primero los que escribió una persona.
         return f to info.subtitles.orEmpty().filter { it.baseUrl?.contains("tlang=") == false }.sortedBy { it.vssId?.startsWith("a.") == true }.mapNotNull { it.baseUrl }

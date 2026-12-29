@@ -139,6 +139,7 @@ class MusicaTest {
         assertEquals("a", VideoOficial.elegir(panda, s("Narcisista Por Excelencia", "Panda", 228))?.id) // el artista cambió de nombre
         assertNull(VideoOficial.elegir(panda, s("Narcisista Por Excelencia", "Otro", 100)))
         assertEquals("d", VideoOficial.elegir(listOf(h("c", "Numb", "Otra Banda", 187), h("d", "Numb (Official Video)", "Linkin Park", 187)), s("Numb", "Linkin Park", 185))?.id)
+        assertEquals("n", VideoOficial.elegir(listOf(h("e", "Numb Encore", "Linkin Park", 205), h("n", "Numb", "Linkin Park", 187)), s("Numb", "Linkin Park", 187))?.id)
         assertNull(VideoOficial.elegir(listOf(h("c", "Días", "Esperón", 200)), s("Trébol", "Nasa Histoires", 200)))
         assertTrue(VideoOficial.esVideo(Cancion("dQw4w9WgXcQ", "a", emptyList(), 1, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")))
         val r = JSONObject("""{"x":[{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Usted"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"PXNDX"},{"text":" • "},{"text":"41 M de vistas"},{"text":" • "},{"text":"3:41"}]}}}],"o":{"videoId":"BZYn1ggxRe0","c":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},{"musicResponsiveListItemRenderer":{"videoId":"AAAAAAAAAAA","musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}]}""")
@@ -153,6 +154,7 @@ class MusicaTest {
     @Test fun laLetraSeCalzaConElVideo() {
         val quieto = Calce.calzar(versos, cantado { 0 })!!; quieto.zip(versos).forEach { (a, b) -> assertEquals(b.ms.toDouble(), a.ms.toDouble(), 800.0) }
         val intro = Calce.calzar(versos, cantado { 12_500 })!!; intro.zip(versos).forEach { (a, b) -> assertEquals(b.ms + 12_500.0, a.ms.toDouble(), 800.0) }
+        val sinIntro = Calce.calzar(versos, cantado { -8_000 })!!; sinIntro.zip(versos).forEach { (a, b) -> assertEquals(b.ms - 8_000.0, a.ms.toDouble(), 800.0) }
         // Una escena de 30 segundos después del cuarto verso.
         val escena = Calce.calzar(versos, cantado { if (it < 4) 3_000 else 33_000 })!!
         escena.zip(versos).forEachIndexed { i, (a, b) -> assertEquals("verso $i", b.ms + (if (i < 4) 3_000.0 else 33_000.0), a.ms.toDouble(), 800.0) }
