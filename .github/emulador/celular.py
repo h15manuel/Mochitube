@@ -18,13 +18,22 @@ def pedir(ruta,cuerpo=None,puerto=47803,firmar=True,cab=None,clave=None):
     if cab: h=cab
     c=http.client.HTTPConnection(e['ip'],puerto,timeout=8); c.request(m,ruta,b or None,h); r=c.getresponse(); t=r.read().decode(); c.close()
     return r.status,dict(r.getheaders()),t,h
-def cancion(i,t,a,d,mini=None): return {'id':i,'title':t,'duration':d,'thumbnailUrl':mini or f'https://i.ytimg.com/vi/{i}/hqdefault.jpg','explicit':False,'artists':[{'id':None,'name':a}]}
-CANCIONES=[cancion('dQw4w9WgXcQ','Never Gonna Give You Up','Rick Astley',213),cancion('fJ9rUzIMcZQ','Bohemian Rhapsody','Queen',355),cancion('hTWKbfoikeg','Smells Like Teen Spirit','Nirvana',301),cancion('kXYiU_JCYtU','Numb','Linkin Park',187)]
+import struct
+_n=8000*2*240; SILENCIO=b'RIFF'+struct.pack('<I',36+_n)+b'WAVEfmt '+struct.pack('<IHHIIHH',16,1,1,8000,16000,2,16)+b'data'+struct.pack('<I',_n)+bytes(_n)
+def cancion(i,t,a,d,canal=None): return {'id':i,'title':t,'duration':d,'thumbnailUrl':f'https://i.ytimg.com/vi/{i}/hqdefault.jpg','explicit':False,'artists':[{'id':canal,'name':a}]}
+CANCIONES=[cancion('5qZQEq_C3vc','Numb','Linkin Park',185,'UCxgN32UVVztKAQd2HkXzBtw'),cancion('T_FkEw27XJ0','De Música Ligera','Soda Stereo',211),cancion('ZRtdQ81jPUQ','アイドル','YOASOBI',213),cancion('abcdefghijk','Canción que nadie tiene','Zzyx Qwv',180),cancion('fJ9rUzIMcZQ','Bohemian Rhapsody','Queen',355)]
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         u=urlsplit(self.path); q=dict(parse_qsl(u.query)); p=(self.headers.get('X-Mochy-Auth') or '').split(' ')
         ok=len(p)==5 and p[1]==e.get('tele') and firma(e['clave'],self.command,u.path,q,p[2],p[3],b'')==p[4]
+        if ok and u.path.startswith('/file/'):
+            # Un silencio del largo de la canción: aquí YouTube no deja sonar nada, y la letra necesita que el tiempo avance.
+            r=self.headers.get('Range') or ''; i=int((r.replace('bytes=','').split('-') or ['0'])[0] or 0); w=SILENCIO[i:]
+            self.send_response(206 if r else 200); self.send_header('Content-Length',str(len(w))); self.send_header('Content-Range',f'bytes {i}-{len(SILENCIO)-1}/{len(SILENCIO)}'); self.end_headers()
+            try: self.wfile.write(w)
+            except OSError: pass
+            return
         print(time.strftime('%T'),self.command,u.path,q,'firma','BIEN' if ok else 'MAL',flush=True)
         b=json.dumps({'id':e['id'],'name':'Celular simulado','kind':'phone','protocol':2,'mirror':False,'stream':True}).encode()
         self.send_response(200 if ok else 401); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
@@ -49,7 +58,7 @@ elif q=='now': r=pedir('/now'); print(r[0],corto(r[2]))
 elif q=='play': r=pedir('/play',{'songs':CANCIONES,'index':int(a[1]) if len(a)>1 else 0,'position':0,'title':'Prueba','paused':len(a)>2}); print(r[0],r[2])
 elif q=='control': r=pedir('/control',dict(json.loads(a[2]) if len(a)>2 else {},action=a[1])); print(r[0],r[2])
 elif q=='jump': r=pedir('/jump',{'index':int(a[1])}); print(r[0])
-elif q=='next': r=pedir('/next',{'songs':[CANCIONES[3]]}); print(r[0])
+elif q=='next': r=pedir('/next',{'songs':[CANCIONES[1]]}); print(r[0])
 elif q=='falso': print('sin firma',pedir('/now',firmar=False)[0],'clave mala',pedir('/now',clave='00'*32)[0])
 elif q=='repetido': r=pedir('/now'); print('bueno',r[0],'copia',pedir('/now',cab=r[3])[0])
 elif q=='desvincular': os.path.exists(F) and os.rename(F,F+'.viejo')

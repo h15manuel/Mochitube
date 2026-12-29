@@ -19,17 +19,22 @@ t toca "Conectar Mochy Music"; sleep 3; cap codigo; COD=$(t codigo); di "código
 [ -n "$COD" ] || { t ver > "$O/textos-codigo.txt"; di "sin código no se puede seguir"; s logcat -d > "$O/log.txt"; exit 0; }
 di "vincular: $(c vincular 127.0.0.1 "$COD" | tail -1)"; sleep 2; cap vinculado; k 4; sleep 1
 di "pedidos falsos: $(c falso) | repetido: $(c repetido)"
-(timeout 1500 python3 $D/celular.py hola 1400 > "$O/saludos.txt" 2>&1 &)
-di "mandar canción con la app abierta: $(c play 3)"; for i in $(seq 12); do sleep 2; c now | grep -q '"playing": true' && break; done; di "estado: $(c now)"; cap suena
-sleep 8; cap letra-1; di "vincha: $(vivo) $(mem)"
-timeout 40 adb shell screenrecord --time-limit 25 --bit-rate 6000000 /sdcard/l.mp4 </dev/null; adb pull /sdcard/l.mp4 "$O/letra.mp4" >/dev/null; cap letra-2
-k 19; sleep 2; cap quien-canta; t ver > "$O/textos-info.txt"; k 4; sleep 1.5; cap de-vuelta-a-la-letra
-k 20; sleep 2; cap cola; k 4; sleep 1.5; cap tras-cola
-k 23; sleep 1; cap botones-pausa; k 23; sleep 1
-for a in next previous; do di "$a: $(c control $a)"; sleep 6; cap "$a"; done
-c jump 1 >/dev/null; sleep 9; cap otra-cancion; k 19; sleep 1.5; cap otra-info; c jump 2 >/dev/null; sleep 2.5; cap cambia-con-info-abierta; di "tras cambiar con la info abierta: $(vivo)"; sleep 5; k 20; sleep 1.5; cap baja-tras-cambiar; k 4
-k 4; sleep 1; k 4; sleep 2; cap atras-a-la-app; di "tras Atrás: $(vivo) $(c now | cut -c1-160)"
-k 3; sleep 3; cap casa; di "mandar canción desde la casa de la tele: $(c play 0)"; sleep 10; cap desde-casa; di "$(s dumpsys window | grep -m1 mCurrentFocus)"
-s settings put system font_scale 1.3; sleep 4; s am start -n $P/.MainActivity >/dev/null; sleep 4; c jump 3 >/dev/null; sleep 14; cap letra-grande; k 19; sleep 2; cap letra-grande-info; s settings put system font_scale 1.0
-sleep 3; di "final: $(vivo) $(mem)"
-s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|ExoPlayer|$P" | tail -400 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
+(timeout 1600 python3 $D/celular.py hola 1500 > "$O/saludos.txt" 2>&1 &) ; sleep 1
+s appops set $P SYSTEM_ALERT_WINDOW allow
+en(){ c control seek "{\"position\":$1}" >/dev/null; }
+va(){ timeout 40 python3 $D/celular.py now 2>/dev/null | python3 -c 'import sys,json; t=sys.stdin.read(); j=json.loads(t[t.index("{"):]); print(j.get("song"), "suena" if j["playing"] else "NO suena", j["position"]//1000, "s, vienen", len(j["upNext"]))'; }
+graba(){ timeout 40 adb shell screenrecord --time-limit $2 --bit-rate 8000000 /sdcard/l.mp4 </dev/null; adb pull /sdcard/l.mp4 "$O/$1.mp4" >/dev/null; }
+di "mandar canción: $(c play 0)"; sleep 9; di "$(va)"; cap suena; en 20000; sleep 1.5; cap numb-20s; graba numb 14; en 60000; sleep 1; cap tras-saltar; di "$(va) $(mem)"
+k 19; sleep 2; cap quien-canta; t ver > "$O/textos-info.txt"; k 4; sleep 1.2; cap atras-vuelve-a-la-letra; k 19; sleep 1; k 20; sleep 1.2; cap abajo-cierra-la-info; k 20; sleep 1.5; cap cola; k 4; sleep 1.2; cap cierra-cola
+k 23; sleep 1.2; cap botones; k 22 22 22 22 22 22; sleep 0.6; cap ultimo-boton; k 21 21 21 21 21; k 23; sleep 1; di "tras OK dos veces: $(va)"
+c jump 1 >/dev/null; sleep 6; en 45000; sleep 2; cap espanol; graba espanol 14; k 19; sleep 1.5; c jump 2 >/dev/null; sleep 3; cap cambia-con-info-abierta; sleep 3; en 40000; sleep 2; cap japones; di "$(va) $(vivo)"
+c jump 3 >/dev/null; sleep 7; cap sin-letra; k 20; sleep 1; k 4; sleep 1; di "sin letra: $(va)"
+c jump 4 >/dev/null; sleep 5; en 60000; sleep 2; cap queen; k 4; sleep 1; k 4; sleep 2; cap sigue-en-la-app; di "tras Atrás: $(va)"
+k 3; sleep 3; di "desde la casa: $(c play 0)"; sleep 9; cap desde-casa; di "$(s dumpsys window | grep -m1 mCurrentFocus)"
+s settings put system font_scale 1.3; sleep 4; en 30000; sleep 4; cap letra-grande; k 19; sleep 1.5; cap letra-grande-info; k 4; k 23; sleep 1; cap letra-grande-botones; s settings put system font_scale 1.0; sleep 3
+c control shuffle '{"value":true}' >/dev/null; c control repeat '{"value":2}' >/dev/null; sleep 1; cap azar-y-repetir; c control play >/dev/null
+s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5qZQEq_C3vc" -p $P >/dev/null; sleep 12; cap enlace-de-musica; di "enlace de YouTube Music: $(va)"; k 20; sleep 2; cap radio-que-sigue; k 4
+# 12 minutos seguidos, cambiando de canción cada 40 s: la memoria no puede crecer
+c play 0 >/dev/null; for m in $(seq 18); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
+sleep 2; di "final: $(vivo) $(mem)"
+s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|ExoPlayer|$P" | tail -500 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"

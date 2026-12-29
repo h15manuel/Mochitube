@@ -172,7 +172,7 @@ object Musica {
     /** Las que son archivos del celular se escuchan desde él. Null si es de YouTube. */
     @OptIn(UnstableApi::class)
     internal fun fuente(id: String): MediaSource? {
-        val c = actual?.takeIf { it.id == id && !it.deYoutube } ?: return null
+        val c = actual?.takeIf { it.id == id } ?: return null
         val d = duenos[id] ?: return null
         val item = MediaItem.Builder().setMediaId(id).setUri(FuenteCelular.uri(id)).setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).build()).build()
         return ProgressiveMediaSource.Factory(FuenteCelular.Fabrica(d)).createMediaSource(item)
