@@ -133,10 +133,11 @@ object Musica {
     }
 
     fun cambiarAzar() { cola.cambiarAzar(!cola.azar); vuelta++ }
-    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++; actual?.let { c -> if (seAcaba) alcance.launch { masParecidas(c) } } }
+    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++; actual?.let { c -> alcance.launch { masParecidas(c) } } }
 
-    /** Solo las canciones que mandó un celular: el «me gusta» se guarda en él. */
-    val puedeGustar: Boolean get() = dueno != null
+    /** El «me gusta» se guarda en un celular: el que mandó la canción, el que la maneja ahora o, si no, uno conectado. */
+    val puedeGustar: Boolean get() = actual?.titulo?.isNotEmpty() == true && (dueno != null || actual?.deYoutube == true && EnlaceMochy.celulares.isNotEmpty())
+    private var ultimo: String? = null
 
     /**
      * La tele no sabe cuáles ya eran tus favoritas, así que con el control solo agrega: quitar una de verdad por error sería peor. Se quitan
@@ -147,11 +148,17 @@ object Musica {
         if (c.id in gustadas) toast(app, "Ya está en tus favoritas. Se quita desde tu celular") else cambiarMeGusta(true)
     }
 
-    private fun cambiarMeGusta(si: Boolean) {
-        val c = actual ?: return; val d = dueno ?: return
+    private fun cambiarMeGusta(si: Boolean, quien: String? = null) {
+        val c = actual?.takeIf { it.titulo.isNotEmpty() } ?: return
+        val d = dueno ?: quien ?: ultimo?.takeIf { u -> EnlaceMochy.celulares.any { it.id == u } } ?: EnlaceMochy.celulares.firstOrNull()?.id ?: return
+        if (!c.deYoutube && dueno == null) return
         val antes = gustadas
         gustadas = if (si) antes + c.id else antes - c.id
-        alcance.launch { if (!EnlaceMochy.contarMeGusta(d, c.id, si)) { if ((c.id in antes) != si) gustadas = if (si) gustadas - c.id else gustadas + c.id; toast(app, "No pude avisarle a tu celular. Prueba de nuevo") } }
+        alcance.launch {
+            val mal = EnlaceMochy.contarMeGusta(d, c, si) ?: return@launch
+            if ((c.id in antes) != si) gustadas = if (si) gustadas - c.id else gustadas + c.id
+            toast(app, mal)
+        }
     }
 
     fun cambiarVideo(si: Boolean) {
@@ -255,7 +262,7 @@ object Musica {
     // ---------- Lo que pide el celular ----------
 
     private fun vino(c: CelularMochy) {
-        celular = c.nombre
+        celular = c.nombre; ultimo = c.id
         olvidarCelular?.cancel(); olvidarCelular = alcance.launch { delay(12_000); celular = null }
     }
 
@@ -306,8 +313,8 @@ object Musica {
                 "volume_up" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 "volume_down" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 "shuffle" -> { cola.cambiarAzar(o.optBoolean("value", !cola.azar)); vuelta++ }
-                "repeat" -> { o.optInt("value", -1).takeIf { it in 0..2 }?.let { cola.repetir = it }; vuelta++ }
-                "like" -> cambiarMeGusta(o.optBoolean("value", actual?.id !in gustadas))
+                "repeat" -> { o.optInt("value", -1).takeIf { it in 0..2 }?.let { cola.repetir = it }; vuelta++; actual?.let { c -> alcance.launch { masParecidas(c) } } }
+                "like" -> cambiarMeGusta(o.optBoolean("value", actual?.id !in gustadas), de.id)
                 "video" -> cambiarVideo(o.optBoolean("value", !conVideo))
                 "radio" -> actual?.let { c -> cola.proximas().sortedDescending().forEach { cola.quitar(it) }; vuelta++; alcance.launch { masParecidas(c, pedida = true) } }
                 "sleep_timer" -> o.optJSONObject("value")?.let { t -> when { t.optBoolean("clear") -> Reproductor.dormirEn(null); t.optBoolean("endOfSong") -> Reproductor.dormirEn(-1); t.optLong("seconds") > 0 -> Reproductor.dormirEn(t.optLong("seconds").coerceAtMost(86_400) * 1000) } }

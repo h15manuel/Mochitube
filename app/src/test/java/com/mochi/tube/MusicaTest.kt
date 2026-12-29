@@ -252,4 +252,14 @@ class MusicaTest {
         q.cambiar(0, Cancion("a", "A", emptyList(), 1, null)); q.cambiar(9, Cancion("x", "X", emptyList(), 1, null))
         assertEquals(listOf("A", "B"), q.canciones.map { it.titulo }); assertEquals(1, q.sigue(true)); assertEquals("A", q.actual?.titulo)
     }
+
+    @Test fun elMeGustaLlevaLosDatosDeLaCancion() {
+        val c = Cancion("kXYiU_JCYtU", "Numb", listOf(Cancion.Artista("UC1", "Linkin Park"), Cancion.Artista(null, "Otro")), 188, "https://a/1", album = Cancion.Album("MPRE1", "Meteora"))
+        val o = c.cambioDeGusto(true, 5)
+        assertEquals("kXYiU_JCYtU", o.getJSONArray("liked").getString(0)); assertFalse(o.has("unliked"))
+        val s = o.getJSONObject("rows").getJSONArray("song").getJSONObject(0)
+        assertEquals("Numb", s.getString("title")); assertEquals(false, s.getBoolean("liked")); assertEquals("Meteora", s.getString("albumName"))
+        assertEquals(1, o.getJSONObject("rows").getJSONArray("artist").length()); assertEquals("UC1", o.getJSONObject("rows").getJSONArray("song_artist_map").getJSONObject(0).getString("artistId"))
+        val n = c.cambioDeGusto(false, 5); assertEquals(1, n.getJSONArray("unliked").length()); assertFalse(n.has("rows"))
+    }
 }
