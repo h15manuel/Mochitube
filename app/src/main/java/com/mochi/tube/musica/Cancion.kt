@@ -41,7 +41,7 @@ data class Cancion(
         private val CON_FRANJAS = Regex("(?<=i\\.ytimg\\.com/vi/[A-Za-z0-9_-]{11})/(?:hq|sd)?default\\.jpg.*$")
         private val TAMANO = Regex("=w\\d+-h\\d+.*$")
 
-        private fun JSONObject.texto(k: String, tope: Int = 300): String? = if (isNull(k)) null else optString(k).filterNot { it.isISOControl() }.take(tope).takeIf { it.isNotBlank() && it != "null" }
+        private fun JSONObject.texto(k: String, tope: Int = 300): String? = if (isNull(k)) null else optString(k).filterNot { it.isISOControl() || it == '\u2028' || it == '\u2029' }.take(tope).takeIf { it.isNotBlank() && it != "null" }
 
         fun deJson(o: JSONObject): Cancion? {
             val id = o.texto("id", 1000)?.takeIf { x -> x.split('/', '\\').none { it == ".." || it == "." } } ?: return null
