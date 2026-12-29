@@ -34,6 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -52,6 +53,12 @@ object Musica {
     var actual by mutableStateOf<Cancion?>(null); private set
     /** Pediste verla con video desde el celular. */
     var conVideo by mutableStateOf(false); private set
+    /** El video que está sonando en lugar de la canción, si lo pediste y tiene uno oficial. */
+    var video by mutableStateOf<String?>(null); private set
+    val muestraVideo get() = video != null
+    private var cambio: Job? = null
+    /** Lo que tiene cargado el reproductor: el video o la canción misma. */
+    private val sonando get() = video ?: actual?.id
     /** El celular que la maneja ahora, mientras siga preguntando. */
     var celular by mutableStateOf<String?>(null); private set
     /** Qué celular mandó cada canción: de él salen los archivos que no son de YouTube, y a él se le cuenta el «me gusta». */
@@ -77,15 +84,26 @@ object Musica {
         if (!cola.ir(i)) return
         val c = cola.actual ?: return
         actual = c; vuelta++
-        Reproductor.abrir(c.id, c.titulo, c.artista, c.caratula, inicioMs = ms, musica = true)
-        if (pausada) Reproductor.sonar(false)
+        cambio?.cancel()
+        if (conVideo && !VideoOficial.sabido(c)) {
+            // Se espera un poco a saber si tiene video, para no partir con el audio y cortarlo al segundo.
+            Reproductor.sonar(false)
+            cambio = alcance.launch { val v = withTimeoutOrNull(3_000) { VideoOficial.de(c) }; if (actual === c) abrir(c, v, ms, pausada) }
+        } else if (conVideo) cambio = alcance.launch { val v = VideoOficial.de(c); if (actual === c) abrir(c, v, ms, pausada) }
+        else abrir(c, null, ms, pausada)
         preparar?.cancel()
         preparar = alcance.launch {
             if (Ajustes.autoplay && cola.repetir == ColaMusica.NO && cola.sigue(false) == null) masParecidas(c)
             // Los datos de la que sigue se piden antes, así entra al tiro. Después de un rato: si estás pasando canciones, no.
             delay(10_000)
-            cola.sigue(true)?.let { cola.canciones.getOrNull(it) }?.takeIf { it.deYoutube && it.id != c.id }?.let { Reproductor.adelantar(it.id) }
+            cola.sigue(true)?.let { cola.canciones.getOrNull(it) }?.takeIf { it.deYoutube && it.id != c.id }?.let { Reproductor.adelantar((if (conVideo) VideoOficial.de(it) else null) ?: it.id) }
         }
+    }
+
+    private fun abrir(c: Cancion, v: String?, ms: Long, pausada: Boolean) {
+        video = v
+        Reproductor.abrir(v ?: c.id, c.titulo, c.artista, c.caratula, inicioMs = ms, musica = true)
+        if (pausada) Reproductor.sonar(false)
     }
 
     fun siguiente(sola: Boolean = false): Boolean { ir(cola.sigue(sola) ?: return false); return true }
@@ -106,7 +124,18 @@ object Musica {
         dueno?.let { EnlaceMochy.contarMeGusta(it, c.id, si) }
     }
 
-    fun cambiarVideo(si: Boolean) { if (conVideo != si) { conVideo = si; Reproductor.aplicarPreferencias() } }
+    /** Pasa al video oficial (o de vuelta a la canción) en el mismo segundo. Mientras lo busca, la música sigue. */
+    fun cambiarVideo(si: Boolean) {
+        if (conVideo == si) return
+        conVideo = si
+        val c = actual ?: return
+        cambio?.cancel()
+        cambio = alcance.launch {
+            val v = if (si) VideoOficial.de(c) else null
+            if (actual !== c || conVideo != si || v == video) return@launch
+            abrir(c, v, Reproductor.player?.takeIf { !Reproductor.cargando }?.currentPosition ?: Reproductor.inicioPedido, pausada = Reproductor.player?.playWhenReady == false)
+        }
+    }
 
     /** Se acabó la cola: sigue con canciones parecidas, como en Mochy Music. */
     private suspend fun masParecidas(c: Cancion) {
@@ -140,7 +169,7 @@ object Musica {
 
     /** Se abrió un video o se cerró todo. */
     internal fun alSalir() {
-        preparar?.cancel(); cola.vaciar(); actual = null; conVideo = false; EstadoTele.oyendo = false; vuelta++
+        preparar?.cancel(); cambio?.cancel(); cola.vaciar(); actual = null; conVideo = false; video = null; EstadoTele.oyendo = false; vuelta++
         EnlaceMochy.revisar()
     }
 
@@ -171,7 +200,8 @@ object Musica {
     /** Muestra la pantalla de música. Con la app cerrada, Android solo deja abrirla con el permiso «Mostrar sobre otras apps». */
     fun mostrar() {
         EstadoTele.viendo = false; EstadoTele.menu = null; EstadoTele.oyendo = true
-        if (!Aparato.pantallaEncendida(app)) @Suppress("DEPRECATION") runCatching {
+        // También con el protector de pantalla puesto: Android lo cuenta como «encendida», pero tapa la música.
+        @Suppress("DEPRECATION") runCatching {
             app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "MochiTube:musica").acquire(10_000L)
         }
         if (!EnlaceMochy.aLaVista && puedeAbrirse()) runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_MUSICA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -251,7 +281,7 @@ object Musica {
     /** Lo que ve el celular mientras maneja la tele. Con un video puesto dice que no hay música: no se le cuenta qué estás viendo. */
     private fun ahora(): JSONObject {
         val c = actual; val p = Reproductor.player; val a = audio()
-        val listo = c != null && !Reproductor.cargando && p?.currentMediaItem?.mediaId == c.id
+        val listo = c != null && !Reproductor.cargando && p?.currentMediaItem?.mediaId == sonando
         return JSONObject()
             .put("playing", listo && Reproductor.reproduciendo).put("playWhenReady", c != null && p?.playWhenReady == true && !Reproductor.terminado)
             .put("shuffle", cola.azar).put("repeat", cola.repetir)

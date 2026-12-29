@@ -125,11 +125,19 @@ fun MusicaTele() {
     var dur by remember { mutableLongStateOf(0L) }
     var imagen by remember { mutableStateOf<Bitmap?>(null) }
     var letra by remember(c.id) { mutableStateOf<List<Verso>>(emptyList()) }
-    val video = m.conVideo && c.deYoutube
+    val video = m.muestraVideo
 
     LaunchedEffect(c.id) { pos = 0; dur = 0; while (true) { r.player?.takeIf { !r.cargando }?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; delay(200) } }
     LaunchedEffect(c.id) { imagen = m.caratula(c) }
-    LaunchedEffect(c.id) { delay(400); letra = Letras.de(c).orEmpty() }
+    // Con el video puesto, la letra se calza con él; hasta saber cuánto dura y qué se canta, no se muestra.
+    val subs = r.subtitulosDe?.takeIf { it.first == m.video }?.second
+    LaunchedEffect(c.id, m.video, subs) {
+        letra = emptyList()
+        if (m.video == null || m.video == c.id) { delay(300); letra = Letras.de(c).orEmpty(); return@LaunchedEffect }
+        if (subs == null) return@LaunchedEffect
+        while (r.cargando || (r.player?.duration ?: 0) <= 0) delay(200)
+        letra = Letras.paraVideo(c, ((r.player?.duration ?: 0) / 1000).toInt(), subs)
+    }
     // Con la música andando, los botones se van y queda lo que se mira.
     LaunchedEffect(controles, tecla, r.reproduciendo, cola) { if (controles && !cola && r.reproduciendo) { delay(6_000); controles = false } }
     val dueno = if (cola) "cola" else if (controles) "botones" else "nada"
@@ -172,6 +180,7 @@ fun MusicaTele() {
     ) {
         if (video) {
             VistaVideo(Modifier.fillMaxSize())
+            if (letra.isNotEmpty() && !cola) VersoSobreElVideo(letra, { pos }, quieta)
             if (controles || cola) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Pal.Bg.copy(alpha = 0.35f), 0.45f to Color.Transparent, 1f to Pal.Bg.copy(alpha = 0.8f))))
         }
         Box(Modifier.fillMaxSize().focusRequester(raiz).focusable(enabled = dueno == "nada").semantics { contentDescription = "${c.titulo}, de ${c.artista}" })
@@ -242,6 +251,16 @@ private fun LaLetra(v: List<Verso>, ms: () -> Long, quieta: Boolean) = BoxWithCo
             val escala by animateFloatAsState(if (esta) 1f else 0.76f, if (quieta) snap() else tween(320), label = "tamano")
             Text(x.texto.ifEmpty { "♪" }, fontSize = Letra.Pantalla, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = alfa; scaleX = escala; scaleY = escala; transformOrigin = TransformOrigin(0f, 0.5f) })
         }
+    }
+}
+
+/** Con video, solo el verso de ahora, arriba a la izquierda, sobre una sombra suave. */
+@Composable
+private fun VersoSobreElVideo(v: List<Verso>, ms: () -> Long, quieta: Boolean) {
+    val va by remember(v) { derivedStateOf { Letras.lugar(v, ms() + 250) } }
+    val texto = v.getOrNull(va)?.texto.orEmpty()
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Pal.Bg.copy(alpha = 0.5f), 0.6f to Pal.Bg.copy(alpha = 0.25f), 1f to Color.Transparent)).padding(start = 56.dp, end = 320.dp, top = 34.dp, bottom = 56.dp).heightIn(min = 90.dp)) {
+        Crossfade(texto, animationSpec = if (quieta) snap() else tween(280), label = "verso") { t -> Text(t, fontSize = Letra.Pantalla, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis) }
     }
 }
 

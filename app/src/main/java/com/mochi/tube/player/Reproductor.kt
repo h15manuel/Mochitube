@@ -310,7 +310,7 @@ object Reproductor {
             else { setPreferredAudioLanguage(Locale.getDefault().language); setPreferredAudioRoleFlags(0) }
             if (tambienSubtitulos) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos || musica)
             // La música sin video ni siquiera lo baja: es otra pista, y prenderla después no corta el audio.
-            setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, musica && !com.mochi.tube.musica.Musica.conVideo)
+            setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, musica && !com.mochi.tube.musica.Musica.muestraVideo)
             setPreferredTextLanguage(Locale.getDefault().language)
             setSelectUndeterminedTextLanguage(true)
         }.build()
@@ -362,6 +362,8 @@ object Reproductor {
     /** Abre un video. Si es el mismo que ya suena, no lo corta. */
     /** Lo que suena es un Short (se repite en bucle y no va al mini reproductor). */
     var esShort by mutableStateOf(false); private set
+    /** Las direcciones de los subtítulos propios del video cargado (con ellas se calza la letra de una canción). */
+    var subtitulosDe by mutableStateOf<Pair<String, List<String>>?>(null); private set
     /** Suena música que mandó Mochy Music: sin lo propio de los videos (historial, SponsorBlock, siguiente) y, si no lo pediste, sin imagen. */
     var musica by mutableStateOf(false); private set
     private var inicioPlay = 0L
@@ -576,6 +578,8 @@ object Reproductor {
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
             conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0
+            // Los del idioma en que habla el video (no los traducidos); primero los que escribió una persona.
+            subtitulosDe = videoId to info?.subtitles.orEmpty().filter { it.baseUrl?.contains("tlang=") == false }.sortedBy { it.vssId?.startsWith("a.") == true }.mapNotNull { it.baseUrl }
             // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta. Si ya hubo que bajar, se queda abajo.
             if (bajadasSabr == 0) topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
                 .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()

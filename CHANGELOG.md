@@ -1,7 +1,7 @@
 # Changelog
 
 ## 3.1.0 (in progress)
-- On the TV: Mochi Tube can now receive music from Mochy Music on your phone, so you don't need Mochy Music installed on the TV. The TV shows up as a device in your phone's Mochy Music: send songs, play next, queue, shuffle, repeat, volume, sleep timer and files from the phone. If you ask for the video there, it plays with video.
+- On the TV: Mochi Tube can now receive music from Mochy Music on your phone, so you don't need Mochy Music installed on the TV. The TV shows up as a device in your phone's Mochy Music: send songs, play next, queue, shuffle, repeat, volume, sleep timer and files from the phone. If you ask for the video there, the TV finds the official music video and shows the lyrics over it, timed to what is sung in the video (when they can't be matched, they're not shown).
 - A music screen for the TV: big cover, colors from the album, lyrics that move with the song (from LrcLib) and the queue with the remote. Going back keeps the music playing.
 - The TV can keep listening with the app closed (you can turn it off). It only talks to phones you connected, only at home, and never copies your library or your account.
 - Fixed: when the internet dropped on the TV, the message said «tap».

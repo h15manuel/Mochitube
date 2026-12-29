@@ -129,4 +129,39 @@ class MusicaTest {
         val l = JSONArray("""[{"duration":200,"syncedLyrics":"lejos"},{"duration":181,"syncedLyrics":"cerca"},{"duration":180,"syncedLyrics":null}]""")
         assertEquals("cerca", Letras.mejor(l, 180)); assertNull(Letras.mejor(l, 300))
     }
+
+    // ---------- El video oficial y su letra ----------
+
+    @Test fun eligeElVideoOficial() {
+        fun h(id: String, t: String, a: String, s: Int) = VideoOficial.Hallado(id, t, a, s)
+        fun s(t: String, a: String, d: Int) = Cancion("x", t, listOf(Cancion.Artista(null, a)), d, null)
+        val panda = listOf(h("b", "Nuestra aflicción", "PXNDX", 344), h("a", "Narcisista por Excelencia", "PXNDX", 231))
+        assertEquals("a", VideoOficial.elegir(panda, s("Narcisista Por Excelencia", "Panda", 228))?.id) // el artista cambió de nombre
+        assertNull(VideoOficial.elegir(panda, s("Narcisista Por Excelencia", "Otro", 100)))
+        assertEquals("d", VideoOficial.elegir(listOf(h("c", "Numb", "Otra Banda", 187), h("d", "Numb (Official Video)", "Linkin Park", 187)), s("Numb", "Linkin Park", 185))?.id)
+        assertNull(VideoOficial.elegir(listOf(h("c", "Días", "Esperón", 200)), s("Trébol", "Nasa Histoires", 200)))
+        assertTrue(VideoOficial.esVideo(Cancion("dQw4w9WgXcQ", "a", emptyList(), 1, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")))
+        val r = JSONObject("""{"x":[{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Usted"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"PXNDX"},{"text":" • "},{"text":"41 M de vistas"},{"text":" • "},{"text":"3:41"}]}}}],"o":{"videoId":"BZYn1ggxRe0","c":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},{"musicResponsiveListItemRenderer":{"videoId":"AAAAAAAAAAA","musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}]}""")
+        assertEquals(listOf(h("BZYn1ggxRe0", "Usted", "PXNDX", 221)), VideoOficial.leer(r))
+    }
+
+    private val versos = listOf("Que valioso fue tenerte en mi vida", "Justo en el momento que más necesitaría", "Y a pesar de haber fallado", "Y que más da si me vuelvo a enamorar", "Lo di todo por ti me siento feliz",
+        "No me arrepiento de nada en realidad", "Porque los días que pasamos fueron mágicos", "Tomados de la mano caminando sin parar").mapIndexed { i, s -> Verso(20_000L + i * 6_000L, s) }
+    /** Lo que se canta en el video, con un error de oído por verso. */
+    private fun cantado(corre: (Int) -> Long) = versos.flatMapIndexed { i, v -> VideoOficial.llano(v.texto).split(' ').mapIndexed { j, w -> Calce.Palabra(v.ms + corre(i) + j * 350L, if (j == 2) "eh" else w) } }
+
+    @Test fun laLetraSeCalzaConElVideo() {
+        val quieto = Calce.calzar(versos, cantado { 0 })!!; quieto.zip(versos).forEach { (a, b) -> assertEquals(b.ms.toDouble(), a.ms.toDouble(), 800.0) }
+        val intro = Calce.calzar(versos, cantado { 12_500 })!!; intro.zip(versos).forEach { (a, b) -> assertEquals(b.ms + 12_500.0, a.ms.toDouble(), 800.0) }
+        // Una escena de 30 segundos después del cuarto verso.
+        val escena = Calce.calzar(versos, cantado { if (it < 4) 3_000 else 33_000 })!!
+        escena.zip(versos).forEachIndexed { i, (a, b) -> assertEquals("verso $i", b.ms + (if (i < 4) 3_000.0 else 33_000.0), a.ms.toDouble(), 800.0) }
+    }
+
+    @Test fun siNoCalzaNoSeInventa() {
+        assertNull(Calce.calzar(versos, emptyList()))
+        assertNull(Calce.calzar(versos, (0 until 200).map { Calce.Palabra(it * 500L, listOf("hello", "from", "the", "other", "side")[it % 5]) }))
+        assertEquals(listOf("que", "tal", "amigo"), Calce.palabras("""{"events":[{"tStartMs":1000,"segs":[{"utf8":"¡Qué"},{"utf8":" tal,","tOffsetMs":300},{"utf8":"\n"}]},{"tStartMs":2000,"segs":[{"utf8":"amigo"}]},{"tStartMs":5}]}""").map { it.texto })
+        assertTrue(Calce.palabras("basura").isEmpty())
+    }
 }
