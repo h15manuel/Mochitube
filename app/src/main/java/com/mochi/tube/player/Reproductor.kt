@@ -631,7 +631,7 @@ object Reproductor {
             cargar(id, posicionDe(id))
         } else {
             cargando = false
-            error = "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Prueba con «Reintentar»."
+            error = if (musica) "No se pudo escuchar esta canción. Prueba con otra." else "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Prueba con «Reintentar»."
             if (musica) com.mochi.tube.musica.Musica.alFallar()
         }
     }
