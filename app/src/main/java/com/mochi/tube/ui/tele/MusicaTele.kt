@@ -297,7 +297,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
     val restos = remember(v) { Array(v.size) { Animatable(0f) } }
     val aire = with(LocalDensity.current) { 22.dp.roundToPx() }
     val arriba = with(LocalDensity.current) { (maxHeight * 0.28f).roundToPx() }
-    val borde = with(LocalDensity.current) { 30.dp.toPx() }
+    val borde = with(LocalDensity.current) { 14.dp.toPx() }
     LaunchedEffect(va) {
         if (va == activo) return@LaunchedEffect
         val cerca = maxOf(0, va - 3)..minOf(v.lastIndex, va + 8)
@@ -318,7 +318,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
                 x.placeWithLayer(0, y) {
                     val corre = restos[i].value; translationY = corre
                     // Cerca de los bordes se desvanece entera: nunca se ve media línea cortada.
-                    val desde = lugar + corre; alpha = minOf((desde + x.height * 0.35f) / borde, (c.maxHeight - desde - x.height * 0.65f) / borde).coerceIn(0f, 1f)
+                    val desde = lugar + corre; alpha = (1f + minOf(desde, c.maxHeight - desde - x.height) / borde).coerceIn(0f, 1f)
                 }; y += x.height + aire }
         }
     }
