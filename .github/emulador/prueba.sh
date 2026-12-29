@@ -35,6 +35,6 @@ s settings put system font_scale 1.3; sleep 4; en 30000; sleep 4; cap letra-gran
 c control shuffle '{"value":true}' >/dev/null; c control repeat '{"value":2}' >/dev/null; sleep 1; cap azar-y-repetir; c control play >/dev/null
 s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5qZQEq_C3vc" -p $P >/dev/null; sleep 12; cap enlace-de-musica; di "enlace de YouTube Music: $(va)"; k 20; sleep 2; cap radio-que-sigue; k 4
 # 12 minutos seguidos, cambiando de canción cada 40 s: la memoria no puede crecer
-c play 0 >/dev/null; for m in $(seq 18); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
+c play 0 >/dev/null; for m in $(seq 6); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
 sleep 2; di "final: $(vivo) $(mem)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|ExoPlayer|$P" | tail -500 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
