@@ -230,8 +230,8 @@ class MusicaTest {
     }
 
     @Test fun elTituloSeBuscaSinSusAgregados() {
-        for (x in listOf("Numb - Remastered 2011", "Numb – 2011 Remaster", "Numb — Official Video", "Numb (Official Video)", "Numb - En Vivo")) assertEquals("Numb", Letras.titulo(x))
-        for (x in listOf("Live and Let Die", "Anti-Hero", "Uno - Dos", "Remasterizado")) assertEquals(x, Letras.titulo(x))
+        for (x in listOf("Numb - Remastered 2011", "Numb – 2011 Remaster", "Numb — Official Video", "Numb (Official Video)", "Numb - En Vivo", "Numb - Live at Wembley")) assertEquals("Numb", Letras.titulo(x))
+        for (x in listOf("Oasis - Live Forever", "Live and Let Die", "Anti-Hero", "Uno - Dos", "Remasterizado")) assertEquals(x, Letras.titulo(x))
     }
 
     @Test fun lasFranjasSeRecortan() {

@@ -151,7 +151,7 @@ object Musica {
         val c = actual ?: return; val d = dueno ?: return
         val antes = gustadas
         gustadas = if (si) antes + c.id else antes - c.id
-        alcance.launch { if (!EnlaceMochy.contarMeGusta(d, c.id, si)) { gustadas = if (si) gustadas - c.id else gustadas + c.id; toast(app, "No pude avisarle a tu celular. Prueba de nuevo") } }
+        alcance.launch { if (!EnlaceMochy.contarMeGusta(d, c.id, si)) { if ((c.id in antes) != si) gustadas = if (si) gustadas - c.id else gustadas + c.id; toast(app, "No pude avisarle a tu celular. Prueba de nuevo") } }
     }
 
     fun cambiarVideo(si: Boolean) {
@@ -164,14 +164,19 @@ object Musica {
     private val seAcaba get() = cola.repetir == ColaMusica.NO && cola.sigue(false) == null
 
     /** Se acabó la cola: sigue con canciones parecidas, como en Mochy Music. La que llegó por un enlace recibe aquí su nombre. */
-    private suspend fun masParecidas(c: Cancion) {
+    private suspend fun masParecidas(c: Cancion, pedida: Boolean = false) {
         val sinNombre = c.titulo.isEmpty()
-        if (!c.deYoutube || !sinNombre && !(Ajustes.autoplay && seAcaba)) return
-        val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(c.id) }.getOrDefault(emptyList()) }
+        if (!c.deYoutube || !sinNombre && !pedida && !(Ajustes.autoplay && seAcaba)) return
+        var l = emptyList<Cancion>()
+        // Sin su nombre la pantalla no sirve: se insiste un par de veces.
+        for (i in 0 until if (sinNombre) 3 else 1) {
+            if (i > 0) delay(3_000)
+            l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(c.id) }.getOrDefault(emptyList()) }
+            if (l.isNotEmpty() || actual?.id != c.id) break
+        }
         if (actual?.id != c.id) return
         if (sinNombre) {
-            val a = Reproductor.actual
-            (l.firstOrNull { it.id == c.id } ?: a?.takeIf { it.title.isNotBlank() }?.let { c.copy(titulo = it.title, artistas = listOfNotNull(it.author.ifBlank { null }?.let { n -> Cancion.Artista(null, n) })) })?.let {
+            (l.firstOrNull { it.id == c.id } ?: c.copy(titulo = "Canción de YouTube Music")).let {
                 cola.cambiar(cola.indice, it); actual = it; vuelta++
                 Reproductor.completarDatos(it.id, it.titulo, it.artista)
                 if (conVideo) buscarVideo(it)
@@ -179,7 +184,7 @@ object Musica {
         }
         val ya = cola.canciones.mapTo(hashSetOf()) { it.id }
         val nuevas = l.filter { it.segundos in 60..720 && ya.add(it.id) }.take(20)
-        if (nuevas.isEmpty() || !Ajustes.autoplay || !seAcaba) return
+        if (nuevas.isEmpty() || !pedida && !(Ajustes.autoplay && seAcaba)) return
         cola.ponerAlFinal(nuevas); vuelta++
     }
 
@@ -304,7 +309,7 @@ object Musica {
                 "repeat" -> { o.optInt("value", -1).takeIf { it in 0..2 }?.let { cola.repetir = it }; vuelta++ }
                 "like" -> cambiarMeGusta(o.optBoolean("value", actual?.id !in gustadas))
                 "video" -> cambiarVideo(o.optBoolean("value", !conVideo))
-                "radio" -> actual?.let { c -> cola.proximas().sortedDescending().forEach { cola.quitar(it) }; vuelta++; alcance.launch { masParecidas(c) } }
+                "radio" -> actual?.let { c -> cola.proximas().sortedDescending().forEach { cola.quitar(it) }; vuelta++; alcance.launch { masParecidas(c, pedida = true) } }
                 "sleep_timer" -> o.optJSONObject("value")?.let { t -> when { t.optBoolean("clear") -> Reproductor.dormirEn(null); t.optBoolean("endOfSong") -> Reproductor.dormirEn(-1); t.optLong("seconds") > 0 -> Reproductor.dormirEn(t.optLong("seconds").coerceAtMost(86_400) * 1000) } }
                 "open" -> mostrar()
                 "sync" -> EnlaceMochy.saludarYa()

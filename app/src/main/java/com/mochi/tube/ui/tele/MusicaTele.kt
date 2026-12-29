@@ -133,6 +133,7 @@ fun MusicaTele() {
     val raiz = remember { FocusRequester() }
     val pausa = remember { FocusRequester() }
     val primera = remember { FocusRequester() }
+    val lista = remember { FocusRequester() }
     var controles by remember { mutableStateOf(true) }
     var cola by remember { mutableStateOf(false) }
     var info by remember(c.id) { mutableStateOf(false) }                     // pediste ver quién canta
@@ -231,7 +232,7 @@ fun MusicaTele() {
                         if (m.puedeGustar) BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.meGustaEsta() }, activo = gusta)
                         if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info"; cola = false }, activo = lado == "info")
                         BotonRedondo(Iconos.Azar, "Al azar", { m.cambiarAzar() }, activo = m.azar)
-                        BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Esta"; 2 -> "Todas"; else -> "Repetir" }, { m.cambiarRepetir() }, Modifier.focusProperties { if (cola) right = primera }, activo = m.repetir != 0)
+                        BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Esta"; 2 -> "Todas"; else -> "Repetir" }, { m.cambiarRepetir() }, Modifier.focusProperties { if (cola) right = lista }, activo = m.repetir != 0)
                     }
                     // Lo que hacen las flechas, solo mientras se ven los botones.
                     if (controles && !cola) Text(if (s != null) "↑ Quién canta     ↓ Lo que viene" else "↓ Lo que viene", color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = 52.dp))
@@ -239,7 +240,7 @@ fun MusicaTele() {
             }
             if (alLado) Crossfade(lado, Modifier.weight(1f).fillMaxHeight(), if (quieta) snap() else tween(300), label = "lado") { q ->
                 when (q) {
-                    "cola" -> Box(Modifier.onFocusChanged { enLista = it.hasFocus }) { ColaDeMusica(primera) { cola = false } }
+                    "cola" -> Box(Modifier.focusRequester(lista).onFocusChanged { enLista = it.hasFocus }.focusGroup()) { ColaDeMusica(primera) { cola = false } }
                     "info" -> s?.let { QuienCanta(it) }
                     "letra" -> LaLetra(letra, reloj, quieta)
                 }
