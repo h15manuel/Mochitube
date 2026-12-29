@@ -42,7 +42,7 @@ object Letras {
     fun lugar(v: List<Verso>, ms: Long): Int { var a = 0; var b = v.size; while (a < b) { val m = (a + b) / 2; if (v[m].ms <= ms) a = m + 1 else b = m }; return a - 1 }
 
     /** «Título - Remastered 2011», «Título — Official Video»: lo que va después de la raya no es del nombre. */
-    private val coletilla = Regex("""\s+[-–—]\s+(?:[^-–—]{0,30}\b)?(?:remaster(?:ed|izado|izada)?|remasterización|official|oficial|visuali[sz]er|lyrics?|en vivo|live|single version|radio edit)(?:\s+(?:version|versión|video|audio|music|mix|session|\d{4}|(?:at|en|from|desde|in)\s.*))*\s*(?:[(\[].*)?$""", RegexOption.IGNORE_CASE)
+    private val coletilla = Regex("""\s+[-–—]\s+(?:[^-–—]{0,30}\b)?(?:remaster(?:ed|izado|izada)?|remasterización|official|oficial|visuali[sz]er|lyrics?|en vivo|live|single version|radio edit)(?:\s+(?:version|versión|video|audio|music|mix|session|\d{4}))*(?:\s+(?:at|en|from|desde|in)\s.*)?\s*(?:[(\[].*)?$""", RegexOption.IGNORE_CASE)
 
     internal fun titulo(s: String) = s.take(300).replace(adorno, "").replace(coletilla, "").trim().ifEmpty { s }
 
