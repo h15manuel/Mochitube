@@ -229,7 +229,7 @@ fun MusicaTele() {
                         if (m.haySiguiente) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { m.siguiente() })
                         val gusta = m.meGusta(c)
                         BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.cambiarMeGusta() }, activo = gusta)
-                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info" }, activo = lado == "info")
+                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info"; cola = false }, activo = lado == "info")
                         BotonRedondo(Iconos.Azar, "Al azar", { m.cambiarAzar() }, activo = m.azar)
                         BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Repite esta"; 2 -> "Repite todo"; else -> "Repetir" }, { m.cambiarRepetir() }, activo = m.repetir != 0)
                     }
