@@ -22,9 +22,6 @@ import com.mochi.tube.MainActivity
 import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Aparato
 import com.mochi.tube.data.Imagenes
-import com.mochi.tube.data.Video
-import com.mochi.tube.data.Yt
-import com.mochi.tube.data.intentar
 import com.mochi.tube.player.Reproductor
 import com.mochi.tube.ui.tele.EstadoTele
 import kotlinx.coroutines.CoroutineScope
@@ -99,8 +96,8 @@ object Musica {
     fun desdeEnlace(id: String) {
         pedida?.cancel()
         pedida = alcance.launch {
-            val c = withContext(Dispatchers.IO) { runCatching { Cancion.deYtMusic(JSONObject(VideoOficial.preguntar("next", JSONObject().put("videoId", id))), id) }.getOrNull() }
-                ?: Cancion(id, "Canción", emptyList(), -1, "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+            val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(id) }.getOrDefault(emptyList()) }
+            val c = l.firstOrNull { it.id == id } ?: Cancion(id, "Canción", emptyList(), -1, "https://i.ytimg.com/vi/$id/hqdefault.jpg")
             duenos.clear(); fallas = 0
             cola.poner(listOf(c), 0); vuelta++
             ir(0); mostrar()
@@ -150,9 +147,7 @@ object Musica {
     private suspend fun masParecidas(c: Cancion) {
         if (!c.deYoutube) return
         val ya = cola.canciones.mapTo(hashSetOf()) { it.id }
-        val l = intentar { Yt.ficha(c.id) }.getOrNull()?.suggestions.orEmpty().flatMap { it.items }
-            .filter { it.kind == Video.Kind.VIDEO && !it.live && !it.upcoming && !it.shorts && it.durationMs in 60_000..720_000 }
-            .mapNotNull { v -> v.id?.takeIf(ya::add)?.let { Cancion(it, v.title, listOf(Cancion.Artista(v.channelId, v.author.substringBefore(" • ").removeSuffix(" - Topic"))), (v.durationMs / 1000).toInt(), v.thumb) } }.take(15)
+        val l = withContext(Dispatchers.IO) { runCatching { VideoOficial.radio(c.id) }.getOrDefault(emptyList()) }.filter { it.segundos in 60..720 && ya.add(it.id) }.take(20)
         if (l.isEmpty() || actual?.id != c.id) return
         cola.ponerAlFinal(l); vuelta++
     }

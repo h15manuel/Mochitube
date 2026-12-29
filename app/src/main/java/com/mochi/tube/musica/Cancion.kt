@@ -35,9 +35,11 @@ data class Cancion(
                 o.optJSONObject("album")?.let { x -> x.texto("title")?.let { Album(x.texto("id").orEmpty(), it) } })
         }
 
-        /** Los datos de una canción como los da YouTube Music. Null si no vienen. */
-        internal fun deYtMusic(o: JSONObject, id: String): Cancion? {
-            val r = VideoOficial.todos(o, "playlistPanelVideoRenderer").firstOrNull { it.optString("videoId") == id } ?: return null
+        /** La lista de una radio de YouTube Music: la canción pedida y otras parecidas, con su artista y su disco. */
+        internal fun radio(o: JSONObject): List<Cancion> = VideoOficial.todos(o, "playlistPanelVideoRenderer").take(60).mapNotNull(::deYtMusic).distinctBy { it.id }
+
+        private fun deYtMusic(r: JSONObject): Cancion? {
+            val id = r.optString("videoId").takeIf(DE_YOUTUBE::matches) ?: return null
             fun trozos(k: String) = r.optJSONObject(k)?.optJSONArray("runs").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) } }
             fun lugar(t: JSONObject) = t.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId").orEmpty()
             val de = trozos("longBylineText")

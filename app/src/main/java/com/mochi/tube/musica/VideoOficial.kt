@@ -71,6 +71,9 @@ object VideoOficial {
         else -> emptyList()
     }
 
+    /** La canción y las parecidas que la siguen, como las elige YouTube Music. */
+    internal fun radio(id: String) = Cancion.radio(JSONObject(preguntar("next", JSONObject().put("videoId", id).put("playlistId", "RDAMVM$id").put("isAudioOnly", true))))
+
     /** Le pregunta a YouTube Music, o a la página de YouTube con [web]. No lleva la cuenta. */
     internal fun preguntar(que: String, datos: JSONObject, web: Boolean = false): String {
         val sitio = if (web) "https://www.youtube.com" else "https://music.youtube.com"

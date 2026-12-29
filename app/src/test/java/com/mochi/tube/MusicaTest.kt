@@ -224,8 +224,8 @@ class MusicaTest {
         for (x in listOf("https://www.youtube.com/watch?v=kXYiU_JCYtU", "https://music.youtube.com.malo.cl/watch?v=kXYiU_JCYtU", "http://music.youtube.com/watch?v=kXYiU_JCYtU", "https://music.youtube.com/watch?v=corto")) assertNull(e.cancion(x))
         val o = JSONObject("""{"a":[{"playlistPanelVideoRenderer":{"videoId":"kXYiU_JCYtU","title":{"runs":[{"text":"Numb"}]},"lengthText":{"runs":[{"text":"3:08"}]},"thumbnail":{"thumbnails":[{"url":"https://a/1"},{"url":"https://a/2"}]},
             "longBylineText":{"runs":[{"text":"Linkin Park","navigationEndpoint":{"browseEndpoint":{"browseId":"UCxgN32UVVztKAQd2HkXzBtw"}}},{"text":" • "},{"text":"Meteora","navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_x"}}},{"text":" • "},{"text":"2003"}]}}}]}""")
-        val c = Cancion.deYtMusic(o, "kXYiU_JCYtU")!!
+        val c = Cancion.radio(o).single()
         assertEquals("Numb", c.titulo); assertEquals("Linkin Park", c.artista); assertEquals("UCxgN32UVVztKAQd2HkXzBtw", c.artistas[0].id); assertEquals(188, c.segundos); assertEquals("Meteora", c.album?.titulo); assertEquals("https://a/2", c.mini)
-        assertNull(Cancion.deYtMusic(o, "otraotraotr")); assertNull(Cancion.deYtMusic(JSONObject("{}"), "kXYiU_JCYtU"))
+        assertTrue(Cancion.radio(JSONObject("{}")).isEmpty())
     }
 }

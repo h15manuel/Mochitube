@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -209,8 +210,8 @@ fun MusicaTele() {
             }
         }
         val alLado = lado.isNotEmpty()
-        Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 30.dp), horizontalArrangement = if (alLado) Arrangement.spacedBy(56.dp) else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(if (video && !alLado) 520.dp else 340.dp).then(if (video) Modifier.fillMaxHeight() else Modifier), verticalArrangement = if (video) Arrangement.Bottom else Arrangement.Center, horizontalAlignment = if (alLado || video) Alignment.Start else Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 30.dp), horizontalArrangement = if (alLado) Arrangement.spacedBy(60.dp) else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(if (video && !alLado) 520.dp else 352.dp).then(if (video) Modifier.fillMaxHeight() else Modifier), verticalArrangement = if (video) Arrangement.Bottom else Arrangement.Center, horizontalAlignment = if (alLado || video) Alignment.Start else Alignment.CenterHorizontally) {
                 if (!video) Caratula(imagen, c, r.reproduciendo || r.cargando, quieta)
                 val al = if (alLado || video) TextAlign.Start else TextAlign.Center
                 if (!video || controles || cola) {
@@ -220,7 +221,8 @@ fun MusicaTele() {
                     r.error?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 val alfa by animateFloatAsState(if (controles || cola) 1f else 0f, if (quieta) snap() else tween(260), label = "botones")
-                Box(Modifier.padding(top = 14.dp).heightIn(min = 42.dp).graphicsLayer { alpha = alfa }) {
+                // El botón elegido crece con su nombre: la fila puede salirse un poco de la columna en vez de aplastar al último.
+                Box(Modifier.wrapContentWidth(if (alLado || video) Alignment.Start else Alignment.CenterHorizontally, unbounded = true).padding(top = 14.dp).heightIn(min = 42.dp).graphicsLayer { alpha = alfa }) {
                     if (controles || cola) Row(Modifier.quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BotonRedondo(Iconos.AnteriorLleno, "Anterior", { m.anterior() })
                         BotonRedondo(if (r.reproduciendo) Iconos.Pause else AppIcons.Play, if (r.reproduciendo) "Pausa" else "Seguir", { r.alternar() }, Modifier.focusRequester(pausa), principal = true)
@@ -366,7 +368,7 @@ private fun QuienCanta(s: SobreLaCancion) = Column(Modifier.fillMaxSize(), verti
     }
     s.historia?.let { Text(it, color = Pal.MutedImagen, fontSize = Letra.Texto, lineHeight = 1.45.em, maxLines = if (s.datos.size > 3) 6 else 9, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 18.dp)) }
     if (s.datos.isNotEmpty()) Column(Modifier.padding(top = 18.dp).fillMaxWidth().clip(Forma.Tarjeta).background(Pal.SobreImagen).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        s.datos.take(6).forEach { (k, x) -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(k, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.width(110.dp)); Text(x, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        s.datos.take(6).forEach { (k, x) -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(k, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, modifier = Modifier.width(110.dp * LocalDensity.current.fontScale)); Text(x, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
 }
 
