@@ -21,5 +21,7 @@ class TubeApp : Application() {
         com.mochi.tube.enlace.Dispositivos.init(this)
         com.mochi.tube.enlace.ReceptorTele.init(this)
         com.mochi.tube.avisos.Avisos.init(this)
+        com.mochi.tube.musica.Musica.init(this)
+        com.mochi.tube.musica.EnlaceMochy.init(this)
     }
 }

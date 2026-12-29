@@ -150,7 +150,7 @@ fun FilaTelePura(primera: String, estado: LazyListState = rememberLazyListState(
 private fun Modifier.tarjeta(v: Video, source: MutableInteractionSource, onClick: () -> Unit): Modifier {
     val foco = remember { FocusRequester() }
     val propia = clave(v)
-    fun recordar() { if (!EstadoTele.viendo) { EstadoTele.volver = foco; EstadoTele.ultimaClave = propia } }
+    fun recordar() { if (!EstadoTele.encima) { EstadoTele.volver = foco; EstadoTele.ultimaClave = propia } }
     val recuperar = EstadoTele.recuperar == propia
     LaunchedEffect(recuperar) { if (recuperar) { kotlinx.coroutines.delay(60); runCatching { foco.requestFocus() }; EstadoTele.recuperar = null } }
     return this.focusRequester(foco)

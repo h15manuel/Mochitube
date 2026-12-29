@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- En la tele: quedarse escuchando a Mochy Music con la app cerrada, volver a hacerlo al prenderla y abrirse sola al llegar música. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Actualizador: instalar encima la versión nueva bajada de GitHub (Android pide permiso la primera vez). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -66,6 +71,14 @@
             android:permission="com.mochi.tube.permission.PUENTE"/>
         <receiver android:name=".data.ResultadoInstalacion" android:exported="false"/>
         <receiver android:name=".avisos.AccionAviso" android:exported="false"/>
+        <service android:name=".musica.ServicioMusica" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <!-- Apagado de fábrica: la app lo activa en la tele al conectar Mochy Music. -->
+        <receiver android:name=".musica.AlEncender" android:enabled="false" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <service android:name=".player.ServicioReproduccion" android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

@@ -238,7 +238,8 @@ object Reproductor {
                 terminado = estado == Player.STATE_ENDED
                 // «Al terminar el video»: no sigue con el próximo (la reproducción automática lo respeta).
                 if (terminado && dormirA == -1L) dormirA = null.also { dormidoAlTerminar = true }
-                Sesion.revisar()
+                if (musica) { if (terminado) com.mochi.tube.musica.Musica.alTerminar() else if (estado == Player.STATE_READY) com.mochi.tube.musica.Musica.alSonar() }
+                else Sesion.revisar()
             }
             override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, motivo: Int) {
                 if (motivo != Player.DISCONTINUITY_REASON_SEEK) return
@@ -305,7 +306,9 @@ object Reproductor {
             setMaxVideoBitrate(if (conSabr) topeSabr else Int.MAX_VALUE)
             if (Ajustes.audioOriginal) { setPreferredAudioLanguages(); setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN) }
             else { setPreferredAudioLanguage(Locale.getDefault().language); setPreferredAudioRoleFlags(0) }
-            if (tambienSubtitulos) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos)
+            if (tambienSubtitulos) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Ajustes.subtitulos || musica)
+            // La música sin video ni siquiera lo baja: es otra pista, y prenderla después no corta el audio.
+            setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, musica && !com.mochi.tube.musica.Musica.conVideo)
             setPreferredTextLanguage(Locale.getDefault().language)
             setSelectUndeterminedTextLanguage(true)
         }.build()
@@ -357,6 +360,8 @@ object Reproductor {
     /** Abre un video. Si es el mismo que ya suena, no lo corta. */
     /** Lo que suena es un Short (se repite en bucle y no va al mini reproductor). */
     var esShort by mutableStateOf(false); private set
+    /** Suena música que mandó Mochy Music: sin lo propio de los videos (historial, SponsorBlock, siguiente) y, si no lo pediste, sin imagen. */
+    var musica by mutableStateOf(false); private set
     private var inicioPlay = 0L
     /** Gestor de precarga de Media3 (Shorts) y las fuentes que tiene preparadas (videoId → MediaItem). */
     private var precargador: androidx.media3.exoplayer.source.preload.DefaultPreloadManager? = null
@@ -383,21 +388,24 @@ object Reproductor {
      * Abre un video. Si es el mismo que ya suena, no lo corta. [inicioMs] es dónde empezar (lo que ya viste o el `t=`
      * de un enlace); 0 = desde el principio.
      */
-    fun abrir(videoId: String, title: String, author: String, thumb: String?, short: Boolean = false, inicioMs: Long = 0L) {
+    fun abrir(videoId: String, title: String, author: String, thumb: String?, short: Boolean = false, inicioMs: Long = 0L, musica: Boolean = false) {
         // El mismo video que ya suena: no se corta ni se toca «Repetir».
-        if (actual?.videoId == videoId && error == null) {
+        if (actual?.videoId == videoId && error == null && !musica && !this.musica) {
             esShort = short
             player?.repeatMode = if (short || repetir) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             return
         }
         guardarPosicion()
+        val eraMusica = this.musica
+        this.musica = musica
+        if (eraMusica && !musica) com.mochi.tube.musica.Musica.alSalir()
         esShort = short
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         actual = EnCurso(videoId, title, author, thumb)
         quiereSonar = true; inicioPedido = if (short) 0L else inicioMs.coerceAtLeast(0L)
         segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
         conectarSesion()
-        Sesion.alAbrir(videoId)
+        if (musica) Sesion.alCerrar() else Sesion.alAbrir(videoId)
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
         olvidarSabr()
@@ -509,6 +517,15 @@ object Reproductor {
             vigilar()
             return
         }
+        // Un archivo del celular: no pasa por YouTube.
+        if (musica) com.mochi.tube.musica.Musica.fuente(videoId)?.let { f ->
+            if (inicioMs > 0) p.setMediaSource(f, inicioMs) else p.setMediaSource(f)
+            p.repeatMode = Player.REPEAT_MODE_OFF; p.setPlaybackSpeed(1f)
+            p.prepare(); p.playWhenReady = quiereSonar
+            cargando = false
+            vigilar()
+            return
+        }
         carga = scope.launch {
             // Ojo: runCatching también atrapa la CANCELACIÓN (abriste otro video mientras este cargaba). Sin estos
             // ensureActive(), la carga vieja creía que YouTube no respondió, reintentaba con cargar(videoViejo) y eso
@@ -540,6 +557,7 @@ object Reproductor {
                 }
                 cargando = false
                 p.clearMediaItems() // que no quede detrás la imagen del video anterior
+                if (musica) com.mochi.tube.musica.Musica.alFallar()
                 error = when {
                     info == null -> "YouTube no responde ahora. Prueba de nuevo en un ratito."
                     info.isUnplayable && info.playabilityReason?.contains("LOGIN_REQUIRED") == true ->
@@ -563,7 +581,7 @@ object Reproductor {
             android.util.Log.i("MochiTube", "Fuente lista en ${android.os.SystemClock.elapsedRealtime() - partio} ms (sabr=$usaSabr)")
             if (!vivo && inicioMs > 0) p.setMediaSource(fuente, inicioMs) else p.setMediaSource(fuente)
             // En directos no se toca la velocidad: la ajusta ExoPlayer para mantenerse cerca del vivo.
-            if (!vivo) p.setPlaybackSpeed(if (esShort) 1f else Ajustes.velocidad)
+            if (!vivo) p.setPlaybackSpeed(if (esShort || musica) 1f else Ajustes.velocidad)
             else if (p.playbackParameters.speed != 1f) p.playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
             cuadrosPerdidos = 0
             controlVivo.reiniciar()
@@ -573,7 +591,7 @@ object Reproductor {
             p.playWhenReady = quiereSonar
             cargando = false
             vigilar()
-            if (Ajustes.sponsorBlock && !vivo) {
+            if (Ajustes.sponsorBlock && !vivo && !musica) {
                 // Se piden todas las categorías: las elegidas se saltean solas; las otras quedan con botón.
                 val todos = runCatching { Yt.segmentos(videoId, Ajustes.categorias.keys) }.getOrDefault(emptyList())
                 ensureActive()
@@ -599,7 +617,7 @@ object Reproductor {
         }
         if (!hayRed()) {
             cargando = false
-            error = "Se cortó el internet. Toca para seguir donde quedaste."
+            error = "Se cortó el internet. Con «Reintentar» sigue donde quedaste."
             return
         }
         if (dejarSabr(e.errorCodeName, e)) return
@@ -610,7 +628,8 @@ object Reproductor {
             cargar(id, posicionDe(id))
         } else {
             cargando = false
-            error = "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Toca para reintentar."
+            error = "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Prueba con «Reintentar»."
+            if (musica) com.mochi.tube.musica.Musica.alFallar()
         }
     }
 
@@ -858,6 +877,7 @@ object Reproductor {
 
     private fun guardarPosicion() {
         val p = player ?: return
+        if (musica) return
         // El ID sale de lo que está cargado en el reproductor (no de [actual], que al abrir otro video ya cambió).
         val id = p.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return
         if (p.duration <= 0 || p.isCurrentMediaItemLive) return
@@ -882,6 +902,7 @@ object Reproductor {
         carga?.cancel(); vigilancia?.cancel(); precarga?.cancel()
         player?.stop(); player?.clearMediaItems()
         cargando = false; actual = null; error = null; segmentos = emptyList(); esShort = false
+        if (musica) { musica = false; com.mochi.tube.musica.Musica.alSalir() }
         Sesion.alCerrar()
     }
 }

@@ -131,6 +131,7 @@ sealed class Destino {
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_VER = "ver_video"
+        const val EXTRA_MUSICA = "ver_musica"
     }
 
     private var tab by mutableStateOf(Tab.INICIO)
@@ -211,6 +212,7 @@ class MainActivity : ComponentActivity() {
 
     private fun manejar(i: Intent?) {
         i ?: return
+        if (Aparato.esTele && Reproductor.musica && (i.getBooleanExtra(EXTRA_MUSICA, false) || i.getBooleanExtra(EXTRA_VER, false))) { EstadoTele.oyendo = true; return }
         if (i.getBooleanExtra(EXTRA_VER, false) && Reproductor.actual != null) { videoAbierto = true; return }
         com.mochi.tube.avisos.Avisos.deAviso(i)?.let { (que, id) -> return tocarAviso(que, id) }
         val texto = when (i.action) {
@@ -385,6 +387,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         com.mochi.tube.enlace.Dispositivos.visible(true)
+        com.mochi.tube.musica.EnlaceMochy.visible(true)
         // Volver después de un rato trae cosas nuevas, como en YouTube.
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
@@ -398,10 +401,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         salio = android.os.SystemClock.elapsedRealtime()
         com.mochi.tube.enlace.Dispositivos.visible(false)
+        com.mochi.tube.musica.EnlaceMochy.visible(false)
         // El chat en vivo no se sigue leyendo con la app de fondo (gasta datos); al volver se reconecta solo.
         if (!isInPictureInPictureMode) com.mochi.tube.data.ChatVivo.cerrar()
         // Sin «Segundo plano», al salir de la app (y sin ventana flotante) se pausa.
         // Los Shorts tampoco siguen sonando en segundo plano: son para mirar.
+        // La música que manda el celular sí sigue con otra app adelante (se maneja desde él), pero no con la tele apagada.
+        if (Reproductor.musica && Aparato.pantallaEncendida(this)) return
         // En la tele, salir de la app siempre pausa: nada queda sonando detrás de otra app.
         if ((Aparato.esTele || !Ajustes.segundoPlano || Reproductor.esShort) && !isInPictureInPictureMode) { Reproductor.sonar(false); com.mochi.tube.player.Sesion.cancelarCuenta() }
     }

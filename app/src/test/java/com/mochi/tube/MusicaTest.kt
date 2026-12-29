@@ -1,0 +1,132 @@
+package com.mochi.tube
+
+import com.mochi.tube.musica.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.Socket
+import kotlin.random.Random
+
+class MusicaTest {
+    private val clave = "ab".repeat(32)
+
+    // ---------- La firma ----------
+
+    @Test fun laFirmaEsLaDeMochy() = assertEquals("fa5aca0d9153d28112f8fb63bbc77269d13031919706c1c66d0fd48bbaf0565a",
+        Firma.firmar(clave, Firma.texto("get", "/hello", mapOf("tvPort" to "47803", "a" to "1", "s" to "x"), 1700000000000, "00112233445566778899aabb", ByteArray(0))))
+
+    @Test fun losDosLlegenALaMismaClave() {
+        val a = Firma.parNuevo(); val b = Firma.parNuevo()
+        val x = Firma.acordar(a, Firma.publica(b), "123456", "cel", "tele")
+        assertNotNull(x); assertEquals(64, x!!.length)
+        assertEquals(x, Firma.acordar(b, Firma.publica(a), " 123456 ", "tele", "cel"))
+        assertNotEquals(x, Firma.acordar(b, Firma.publica(a), "123457", "tele", "cel"))
+        assertNull(Firma.acordar(a, "basura", "123456", "cel", "tele"))
+    }
+
+    private fun pedido(firma: String?, cuerpo: String = "{}", ruta: String = "/play") = Pedido("POST", ruta, emptyMap(), if (firma == null) emptyMap() else mapOf("x-mochy-auth" to firma), cuerpo.toByteArray(), "192.168.1.2")
+    private fun firma(cuerpo: String = "{}", ruta: String = "/play", desfase: Long = 0) = Firma.cabecera("cel", clave, "POST", ruta, emptyMap(), cuerpo.toByteArray(), desfase)
+
+    @Test fun elPorteroSoloDejaPasarAlVinculado() {
+        val p = Portero(); val de = { id: String -> clave.takeIf { id == "cel" } }
+        val buena = firma()
+        assertEquals("cel", p.revisar(pedido(buena), de).id)
+        assertEquals("replay", p.revisar(pedido(buena), de).motivo) // una copia de un pedido bueno
+        assertEquals("signature", p.revisar(pedido(firma(), cuerpo = "{\"x\":1}"), de).motivo) // le cambiaron el cuerpo
+        assertEquals("signature", p.revisar(pedido(firma(), ruta = "/control"), de).motivo)
+        assertEquals("clock", p.revisar(pedido(firma(desfase = -11 * 60_000L)), de).motivo)
+        assertEquals("unknown", p.revisar(pedido(firma()), { null }).motivo)
+        for (mala in listOf(null, "", "v2", "v1 cel 1 2 3", "v2 cel ahora 00112233 ff", "v2 cel 1 2 3 4")) assertNull(p.revisar(pedido(mala), de).id)
+    }
+
+    // ---------- El servidor ----------
+
+    private fun mandar(puerto: Int, texto: String): String = Socket("127.0.0.1", puerto).use { s ->
+        s.soTimeout = 8_000
+        runCatching { s.getOutputStream().write(texto.toByteArray()); s.getOutputStream().flush() }
+        runCatching { s.getInputStream().readBytes().decodeToString() }.getOrDefault("")
+    }
+
+    @Test fun elServidorContestaYSeDefiende() {
+        val p = Puerta("prueba", 1000, soloCasa = false) { Respuesta.json("${it.metodo} ${it.ruta} ${it.query["a"]} ${String(it.cuerpo)}") }
+        val n = p.abrir(0)
+        try {
+            assertTrue(mandar(n, "POST /play%20x?a=1%262 HTTP/1.1\r\nContent-Length: 4\r\n\r\nhola").endsWith("\r\n\r\nPOST /play x 1&2 hola"))
+            assertEquals("", mandar(n, "POST /play HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n"))
+            assertEquals("", mandar(n, "POST /play HTTP/1.1\r\nContent-Length: -5\r\n\r\n"))
+            assertEquals("", mandar(n, "GET / HTTP/1.1\r\n" + "A: b\r\n".repeat(200) + "\r\n"))
+            assertEquals("", mandar(n, "GET /" + "a".repeat(20_000) + " HTTP/1.1\r\n\r\n"))
+            assertEquals("", mandar(n, "cualquier cosa\r\n\r\n"))
+        } finally { p.cerrar() }
+        assertEquals(-1, p.puerto)
+    }
+
+    @Test fun soloAtiendeALaCasa() {
+        val p = Puerta("prueba", 1000) { Respuesta.json("{}") }
+        val n = p.abrir(0)
+        try { assertEquals("", mandar(n, "GET / HTTP/1.1\r\n\r\n")) } finally { p.cerrar() } // 127.0.0.1 no es otro aparato de la casa
+        for (h in listOf("8.8.8.8", "google.com", "127.0.0.1")) assertTrue(h, runCatching { Linea.abrir(h, 80, "GET", "/") }.isFailure)
+    }
+
+    // ---------- La cola ----------
+
+    private fun c(id: String) = Cancion(id, "T$id", listOf(Cancion.Artista(null, "A")), 100, null)
+    private fun cola(vararg ids: String, desde: Int = 0) = ColaMusica(Random(7)).apply { poner(ids.map(::c), desde) }
+    private fun ColaMusica.ids() = enOrden().first.map { it.id }
+
+    @Test fun laColaAvanza() {
+        val q = cola("a", "b", "c", desde = 1)
+        assertEquals("b", q.actual?.id); assertEquals(2, q.sigue(true)); assertEquals(0, q.antes())
+        q.ir(2); assertNull(q.sigue(true)); assertNull(q.sigue(false))
+        q.repetir = ColaMusica.TODAS; assertEquals(0, q.sigue(true))
+        q.repetir = ColaMusica.UNA; assertEquals(2, q.sigue(true)); assertNull(q.sigue(false)) // «siguiente» a mano sí avanza
+        assertFalse(q.ir(9)); assertFalse(q.ir(-1))
+    }
+
+    @Test fun meterYQuitar() {
+        val q = cola("a", "b", "c", desde = 1)
+        q.ponerDespues(listOf(c("x"), c("y"))); assertEquals(listOf("a", "b", "x", "y", "c"), q.ids())
+        q.ponerAlFinal(listOf(c("z"))); assertEquals(listOf("a", "b", "x", "y", "c", "z"), q.ids())
+        assertFalse(q.quitar(1)); assertTrue(q.quitar(0)); assertEquals("b", q.actual?.id)
+        assertEquals(listOf("b", "x", "y", "c", "z"), q.ids()); assertEquals(0, q.enOrden().second)
+        val v = ColaMusica(); v.ponerAlFinal(listOf(c("a"))); assertEquals("a", v.actual?.id)
+    }
+
+    @Test fun alAzarPasaPorTodasUnaVez() {
+        val q = cola("a", "b", "c", "d", "e", "f", desde = 3); q.cambiarAzar(true)
+        val oidas = mutableListOf(q.actual!!.id)
+        q.ponerDespues(listOf(c("x"))); assertEquals("x", q.canciones[q.sigue(false)!!].id)
+        while (true) { q.ir(q.sigue(true) ?: break); oidas += q.actual!!.id }
+        assertEquals("d", oidas.first()); assertEquals(setOf("a", "b", "c", "d", "e", "f", "x"), oidas.toSet()); assertEquals(7, oidas.size)
+        q.cambiarAzar(false); assertEquals(listOf("a", "b", "c", "d", "x", "e", "f"), q.ids())
+    }
+
+    @Test fun unaColaGiganteSeRecortaAlrededorDeLaElegida() {
+        val q = ColaMusica(); q.poner((0 until 2000).map { c("n$it") }, 1500)
+        assertEquals(ColaMusica.TOPE, q.canciones.size); assertEquals("n1500", q.actual?.id)
+        q.ponerAlFinal(listOf(c("mas"))); assertEquals(ColaMusica.TOPE, q.canciones.size)
+        q.poner(emptyList(), 0); assertNull(q.actual); assertNull(q.sigue(true))
+    }
+
+    // ---------- Canciones y letra ----------
+
+    @Test fun leeLasCanciones() {
+        val x = Cancion.deJson(JSONObject("""{"id":"dQw4w9WgXcQ","title":"Hola\nmundo","duration":212,"thumbnailUrl":"https://lh3.googleusercontent.com/abc=w120-h120-l90-rj","artists":[{"id":null,"name":"Uno"},{"id":"UC1","name":"Dos"}],"album":{"id":"M","title":"Disco"}}"""))!!
+        assertEquals("Holamundo", x.titulo); assertEquals("Uno, Dos", x.artista); assertTrue(x.deYoutube)
+        assertEquals("https://lh3.googleusercontent.com/abc=w720-h720-l90-rj", x.caratula)
+        assertEquals(x, Cancion.deJson(x.aJson()))
+        assertFalse(c("LOCAL:/storage/emulated/0/a b.mp3").deYoutube); assertNull(Cancion.deJson(JSONObject("{}")))
+        assertEquals(1, Cancion.lista(JSONArray("[1,\"x\",{\"id\":\"a\"}]")).size); assertTrue(Cancion.lista(null).isEmpty())
+    }
+
+    @Test fun leeLaLetra() {
+        val v = Letras.leer("[ar:X]\n[00:10.50]Uno\n[00:05.1][01:00.123]Coro\n[00:20]\nsin marca")
+        assertEquals(listOf(Verso(5100, "Coro"), Verso(10500, "Uno"), Verso(20000, ""), Verso(60123, "Coro")), v)
+        assertEquals(-1, Letras.lugar(v, 0)); assertEquals(0, Letras.lugar(v, 5100)); assertEquals(1, Letras.lugar(v, 19_999)); assertEquals(3, Letras.lugar(v, 999_999))
+        assertTrue(Letras.leer("[00:01.00]\n[00:02.00]").isEmpty())
+        assertEquals("Canción", Letras.titulo("Canción (Official Video) [Remastered 2009]")); assertEquals("Hola (Adiós)", Letras.titulo("Hola (Adiós)"))
+        val l = JSONArray("""[{"duration":200,"syncedLyrics":"lejos"},{"duration":181,"syncedLyrics":"cerca"},{"duration":180,"syncedLyrics":null}]""")
+        assertEquals("cerca", Letras.mejor(l, 180)); assertNull(Letras.mejor(l, 300))
+    }
+}

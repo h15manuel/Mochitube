@@ -242,6 +242,9 @@ object AppIcons {
     val LogoLleno = icon("logolleno", "M6.5 4.5h11A4 4 0 0 1 21.5 8.5v7a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4v-7a4 4 0 0 1 4-4zM10.2 9.4v5.2a.6.6 0 0 0 .9.5l4-2.6a.6.6 0 0 0 0-1l-4-2.6a.6.6 0 0 0-.9.5z", filled = true, hueco = true)
     val PlayGrande = icon("playgrande", "M7 3.8c0-.9 1-1.5 1.8-1l11.5 7.9c.7.5.7 1.6 0 2.1L8.8 20.6c-.8.5-1.8-.1-1.8-1z", filled = true)
     val PausaGrande = icon("pausagrande", "M6 3.5h3.5a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM14.5 3.5H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", filled = true)
+    val AnteriorLleno = icon("anteriorlleno", "M21 6.2c0-.8-.9-1.3-1.6-.8l-6.9 5c-.6.4-.6 1.2 0 1.6l6.9 5c.7.5 1.6 0 1.6-.8zM12 6.2c0-.8-.9-1.3-1.6-.8l-6.9 5c-.6.4-.6 1.2 0 1.6l6.9 5c.7.5 1.6 0 1.6-.8z", filled = true)
+    val Azar = icon("azar", "M3 7h3.5c1.6 0 3 .8 3.9 2.1l3.2 5.8c.9 1.3 2.3 2.1 3.9 2.1H21", "M3 17h3.5c1.6 0 3-.8 3.9-2.1M13.6 9.1C14.5 7.8 15.9 7 17.5 7H21", "M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5")
+    val Nota = icon("notamusical", "M9 18V6l11-2v12", "M6.5 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM17.5 13.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z")
     val SiguienteLleno = icon("siguientelleno", "M3 6.2c0-.8.9-1.3 1.6-.8l6.9 5c.6.4.6 1.2 0 1.6l-6.9 5c-.7.5-1.6 0-1.6-.8zM12 6.2c0-.8.9-1.3 1.6-.8l6.9 5c.6.4.6 1.2 0 1.6l-6.9 5c-.7.5-1.6 0-1.6-.8z", filled = true)
 }
 

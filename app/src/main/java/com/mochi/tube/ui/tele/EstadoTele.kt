@@ -43,6 +43,10 @@ object EstadoTele {
     val pila = mutableStateListOf<PaginaTele>()
     /** El video ocupa la pantalla. En la tele no hay mini: salir del video lo cierra. */
     var viendo by mutableStateOf(false)
+    /** La pantalla de la música que mandó el celular. Al salir de ella la música sigue. */
+    var oyendo by mutableStateOf(false)
+    /** El video o la música tapan la app. */
+    val encima get() = viendo || oyendo
     /** Video del que se pidió el menú (OK mantenido). */
     var menu by mutableStateOf<Video?>(null)
     /** La tarjeta que se tocó: al volver del video, el foco cae ahí. */

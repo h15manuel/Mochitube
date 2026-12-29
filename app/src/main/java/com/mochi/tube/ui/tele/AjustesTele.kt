@@ -144,7 +144,7 @@ internal fun AjustesPagina(g: GrupoAjustes) = ListaTele(arriba = 28.dp, espacio 
         GrupoAjustes.VER -> Ver()
         GrupoAjustes.SALTAR -> Saltar()
         GrupoAjustes.AUDIO -> Audio()
-        GrupoAjustes.CELULAR -> com.mochi.tube.ui.aparatos.DispositivosPagina()
+        GrupoAjustes.CELULAR -> { com.mochi.tube.ui.aparatos.DispositivosPagina(); MochyEnLaTele() }
         GrupoAjustes.PERSONAL -> Personal()
         GrupoAjustes.CUENTA -> Cuenta()
         GrupoAjustes.VERSION -> Version()

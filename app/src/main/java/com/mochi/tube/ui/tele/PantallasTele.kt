@@ -117,7 +117,7 @@ fun TeleApp() {
     var conFoco by remember { mutableStateOf(false) }
     var pedirMenu by remember { mutableStateOf(1) }
     // Al abrir la app y al volver a Inicio, el foco parte en el menú (después de que la pantalla se arma).
-    LaunchedEffect(pedirMenu) { delay(120); if (!e.viendo) runCatching { menu.requestFocus() } }
+    LaunchedEffect(pedirMenu) { delay(120); if (!e.encima) runCatching { menu.requestFocus() } }
     // Nunca queda la pantalla sin foco: al volver del video va a la tarjeta de donde saliste; si lo que tenía el foco
     // desapareció (cambió la página, terminó de cargar), a lo primero que haya.
     // Al abrir una página o volver de ella, el foco va a su contenido (Android lo mandaba a «Inicio»). Si cambiaste de
@@ -130,19 +130,19 @@ fun TeleApp() {
         // Al volver, la tarjeta de donde saliste toma el foco sola; si ya no está, a lo primero de la pantalla.
         val aSuTarjeta = e.recuperar != null
         delay(if (aSuTarjeta) 700 else 150)
-        if ((!aSuTarjeta || e.recuperar != null) && !e.viendo) { e.recuperar = null; runCatching { contenido.requestFocus() } }
+        if ((!aSuTarjeta || e.recuperar != null) && !e.encima) { e.recuperar = null; runCatching { contenido.requestFocus() } }
     }
     // Al cerrar el video, Android le da el foco a lo primero que encuentra: se lo devuelve a tu tarjeta igual.
-    LaunchedEffect(e.viendo) { if (!e.viendo) e.volver?.let { v -> repeat(3) { delay(90); runCatching { v.requestFocus() } } } }
-    LaunchedEffect(conFoco, e.viendo, e.menu == null) {
-        if (conFoco || e.viendo || e.menu != null) return@LaunchedEffect
+    LaunchedEffect(e.encima) { if (!e.encima) e.volver?.let { v -> repeat(3) { delay(90); runCatching { v.requestFocus() } } } }
+    LaunchedEffect(conFoco, e.encima, e.menu == null) {
+        if (conFoco || e.encima || e.menu != null) return@LaunchedEffect
         delay(80); e.volver?.let { runCatching { it.requestFocus() } }
         delay(250)
         repeat(12) { n -> runCatching { (if (n == 11) menu else contenido).requestFocus() }; delay(300) }
     }
     // El video se cerró por su cuenta (se apagó el Short, terminó la sesión): se vuelve a la lista.
     LaunchedEffect(Reproductor.actual == null) { if (Reproductor.actual == null) e.viendo = false }
-    BackHandler(!e.viendo && (e.pila.isNotEmpty() || e.tab != TabTele.INICIO)) {
+    BackHandler(!e.encima && (e.pila.isNotEmpty() || e.tab != TabTele.INICIO)) {
         if (!e.atras()) { e.irA(TabTele.INICIO); pedirMenu++ }
     }
     val guardados = rememberSaveableStateHolder()
@@ -150,8 +150,8 @@ fun TeleApp() {
     val pantalla = (pagina ?: e.tab).toString()
     AnimeBackground(e.tinte, 0.8f, LocalMotion.current.reduce, alto = 0.55f, pantalla = "$pantalla#${e.alaBarra}") {
         // Con el video encima, lo de abajo sigue armado (para volver al mismo lugar) pero no se dibuja.
-        Box(Modifier.fillMaxSize().drawWithContent { if (!e.viendo) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
-            .focusProperties { onEnter = { if (e.viendo) cancelFocusChange() } }.focusGroup()) {
+        Box(Modifier.fillMaxSize().drawWithContent { if (!e.encima) drawContent() }.onFocusChanged { conFoco = it.hasFocus }
+            .focusProperties { onEnter = { if (e.encima) cancelFocusChange() } }.focusGroup()) {
             // ↑ desde lo primero de la pantalla vuelve a la barra, a la sección abierta.
             val mover = androidx.compose.ui.platform.LocalFocusManager.current
             Box(Modifier.fillMaxSize().onKeyEvent { k ->
@@ -175,7 +175,7 @@ fun TeleApp() {
             } }
             if (pagina == null) BarraTele(e.tab, e.bajada, menu) { runCatching { contenido.requestFocus() } }
         }
-        if (e.viendo && Reproductor.actual != null) ReproductorTele()
+        if (e.oyendo && com.mochi.tube.musica.Musica.actual != null) MusicaTele() else if (e.viendo && Reproductor.actual != null && !Reproductor.musica) ReproductorTele()
         AvisoCorto(Modifier.align(Alignment.TopCenter))
     }
     MenuDelVideo()
@@ -210,6 +210,7 @@ private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, on
                 }
             }
         }
+        VolverALaMusica(Modifier.align(Alignment.CenterEnd).padding(end = 60.dp))
         val source = remember { MutableInteractionSource() }
         Surface(onClick = { EstadoTele.ultimaClave = null; EstadoTele.entrar(PaginaTele.Ajustes) }, shape = Forma.Completa, color = capsula, contentColor = Pal.Text, interactionSource = source,
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRing(source, Forma.Completa).semantics { contentDescription = "Ajustes" }) {
