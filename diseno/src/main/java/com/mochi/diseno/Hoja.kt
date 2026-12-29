@@ -63,6 +63,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.launch
 
 /** Dentro de una hoja, el botón que confirma es el blanco (uno por hoja). */
 internal val LocalPrincipal = compositionLocalOf { false }
@@ -102,7 +103,10 @@ fun Hoja(
         LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(120); runCatching { foco.requestFocus() } } }
         var bajada by remember { mutableFloatStateOf(0f) }
         var alto by remember { mutableFloatStateOf(1f) }
-        val arrastre = rememberDraggableState { d -> bajada = (bajada + d).coerceAtLeast(0f) }
+        val vuelve = androidx.compose.runtime.rememberCoroutineScope()
+        val vuelta = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+        // Hacia arriba no hay más hoja: cede un poquito, como un elástico.
+        val arrastre = rememberDraggableState { d -> vuelta[0]?.cancel(); bajada = (bajada + if (bajada < 0f || bajada + d < 0f) d * 0.18f else d).coerceAtLeast(-60f) }
         Box(
             Modifier.fillMaxSize()
                 // Tocar afuera cierra. No es una parada del control ni del lector de pantalla: para eso está Atrás.
@@ -122,7 +126,11 @@ fun Hoja(
                     .padding(top = 24.dp, bottom = if (centrada) 24.dp else 0.dp)
                     .widthIn(max = if (compacta && centrada) 400.dp else if (tele) 520.dp else 560.dp).fillMaxWidth()
                     .onSizeChanged { alto = it.height.toFloat().coerceAtLeast(1f) }
-                    .graphicsLayer { translationY = bajada }
+                    .graphicsLayer {
+                        // Al rebotar no se despega de abajo: se estira un poquito.
+                        if (bajada >= 0f) translationY = bajada
+                        else { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f); scaleY = 1f - bajada / alto }
+                    }
                     .clip(forma).background(Pal.HojaFondo).then(if (tele) Modifier.border(1.dp, Pal.Linea, forma) else Modifier)
                     // Lo de adentro no cierra la hoja al tocarlo.
                     .pointerInput(Unit) { detectTapGestures { } }
@@ -130,7 +138,8 @@ fun Hoja(
                         if (centrada) Modifier else Modifier.draggable(
                             arrastre, Orientation.Vertical, enabled = !escribe,
                             onDragStopped = { v ->
-                                if (v > 1200f || bajada > alto * 0.3f) cerrar() else bajada = 0f
+                                if (v > 1200f || bajada > alto * 0.3f) cerrar() else if (quieta) bajada = 0f
+                                else vuelta[0] = vuelve.launch { androidx.compose.animation.core.animate(bajada, 0f, v, androidx.compose.animation.core.spring(0.7f, 380f)) { x, _ -> bajada = x } }
                             },
                         ).navigationBarsPadding(),
                     )
