@@ -29,7 +29,7 @@ object VideoOficial {
         synchronized(guardados) { if (c.id in guardados) return guardados[c.id]?.id }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val h = elegir(leer(JSONObject(pedir("${Letras.titulo(c.titulo)} ${c.artistas.first().nombre}"))), c)
+                val h = elegir(leer(JSONObject(preguntar("search", JSONObject().put("query", "${Letras.titulo(c.titulo)} ${c.artistas.first().nombre}").put("params", "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D")))), c)
                 synchronized(guardados) { guardados[c.id] = h }
                 h?.id
             }.onFailure { android.util.Log.i("MochiTube", "Video oficial: ${Fallas.causa(it)}") }.getOrNull()
@@ -57,7 +57,7 @@ object VideoOficial {
 
     internal fun llano(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
-    private fun primero(o: Any?, k: String): Any? {
+    internal fun primero(o: Any?, k: String): Any? {
         when (o) {
             is JSONObject -> { if (o.has(k)) return o.get(k); o.keys().forEach { x -> primero(o.opt(x), k)?.let { return it } } }
             is JSONArray -> for (i in 0 until o.length()) primero(o.opt(i), k)?.let { return it }
@@ -71,14 +71,14 @@ object VideoOficial {
         else -> emptyList()
     }
 
-    /** Busca entre los videos musicales. No lleva la cuenta: solo el título y el artista. */
-    private fun pedir(que: String): String {
-        val c = URL("https://music.youtube.com/youtubei/v1/search?prettyPrint=false").openConnection() as HttpURLConnection
+    /** Le pregunta a YouTube Music. No lleva la cuenta. */
+    internal fun preguntar(que: String, datos: JSONObject): String {
+        val c = URL("https://music.youtube.com/youtubei/v1/$que?prettyPrint=false").openConnection() as HttpURLConnection
         c.connectTimeout = 6_000; c.readTimeout = 8_000; c.requestMethod = "POST"; c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Mozilla/5.0"); c.setRequestProperty("Origin", "https://music.youtube.com")
         val cliente = JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20261215.01.00").put("hl", Locale.getDefault().language).put("gl", Locale.getDefault().country.ifEmpty { "US" })
         return try {
-            c.outputStream.use { it.write(JSONObject().put("context", JSONObject().put("client", cliente)).put("query", que).put("params", "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D").toString().toByteArray()) }
+            c.outputStream.use { it.write(datos.put("context", JSONObject().put("client", cliente)).toString().toByteArray()) }
             if (c.responseCode != 200) throw java.io.IOException("${c.responseCode}")
             Letras.leerTodo(c, 4 * 1024 * 1024)
         } finally { c.disconnect() }
