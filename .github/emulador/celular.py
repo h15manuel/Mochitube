@@ -27,7 +27,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u=urlsplit(self.path); q=dict(parse_qsl(u.query)); p=(self.headers.get('X-Mochy-Auth') or '').split(' ')
         ok=len(p)==5 and p[1]==e.get('tele') and firma(e['clave'],self.command,u.path,q,p[2],p[3],b'')==p[4]
-        if ok and u.path.startswith('/file/'):
+        if u.path.startswith('/file/') and q.get('d')==e.get('tele') and int(q.get('e','0'))>time.time()*1000 and firma(e['clave'],'GET',u.path,{},q['e'],'',b'')==q.get('s'):
+            print(time.strftime('%T'),'archivo, enlace firmado BIEN',self.headers.get('Range'),flush=True)
             # Un silencio del largo de la canción: aquí YouTube no deja sonar nada, y la letra necesita que el tiempo avance.
             r=self.headers.get('Range') or ''; i=int((r.replace('bytes=','').split('-') or ['0'])[0] or 0); w=SILENCIO[i:]
             self.send_response(206 if r else 200); self.send_header('Content-Length',str(len(w))); self.send_header('Content-Range',f'bytes {i}-{len(SILENCIO)-1}/{len(SILENCIO)}'); self.end_headers()
