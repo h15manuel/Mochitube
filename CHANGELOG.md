@@ -1,5 +1,7 @@
 # Changelog
 
+## 3.0.1 (in progress)
+
 ## 3.0.0 — 2026-12-28
 - The same app now also installs on Android TV and TV boxes, including 32-bit ones, and shows up in the TV's menu.
 - A whole new interface for the TV, made for the remote: Home, Subscriptions, Search, You and Settings, plus its own player (OK pauses, left/right skips, up shows chapters, down shows options and what's next).
