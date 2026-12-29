@@ -121,9 +121,15 @@ object Avisos {
 
     private fun accion(cual: String, id: String) = PendingIntent.getBroadcast(app, 0, Intent(app, AccionAviso::class.java).setAction(cual).setData(uri(id)), FIJO)
 
+    /** Las miniaturas 4:3 de YouTube traen una franja negra arriba y otra abajo. */
+    private fun sinFranjas(b: android.graphics.Bitmap): android.graphics.Bitmap {
+        val alto = b.width * 9 / 16
+        return if (b.height <= alto + 2) b else android.graphics.Bitmap.createBitmap(b, 0, (b.height - alto) / 2, b.width, alto)
+    }
+
     suspend fun mostrar(a: Aviso, porQue: String, vuelta: Int) {
         canales()
-        val mini = Imagenes.cargar(a.mini ?: "https://i.ytimg.com/vi/${a.id}/mqdefault.jpg", 640)
+        val mini = Imagenes.cargar(a.mini ?: "https://i.ytimg.com/vi/${a.id}/mqdefault.jpg", 640)?.let(::sinFranjas)
         val foto = a.foto?.let { Imagenes.cargar(it, 128) }
         val b = NotificationCompat.Builder(app, CANAL_VIDEOS).setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle(a.titulo).setContentText(if (a.vivo) "En vivo · ${a.canal}" else a.canal).setSubText(porQue)
@@ -132,10 +138,11 @@ object Avisos {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(pantalla(ABRIR, a.id)).setDeleteIntent(accion(AccionAviso.DESCARTADO, a.id))
         if (mini != null) b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(mini).setSummaryText(a.canal))
-        if (Dispositivos.teles.isNotEmpty()) b.addAction(0, "Ver en la tele", pantalla(EN_TELE, a.id))
-        else b.addAction(0, "Agregar a la cola", accion(AccionAviso.COLA, a.id))
+        // Cortos: con tres botones, el celular recorta los largos.
+        if (Dispositivos.teles.isNotEmpty()) b.addAction(0, "En la tele", pantalla(EN_TELE, a.id))
+        else b.addAction(0, "A la cola", accion(AccionAviso.COLA, a.id))
         b.addAction(0, "Más tarde", accion(AccionAviso.DESPUES, a.id))
-        b.addAction(0, "Menos de este canal", accion(AccionAviso.MENOS, a.id))
+        b.addAction(0, "Menos", accion(AccionAviso.MENOS, a.id))
         publicar(a.id, 1, b, vuelta)
     }
 

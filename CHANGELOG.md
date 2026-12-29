@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.0 (in progress)
+## 3.0.0 — 2026-12-28
 - The same app now also installs on Android TV and TV boxes, including 32-bit ones, and shows up in the TV's menu.
 - A whole new interface for the TV, made for the remote: Home, Subscriptions, Search, You and Settings, plus its own player (OK pauses, left/right skips, up shows chapters, down shows options and what's next).
 - The TV now looks and feels like Mochi Play: a greeting, a big cover with its color fading down, «Seguir viendo» with the minutes left, your channels in circles, colorful categories in Search, and Settings as cards.
@@ -14,7 +14,7 @@
 - On the phone, «A continuación» no longer ends: after the last suggestion come your recommendations, loading as you scroll.
 - The TV's Home also refreshes when you come back after 30 minutes, like on the phone.
 - Option menus are more compact, on the phone and on the TV. Nothing was removed.
-- Smart notifications on the phone (off by default): new videos from your subscriptions, except the channels with the bell off in your YouTube. The channels you watch the most notify right away (up to 5 a day), the rest come together in a daily summary, and nothing arrives at night or while you're watching. The ones that come right away have «Ver en la tele», «Más tarde» and «Menos de este canal». What it learns stays on the phone.
+- Smart notifications on the phone (off by default): new videos from your subscriptions, except the channels with the bell off in your YouTube. The channels you watch the most notify right away (up to 5 a day), the rest come together in a daily summary, and nothing arrives at night or while you're watching. The ones that come right away have «En la tele», «Más tarde» and «Menos». What it learns stays on the phone.
 - Videos that YouTube only delivers in its newer format (SABR) now play in full quality instead of 360p, on the phone and on the TV. If that format ever fails, the video goes on the old way from the same minute. You can turn it off in Settings.
 - While a video is being sent to the TV, an ✕ on the bar cancels it.
 - Fixed: sending a video to a TV that was off. The app now turns the screen on by itself (some TVs ignore the wake key), and if the TV can't be woken up the video waits (up to 10 minutes) and starts when you turn it on. Cancelling on the phone also cancels it on a sleeping TV.
@@ -29,7 +29,7 @@
 - On a TV, leaving the app always pauses the video.
 - Other apps can no longer change tabs or search inside Mochi Tube through a hidden test shortcut.
 
-## 2.1.0 (in progress)
+## 2.1.0 — released as part of 3.0.0
 - A Shorts link (youtube.com/shorts/…) now opens in the Shorts tab, like YouTube, instead of the regular player.
 - Vertical videos get a taller player (up to 60 % of the screen) so they're not shrunk inside a 16:9 box.
 - Live streams: new «Latencia del directo» setting (Low / Normal / High). Low (the default) jumps close to live when the stream opens and then holds the distance with its own speed control (ExoPlayer's kept drifting back to 13–17 s): about 10 s on normal streams (was ~19 s), less on low-latency ones, always keeping enough buffer not to stall; High stays ~30 s behind with all of it buffered.

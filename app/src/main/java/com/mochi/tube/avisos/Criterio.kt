@@ -97,10 +97,10 @@ object Criterio {
     }
 
     fun porQue(e: Estado, a: Aviso): String = when {
-        a.pedido -> "Me pediste avisarte más tarde"
-        modo(e, a.canal) == Modo.SIEMPRE -> "Elegiste que siempre te avise"
-        (e.canales[clave(a.canal)]?.tocados ?: 0) >= 2 -> "Sueles abrir sus avisos"
-        else -> "Ves seguido este canal"
+        a.pedido -> "Para más tarde"
+        modo(e, a.canal) == Modo.SIEMPRE -> "Lo elegiste"
+        (e.canales[clave(a.canal)]?.tocados ?: 0) >= 2 -> "Lo abres seguido"
+        else -> "Lo ves seguido"
     }
 
     fun deNoche(hora: Int, h: Horario): Boolean = when {
