@@ -24,6 +24,18 @@ data class Cancion(
         .put("artists", JSONArray(artistas.map { JSONObject().put("id", it.id ?: JSONObject.NULL).put("name", it.nombre) }))
         .apply { album?.let { put("album", JSONObject().put("id", it.id).put("title", it.titulo)) } }
 
+    /** El cambio como lo espera Mochy Music. Van también los datos de la canción: si no la tenía (una de la radio), así la puede guardar. */
+    fun cambioDeGusto(si: Boolean, ahora: Long): JSONObject {
+        val quienes = artistas.filter { !it.id.isNullOrEmpty() }
+        val filas = JSONObject()
+            .put("song", JSONArray().put(JSONObject().put("id", id).put("title", titulo).put("duration", segundos).put("thumbnailUrl", mini ?: JSONObject.NULL).put("explicit", explicita)
+                .put("albumId", album?.id?.ifEmpty { null } ?: JSONObject.NULL).put("albumName", album?.titulo ?: JSONObject.NULL).put("liked", false).put("totalPlayTime", 0).put("isLocal", false)
+                .put("lyricsOffset", 0).put("romanizeLyrics", true).put("isDownloaded", false).put("isUploaded", false).put("isVideo", false)))
+            .put("artist", JSONArray(quienes.map { JSONObject().put("id", it.id).put("name", it.nombre).put("lastUpdateTime", ahora).put("isLocal", false) }))
+            .put("song_artist_map", JSONArray(quienes.mapIndexed { i, a -> JSONObject().put("songId", id).put("artistId", a.id).put("position", i) }))
+        return JSONObject().put(if (si) "liked" else "unliked", JSONArray().put(id)).apply { if (si && deYoutube) put("rows", filas) }
+    }
+
     companion object {
         private val DE_YOUTUBE = Regex("[A-Za-z0-9_-]{11}")
         private val CON_FRANJAS = Regex("(?<=i\\.ytimg\\.com/vi/[A-Za-z0-9_-]{11})/(?:hq|sd)?default\\.jpg.*$")

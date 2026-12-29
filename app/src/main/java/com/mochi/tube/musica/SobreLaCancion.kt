@@ -23,7 +23,7 @@ data class SobreLaCancion(val artista: String, val foto: String?, val oyentes: S
         private val CREDITOS = listOf("Lyricist" to "Letra", "Composer" to "Composición", "Writer" to "Escrita por", "Composer Lyricist" to "Escrita por", "Producer" to "Producción")
 
         suspend fun de(c: Cancion): SobreLaCancion? {
-            if (!c.deYoutube) return null
+            if (!c.deYoutube || c.titulo.isEmpty()) return null // la que llegó por un enlace todavía no tiene su nombre
             synchronized(guardados) { guardados[c.id] }?.let { return it }
             return coroutineScope {
                 val canal = c.artistas.firstOrNull()?.id?.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
