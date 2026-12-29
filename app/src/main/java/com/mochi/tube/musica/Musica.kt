@@ -133,11 +133,13 @@ object Musica {
     }
 
     fun cambiarAzar() { cola.cambiarAzar(!cola.azar); vuelta++ }
-    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++; actual?.let { c -> alcance.launch { masParecidas(c) } } }
+    fun cambiarRepetir() { cola.repetir = when (cola.repetir) { ColaMusica.NO -> ColaMusica.TODAS; ColaMusica.TODAS -> ColaMusica.UNA; else -> ColaMusica.NO }; vuelta++; seguirConParecidas() }
+    private var parecidas: Job? = null
+    private fun seguirConParecidas() { val c = actual ?: return; parecidas?.cancel(); parecidas = alcance.launch { masParecidas(c) } }
 
-    /** El «me gusta» se guarda en un celular: el que mandó la canción, el que la maneja ahora o, si no, uno conectado. */
-    val puedeGustar: Boolean get() = actual?.titulo?.isNotEmpty() == true && (dueno != null || actual?.deYoutube == true && EnlaceMochy.celulares.isNotEmpty())
-    private var ultimo: String? = null
+    /** Dónde se guarda el corazón apretado en la tele: en el celular que mandó la canción (o la que empezó la radio), o en el único conectado. */
+    private val paraGustar: String? get() = actual?.takeIf { !it.deYoutube || it.artistas.isNotEmpty() }?.let { dueno ?: if (it.deYoutube) EnlaceMochy.celulares.singleOrNull()?.id else null }
+    val puedeGustar: Boolean get() = paraGustar != null
 
     /**
      * La tele no sabe cuáles ya eran tus favoritas, así que con el control solo agrega: quitar una de verdad por error sería peor. Se quitan
@@ -149,9 +151,9 @@ object Musica {
     }
 
     private fun cambiarMeGusta(si: Boolean, quien: String? = null) {
-        val c = actual?.takeIf { it.titulo.isNotEmpty() } ?: return
-        val d = dueno ?: quien ?: ultimo?.takeIf { u -> EnlaceMochy.celulares.any { it.id == u } } ?: EnlaceMochy.celulares.firstOrNull()?.id ?: return
-        if (!c.deYoutube && dueno == null) return
+        val c = actual ?: return
+        // Lo que pide un celular solo toca su propia biblioteca, nunca la de otro.
+        val d = (if (quien == null) paraGustar else quien.takeIf { if (c.deYoutube) c.artistas.isNotEmpty() else it == dueno }) ?: return
         val antes = gustadas
         gustadas = if (si) antes + c.id else antes - c.id
         alcance.launch {
@@ -182,7 +184,7 @@ object Musica {
             if (l.isNotEmpty() || actual?.id != c.id) break
         }
         if (actual?.id != c.id) return
-        if (sinNombre) {
+        if (sinNombre && actual?.titulo.isNullOrEmpty()) {
             (l.firstOrNull { it.id == c.id } ?: c.copy(titulo = "Canción de YouTube Music")).let {
                 cola.cambiar(cola.indice, it); actual = it; vuelta++
                 Reproductor.completarDatos(it.id, it.titulo, it.artista)
@@ -192,6 +194,7 @@ object Musica {
         val ya = cola.canciones.mapTo(hashSetOf()) { it.id }
         val nuevas = l.filter { it.segundos in 60..720 && ya.add(it.id) }.take(20)
         if (nuevas.isEmpty() || !pedida && !(Ajustes.autoplay && seAcaba)) return
+        duenos[c.id]?.let { d -> nuevas.forEach { duenos[it.id] = d } } // la radio sigue siendo de quien mandó la primera
         cola.ponerAlFinal(nuevas); vuelta++
     }
 
@@ -262,7 +265,7 @@ object Musica {
     // ---------- Lo que pide el celular ----------
 
     private fun vino(c: CelularMochy) {
-        celular = c.nombre; ultimo = c.id
+        celular = c.nombre
         olvidarCelular?.cancel(); olvidarCelular = alcance.launch { delay(12_000); celular = null }
     }
 
@@ -313,7 +316,7 @@ object Musica {
                 "volume_up" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 "volume_down" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 "shuffle" -> { cola.cambiarAzar(o.optBoolean("value", !cola.azar)); vuelta++ }
-                "repeat" -> { o.optInt("value", -1).takeIf { it in 0..2 }?.let { cola.repetir = it }; vuelta++; actual?.let { c -> alcance.launch { masParecidas(c) } } }
+                "repeat" -> { o.optInt("value", -1).takeIf { it in 0..2 }?.takeIf { it != cola.repetir }?.let { cola.repetir = it; vuelta++; seguirConParecidas() } }
                 "like" -> cambiarMeGusta(o.optBoolean("value", actual?.id !in gustadas), de.id)
                 "video" -> cambiarVideo(o.optBoolean("value", !conVideo))
                 "radio" -> actual?.let { c -> cola.proximas().sortedDescending().forEach { cola.quitar(it) }; vuelta++; alcance.launch { masParecidas(c, pedida = true) } }
