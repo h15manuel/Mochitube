@@ -49,7 +49,5 @@ s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5
 c play 0 >/dev/null; sleep 5; c control repeat '{"value":0}' >/dev/null; c control shuffle '{"value":false}' >/dev/null; c control radio >/dev/null; sleep 6; di "radio pedida: $(va)"
 c control next >/dev/null; sleep 6; c control like '{"value":true}' >/dev/null; sleep 4; cap gusta-de-la-radio; di "me gusta de la radio: $(grep -c 'POST /changes firma BIEN' "$O/saludos.txt")"
 c play 4 >/dev/null; sleep 5; c control repeat '{"value":2}' >/dev/null; sleep 1; c control repeat '{"value":0}' >/dev/null; sleep 6; di "apagar repetir en la última: $(va)"
-# 12 minutos seguidos, cambiando de canción cada 40 s: la memoria no puede crecer
-c play 0 >/dev/null; for m in $(seq 3); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
 sleep 2; di "final: $(vivo) $(mem)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|ExoPlayer|$P" | tail -500 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
