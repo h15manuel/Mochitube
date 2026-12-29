@@ -22,8 +22,6 @@ object VideoOficial {
     /** Ya es un video: su miniatura es de YouTube y no la carátula de un disco. */
     fun esVideo(c: Cancion) = c.deYoutube && c.mini?.contains("ytimg.com/vi") == true
 
-    fun sabido(c: Cancion): Boolean = esVideo(c) || synchronized(guardados) { c.id in guardados }
-
     /** El id del video, o null si no tiene uno oficial (o no se pudo preguntar). */
     suspend fun de(c: Cancion): String? {
         if (esVideo(c)) return c.id
@@ -86,8 +84,8 @@ object VideoOficial {
 }
 
 /**
- * Calza la letra con el video. La letra viene medida para la canción del disco, y un video puede traer una introducción o una escena en el
- * medio. Se compara con los subtítulos del video, que sí dicen cuándo se canta cada palabra.
+ * Calza el video con la canción del disco, que es la que suena: un video puede traer una introducción o una escena en el medio. Se compara la
+ * letra, que está medida para la canción, con los subtítulos del video, que dicen cuándo se canta cada palabra.
  */
 object Calce {
     class Palabra(val ms: Long, val texto: String)
@@ -126,6 +124,13 @@ object Calce {
             anterior = maxOf(anterior, v.ms + fino(ahora, cerca)).coerceAtLeast(0)
             Verso(anterior, v.texto)
         }
+    }
+
+    /** En qué momento del video va el segundo [ms] de la canción. Negativo: el video todavía no empieza. */
+    fun enElVideo(letra: List<Verso>, calzada: List<Verso>, ms: Long): Long {
+        if (letra.isEmpty() || calzada.size != letra.size) return ms
+        val i = Letras.lugar(letra, ms).coerceAtLeast(0)
+        return ms + calzada[i].ms - letra[i].ms
     }
 
     private fun momentos(l: List<String>, p: List<Palabra>, ms: Long): List<Long> {

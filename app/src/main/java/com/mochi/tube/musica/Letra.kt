@@ -32,15 +32,15 @@ object Letras {
     internal fun titulo(s: String) = s.replace(adorno, "").trim().ifEmpty { s }
 
     /** Vacía si no la tiene. Null si no se pudo preguntar. */
-    suspend fun de(c: Cancion, aunqueNo: Boolean = false): List<Verso>? {
-        if (!c.deYoutube && !aunqueNo) return emptyList() // los nombres de tus archivos no salen de la casa
+    suspend fun de(c: Cancion): List<Verso>? {
+        if (!c.deYoutube) return emptyList() // los nombres de tus archivos no salen de la casa
         synchronized(guardadas) { guardadas[c.id] }?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val quien = c.artistas.firstOrNull()?.nombre.orEmpty().removeSuffix(" - Topic")
                 val que = "track_name=${cod(titulo(c.titulo))}&artist_name=${cod(quien)}"
                 val exacta = if (c.segundos > 0) pedir("get?$que&duration=${c.segundos}")?.let { JSONObject(it).texto() } else null
-                val v = leer(exacta ?: pedir("search?$que")?.let { mejor(JSONArray(it), c.segundos, if (aunqueNo) 1 else 5) } ?: "")
+                val v = leer(exacta ?: pedir("search?$que")?.let { mejor(JSONArray(it), c.segundos) } ?: "")
                 synchronized(guardadas) { guardadas[c.id] = v }
                 v
             }.onFailure { android.util.Log.i("MochiTube", "Letra: ${Fallas.causa(it)}") }.getOrNull()
@@ -48,8 +48,8 @@ object Letras {
     }
 
     /** La de duración más parecida; con más de 5 segundos de diferencia es otra versión y se vería corrida. */
-    internal fun mejor(a: JSONArray, segundos: Int, tolera: Int = 5): String? = (0 until minOf(a.length(), 20)).mapNotNull { a.optJSONObject(it) }.filter { it.texto() != null }
-        .minByOrNull { abs(it.optInt("duration") - segundos) }?.takeIf { segundos <= 0 || abs(it.optInt("duration") - segundos) <= tolera }?.texto()
+    internal fun mejor(a: JSONArray, segundos: Int): String? = (0 until minOf(a.length(), 20)).mapNotNull { a.optJSONObject(it) }.filter { it.texto() != null }
+        .minByOrNull { abs(it.optInt("duration") - segundos) }?.takeIf { segundos <= 0 || abs(it.optInt("duration") - segundos) <= 5 }?.texto()
 
     private fun JSONObject.texto() = if (isNull("syncedLyrics")) null else optString("syncedLyrics").ifBlank { null }
     private fun cod(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -71,17 +71,16 @@ object Letras {
     }
 
     /**
-     * La letra para el video oficial [video] de la canción. Solo se muestra si calza: porque se comprobó con lo que se canta en el video,
-     * porque hay una letra medida para esa duración o porque dura lo mismo que la canción. [subtitulos]: direcciones de los del video.
+     * Los tiempos de [letra] en el video, comparando con lo que se canta en él ([subtitulos]: direcciones de los suyos). Null si no hay cómo
+     * saberlo: ahí el video parte junto con la canción.
      */
-    suspend fun paraVideo(c: Cancion, segundos: Int, subtitulos: List<String>): List<Verso> {
-        val base = de(c).orEmpty().ifEmpty { return emptyList() }
+    internal suspend fun calce(letra: List<Verso>, subtitulos: List<String>): List<Verso>? {
+        if (letra.size < 4) return null
         for (u in subtitulos.take(2)) {
             val p = withContext(Dispatchers.IO) { runCatching { Calce.palabras(bajar(u)) }.getOrDefault(emptyList()) }
-            withContext(Dispatchers.Default) { Calce.calzar(base, p) }?.let { android.util.Log.i("MochiTube", "Letra: calzada con el video"); return it }
+            withContext(Dispatchers.Default) { Calce.calzar(letra, p) }?.let { android.util.Log.i("MochiTube", "Video de la canción: calzado con la letra (${(it.first().ms - letra.first().ms) / 100 / 10.0} s)"); return it }
         }
-        if (c.segundos > 0 && abs(segundos - c.segundos) <= 1) return base
-        return de(c.copy(id = "video:${c.id}", segundos = segundos), aunqueNo = true).orEmpty()
+        return null
     }
 
     /** Los subtítulos en el formato que dice la hora de cada palabra. */

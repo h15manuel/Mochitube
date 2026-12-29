@@ -158,6 +158,14 @@ class MusicaTest {
         escena.zip(versos).forEachIndexed { i, (a, b) -> assertEquals("verso $i", b.ms + (if (i < 4) 3_000.0 else 33_000.0), a.ms.toDouble(), 800.0) }
     }
 
+    @Test fun elVideoSigueALaCancion() {
+        val c = Calce.calzar(versos, cantado { if (it < 4) 3_000 else 33_000 })!!
+        assertEquals(3_000.0, Calce.enElVideo(versos, c, 0).toDouble(), 800.0) // antes del primer verso
+        assertEquals(33_000.0, Calce.enElVideo(versos, c, 30_000).toDouble(), 800.0)
+        assertEquals(versos[5].ms + 34_000.0, Calce.enElVideo(versos, c, versos[5].ms + 1_000).toDouble(), 800.0) // después de la escena
+        assertEquals(7L, Calce.enElVideo(versos, emptyList(), 7))
+    }
+
     @Test fun siNoCalzaNoSeInventa() {
         assertNull(Calce.calzar(versos, emptyList()))
         assertNull(Calce.calzar(versos, (0 until 200).map { Calce.Palabra(it * 500L, listOf("hello", "from", "the", "other", "side")[it % 5]) }))

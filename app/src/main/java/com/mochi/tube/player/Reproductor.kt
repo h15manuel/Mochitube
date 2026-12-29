@@ -362,8 +362,6 @@ object Reproductor {
     /** Abre un video. Si es el mismo que ya suena, no lo corta. */
     /** Lo que suena es un Short (se repite en bucle y no va al mini reproductor). */
     var esShort by mutableStateOf(false); private set
-    /** Las direcciones de los subtítulos propios del video cargado (con ellas se calza la letra de una canción). */
-    var subtitulosDe by mutableStateOf<Pair<String, List<String>>?>(null); private set
     /** Suena música que mandó Mochy Music: sin lo propio de los videos (historial, SponsorBlock, siguiente) y, si no lo pediste, sin imagen. */
     var musica by mutableStateOf(false); private set
     private var inicioPlay = 0L
@@ -578,8 +576,6 @@ object Reproductor {
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
             conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0
-            // Los del idioma en que habla el video (no los traducidos); primero los que escribió una persona.
-            subtitulosDe = videoId to info?.subtitles.orEmpty().filter { it.baseUrl?.contains("tlang=") == false }.sortedBy { it.vssId?.startsWith("a.") == true }.mapNotNull { it.baseUrl }
             // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta. Si ya hubo que bajar, se queda abajo.
             if (bajadasSabr == 0) topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
                 .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()
@@ -665,6 +661,15 @@ object Reproductor {
 
     /** Si otro pedido del mismo video estaba en camino, al terminar se usa lo que trajo. */
     private suspend fun formatosUnoAUno(videoId: String): MediaItemFormatInfo? = motorLibre.withLock { tomarPrecargado(videoId) ?: Yt.formatos(videoId) }
+
+    /** Para el video que acompaña a una canción (ver VideoMudo): su fuente y las direcciones de los subtítulos en el idioma que se habla. */
+    internal suspend fun soloImagen(id: String): Pair<MediaSource, List<String>>? {
+        val info = runCatching { formatosUnoAUno(id) }.getOrNull()?.takeIf { !it.isUnplayable && !it.isLive } ?: return null
+        val sabr = Ajustes.sabr && !info.containsDashFormats() && FuenteSabr.sirve(info)
+        val f = withContext(Dispatchers.IO) { runCatching { fuenteDe(info, sabr) }.getOrNull() } ?: return null
+        // Sin los traducidos, y primero los que escribió una persona.
+        return f to info.subtitles.orEmpty().filter { it.baseUrl?.contains("tlang=") == false }.sortedBy { it.vssId?.startsWith("a.") == true }.mapNotNull { it.baseUrl }
+    }
 
     private var asomado: kotlinx.coroutines.Job? = null
     /** En la tele, la tarjeta en que te detienes: se piden sus datos, que es lo que más demora al abrir. */

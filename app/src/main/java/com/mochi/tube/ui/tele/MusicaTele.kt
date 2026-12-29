@@ -125,19 +125,12 @@ fun MusicaTele() {
     var dur by remember { mutableLongStateOf(0L) }
     var imagen by remember { mutableStateOf<Bitmap?>(null) }
     var letra by remember(c.id) { mutableStateOf<List<Verso>>(emptyList()) }
-    val video = m.muestraVideo
+    val mudo = com.mochi.tube.musica.VideoMudo
+    val video = m.muestraVideo || mudo.listo != null
 
     LaunchedEffect(c.id) { pos = 0; dur = 0; while (true) { r.player?.takeIf { !r.cargando }?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; delay(200) } }
     LaunchedEffect(c.id) { imagen = m.caratula(c) }
-    // Con el video puesto, la letra se calza con él; hasta saber cuánto dura y qué se canta, no se muestra.
-    val subs = r.subtitulosDe?.takeIf { it.first == m.video }?.second
-    LaunchedEffect(c.id, m.video, subs) {
-        letra = emptyList()
-        if (m.video == null || m.video == c.id) { delay(300); letra = Letras.de(c).orEmpty(); return@LaunchedEffect }
-        if (subs == null) return@LaunchedEffect
-        while (r.cargando || (r.player?.duration ?: 0) <= 0) delay(200)
-        letra = Letras.paraVideo(c, ((r.player?.duration ?: 0) / 1000).toInt(), subs)
-    }
+    LaunchedEffect(c.id) { delay(300); letra = Letras.de(c).orEmpty() }
     // Con la música andando, los botones se van y queda lo que se mira.
     LaunchedEffect(controles, tecla, r.reproduciendo, cola) { if (controles && !cola && r.reproduciendo) { delay(6_000); controles = false } }
     val dueno = if (cola) "cola" else if (controles) "botones" else "nada"
@@ -178,8 +171,10 @@ fun MusicaTele() {
                 }
             },
     ) {
+        // El video oficial va mudo sobre la canción. Hasta que tiene imagen se ve la carátula.
+        mudo.porMostrar?.let { p -> VistaVideo(Modifier.fillMaxSize().graphicsLayer { alpha = if (mudo.listo != null) 1f else 0f }, transparente = true, de = p) }
+        if (m.muestraVideo) VistaVideo(Modifier.fillMaxSize())
         if (video) {
-            VistaVideo(Modifier.fillMaxSize())
             if (letra.isNotEmpty() && !cola) VersoSobreElVideo(letra, { pos }, quieta)
             if (controles || cola) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Pal.Bg.copy(alpha = 0.35f), 0.45f to Color.Transparent, 1f to Pal.Bg.copy(alpha = 0.8f))))
         }

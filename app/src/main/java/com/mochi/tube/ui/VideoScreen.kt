@@ -102,8 +102,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun VistaVideo(modifier: Modifier, @Suppress("UNUSED_PARAMETER") controles: Boolean = false, rellenar: Boolean = false, textura: Boolean = false,
                /** Fondo transparente y sin ruedita (Shorts): hasta el primer cuadro se ve la miniatura de abajo, no negro. */
-               transparente: Boolean = false, onVista: (PlayerView?) -> Unit = {}) {
-    val player = Reproductor.player ?: Reproductor.asegurarPlayer()
+               transparente: Boolean = false,
+               /** Otro reproductor en vez del principal (el video mudo de una canción). */
+               de: androidx.media3.common.Player? = null, onVista: (PlayerView?) -> Unit = {}) {
+    val player = de ?: Reproductor.player ?: Reproductor.asegurarPlayer()
     // [textura]: TextureView para lo que se anima (hoja, Shorts); SurfaceView (con HDR) en pantalla completa y flotante.
     androidx.compose.runtime.key(textura) { AndroidView(
         factory = { ctx ->
