@@ -205,4 +205,15 @@ class MusicaTest {
         assertEquals("PXNDX", a.artista); assertEquals("Es una banda.", a.historia); assertEquals("3,49 M usuarios mensuales", a.oyentes); assertEquals("https://lh3.googleusercontent.com/b=w400-h400-p-l90-rj", a.foto)
         assertNull(SobreLaCancion.artista(JSONObject("{}")))
     }
+
+    @Test fun losCorosYElJaponesNoSeMezclan() {
+        val v = Letras.leerTtml("""<p begin="1" end="9"><span begin="1" end="2">hey</span><span ttm:role="x-bg"><span begin="2" end="3">(yeah)</span></span> <span begin="3" end="4">next</span></p><p begin="10" end="12"><span begin="10" end="11">君</span><span begin="11" end="12">が</span></p>""")
+        assertEquals(listOf("hey", "(yeah)", "next"), v[0].palabras.map { it.texto })
+        assertEquals("君が", v[1].texto); assertEquals(listOf(true, false), v[1].palabras.map { it.junta })
+        val j = Letras.preparar(listOf(Verso(1_000, "君が 好き"), Verso(1_000, "me gustas"), Verso(4_000, "it&#x27;s")))
+        assertEquals(listOf("君", "が", "好", "き"), j[0].palabras.map { it.texto }); assertEquals(listOf(true, false, true, false), j[0].palabras.map { it.junta })
+        assertEquals(2, j.size)
+        assertEquals("it's", Letras.leerTtml("<p begin=\"1\" end=\"2\">it&#x27;s</p>")[0].texto)
+        assertTrue(Letras.leerTtml("<p ".repeat(200_000)).isEmpty()) // mal hecha: no se queda pegada
+    }
 }

@@ -1,8 +1,13 @@
 package com.mochi.tube.musica
 
 import com.mochi.tube.player.Fallas
+import com.mochi.tube.data.intentar
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -10,8 +15,8 @@ import java.net.URL
 import java.net.URLEncoder
 import kotlin.math.abs
 
-/** Una palabra, desde cuándo hasta cuándo se canta. */
-data class Golpe(val ms: Long, val fin: Long, val texto: String)
+/** Una palabra, desde cuándo hasta cuándo se canta. [junta]: la que sigue va sin espacio. */
+data class Golpe(val ms: Long, val fin: Long, val texto: String, val junta: Boolean = false)
 
 /** Un verso y en qué momento se canta. Sin texto es una parte sin voz. [fin]: 0 si no se sabe. */
 data class Verso(val ms: Long, val texto: String, val palabras: List<Golpe> = emptyList(), val fin: Long = 0)
@@ -23,6 +28,7 @@ data class Verso(val ms: Long, val texto: String, val palabras: List<Golpe> = em
 object Letras {
     private const val SITIO = "https://lrclib.net/api/"
     private val guardadas = object : LinkedHashMap<String, List<Verso>>(16, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Verso>>) = size > 40 }
+    private val aparte = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val marca = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
     private val adorno = Regex("""\s*[(\[](?:official|video|audio|lyric|letra|visualizer|en vivo|live|remaster|hd|4k|mv|m/v)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
 
@@ -42,14 +48,20 @@ object Letras {
         if (!c.deYoutube) return emptyList() // los nombres de tus archivos no salen de la casa
         synchronized(guardadas) { guardadas[c.id] }?.let { return it }
         return withContext(Dispatchers.IO) {
-            runCatching {
+            intentar {
                 val quien = c.artistas.firstOrNull()?.nombre.orEmpty().removeSuffix(" - Topic")
                 val que = "track_name=${cod(titulo(c.titulo))}&artist_name=${cod(quien)}"
-                val fina = runCatching { ttml(direccionFina(c, quien)) }.getOrDefault(emptyList())
-                if (fina.any { it.palabras.isNotEmpty() }) return@runCatching preparar(fina).also { synchronized(guardadas) { guardadas[c.id] = it } }
-                val exacta = if (c.segundos > 0) pedir("get?$que&duration=${c.segundos}")?.let { JSONObject(it).texto() } else null
-                val v = preparar(leer(exacta ?: pedir("search?$que")?.let { mejor(JSONArray(it), c.segundos) } ?: "").ifEmpty { fina })
-                synchronized(guardadas) { guardadas[c.id] = v }
+                // A las dos a la vez, y a la primera se la espera poco: si está lenta o caída, no atrasa la letra.
+                val fina = aparte.async { runCatching { ttml(direccionFina(c, quien)) }.getOrNull() }
+                val porVerso = aparte.async { runCatching { val exacta = if (c.segundos > 0) pedir("get?$que&duration=${c.segundos}")?.let { JSONObject(it).texto() } else null
+                    leer(exacta ?: pedir("search?$que")?.let { mejor(JSONArray(it), c.segundos) } ?: "") } }
+                val f = withTimeoutOrNull(4_000) { fina.await() }
+                if (f != null && f.any { it.palabras.isNotEmpty() }) return@intentar preparar(f).also { synchronized(guardadas) { guardadas[c.id] = it } }
+                val l = porVerso.await()
+                val v = preparar(l.getOrDefault(emptyList()).ifEmpty { f ?: fina.await() ?: emptyList() })
+                if (v.isEmpty()) l.getOrThrow()
+                // Si alguna no contestó, no se guarda: la próxima vez se pregunta de nuevo.
+                if (l.isSuccess && f != null) synchronized(guardadas) { guardadas[c.id] = v }
                 v
             }.onFailure { android.util.Log.i("MochiTube", "Letra: ${Fallas.causa(it)}") }.getOrNull()
         }
@@ -62,41 +74,64 @@ object Letras {
     private fun ttml(u: String): List<Verso> {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 4_000; c.readTimeout = 6_000; c.setRequestProperty("User-Agent", "MochiTube")
-        return try { if (c.responseCode != 200) emptyList() else leerTtml(JSONObject(leerTodo(c, 2 * 1024 * 1024)).optString("ttml")) } finally { c.disconnect() }
+        return try { if (c.responseCode != 200) emptyList() else leerTtml(JSONObject(leerTodo(c, 1024 * 1024)).optString("ttml")) } finally { c.disconnect() }
     }
 
-    private val parrafo = Regex("<p\\b([^>]*)>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
-    private val trozo = Regex("<span\\b([^>]*)>([^<]*)</span>(\\s*)")
-    private fun dato(s: String, k: String) = Regex("\\b$k=\"([^\"]*)\"").find(s)?.groupValues?.get(1)?.let(::hora)
-    private fun hora(s: String): Long? = s.removeSuffix("s").split(':').map { it.toDoubleOrNull() ?: return null }.fold(0.0) { a, n -> a * 60 + n }.let { (it * 1000).toLong() }
-    private fun limpio(s: String) = s.replace(Regex("<[^>]*>"), "").replace("&apos;", "'").replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    private val trozo = Regex("<span\\b([^<>]*)>([^<]*)</span>(\\s*)")
+    private val etiqueta = Regex("<[^<>]*>")
+    private val numerada = Regex("&#(x[0-9a-fA-F]{1,6}|\\d{1,7});")
+    private val espacios = Regex("\\s+")
+    private val parte = Regex("\\bbegin=\"([^\"]*)\""); private val acaba = Regex("\\bend=\"([^\"]*)\"")
+    /** Japonés y chino se escriben sin espacios: ahí cada signo va por su cuenta. */
+    private const val SIGNO = "\\u3040-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff"
+    private val signo = Regex("[$SIGNO]"); private val porSigno = Regex("[$SIGNO]|[^$SIGNO]+")
 
-    internal fun leerTtml(s: String): List<Verso> = parrafo.findAll(s).take(1_000).mapNotNull { m ->
-        val (datos, dentro) = m.destructured
-        val ini = dato(datos, "begin") ?: return@mapNotNull null
-        val palabras = mutableListOf<Golpe>(); var pegada = false
-        trozo.findAll(dentro).forEach { t ->
+    private fun dato(s: String, k: Regex) = k.find(s)?.groupValues?.get(1)?.let(::hora)
+    private fun hora(s: String): Long? = s.removeSuffix("s").split(':').map { it.toDoubleOrNull() ?: return null }.fold(0.0) { a, n -> a * 60 + n }.let { (it * 1000).toLong().coerceIn(0, 36_000_000) }
+    private fun limpio(s: String) = s.replace(etiqueta, "").replace(numerada) { m -> m.groupValues[1].let { if (it[0] == 'x') it.drop(1).toInt(16) else it.toInt() }.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: "" }
+        .replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+    internal fun leerTtml(s: String): List<Verso> = parrafos(s).mapNotNull { (datos, dentro) ->
+        val ini = dato(datos, parte) ?: return@mapNotNull null
+        val palabras = mutableListOf<Golpe>(); var pegada = -1 // dónde terminó la sílaba anterior, si no traía espacio después
+        trozo.findAll(dentro).take(200).forEach { t ->
             val (d, x, aire) = t.destructured
-            val a = dato(d, "begin"); val b = dato(d, "end"); val texto = limpio(x)
+            val a = dato(d, parte); val b = dato(d, acaba); val texto = limpio(x)
             if (a != null && b != null && texto.isNotBlank()) {
-                // Las sílabas vienen por separado y sin espacio entre ellas: son una sola palabra.
-                if (pegada && palabras.isNotEmpty()) palabras += palabras.removeAt(palabras.lastIndex).let { Golpe(it.ms, b, it.texto + texto.trim()) } else palabras += Golpe(a, b, texto.trim())
-                pegada = aire.isEmpty() && !x.endsWith(" ")
+                // Las sílabas vienen por separado y sin nada entre ellas: son una sola palabra. Un coro va envuelto aparte y no se une.
+                if (pegada == t.range.first && palabras.isNotEmpty()) {
+                    val u = palabras.removeAt(palabras.lastIndex)
+                    if (signo.containsMatchIn(u.texto) || signo.containsMatchIn(texto)) { palabras += u.copy(junta = true); palabras += Golpe(a, b, texto.trim()) } else palabras += Golpe(u.ms, b, u.texto + texto.trim())
+                } else palabras += Golpe(a, b, texto.trim())
+                pegada = if (aire.isEmpty() && !x.endsWith(" ")) t.range.last + 1 else -1
             }
         }
-        Verso(ini, if (palabras.isEmpty()) limpio(dentro).trim() else palabras.joinToString(" ") { it.texto }, palabras, dato(datos, "end") ?: 0)
+        Verso(ini, if (palabras.isEmpty()) limpio(dentro).trim() else palabras.joinToString("") { it.texto + if (it.junta) "" else " " }.trim(), palabras, dato(datos, acaba) ?: 0)
     }.sortedBy { it.ms }.toList()
+
+    /** Los párrafos, buscados a mano: con una respuesta mal hecha, una expresión regular se quedaría pegada. */
+    private fun parrafos(s: String): Sequence<Pair<String, String>> = sequence {
+        var i = 0; var van = 0
+        while (van++ < 1_000) {
+            val a = s.indexOf("<p ", i); if (a < 0) break
+            val b = s.indexOf('>', a); if (b < 0) break
+            val c = s.indexOf("</p>", b); if (c < 0) break
+            if (c - a < 12_000) yield(s.substring(a, b) to s.substring(b + 1, c))
+            i = c + 4
+        }
+    }
 
     /** Le pone tiempo a cada palabra y deja las partes sin voz (de más de 5 segundos) como versos vacíos. */
     internal fun preparar(l: List<Verso>): List<Verso> {
-        val v = l.filter { it.texto.isNotBlank() }
+        // Dos versos a la misma hora son el original y su traducción: queda el primero.
+        val v = l.filter { it.texto.isNotBlank() }.map { if (it.texto.length > 200) Verso(it.ms, it.texto.take(200), fin = it.fin) else it }.distinctBy { it.ms }
         if (v.isEmpty()) return emptyList()
         val r = mutableListOf<Verso>()
         if (v[0].ms >= 5_000) r += Verso(0, "", fin = v[0].ms)
         v.forEachIndexed { i, x ->
             val sigue = v.getOrNull(i + 1)?.ms
             val con = if (x.palabras.isNotEmpty()) x else repartir(x, sigue)
-            val fin = con.palabras.last().fin
+            val fin = con.palabras.maxOf { it.fin }
             r += con.copy(fin = fin)
             if (sigue != null && sigue - fin >= 5_000) r += Verso(fin + 400, "", fin = sigue)
         }
@@ -105,11 +140,12 @@ object Letras {
 
     /** Sin el dato de cada palabra, se reparte el verso según lo largas que son: se ve avanzar con la voz, aunque es un cálculo. */
     private fun repartir(x: Verso, sigue: Long?): Verso {
-        val p = x.texto.split(Regex("\\s+")).filter { it.isNotEmpty() }; val pesos = p.map { it.length + 2 }
+        val p = x.texto.split(espacios).filter { it.isNotEmpty() }.flatMap { w -> if (signo.containsMatchIn(w)) porSigno.findAll(w).map { it.value }.toList().let { l -> l.mapIndexed { i, t -> t to (i < l.lastIndex) } } else listOf(w to false) }
+        val pesos = p.map { it.first.length + 2 }; val total = pesos.sum()
         val calmado = p.size * 260L + x.texto.length * 55L
         val hay = (if (x.fin > x.ms) x.fin - x.ms else if (sigue != null) ((sigue - x.ms) * 92 / 100).coerceAtMost(calmado) else calmado).coerceAtLeast(200)
         var van = 0
-        return x.copy(palabras = p.mapIndexed { i, w -> val a = x.ms + hay * van / pesos.sum(); van += pesos[i]; Golpe(a, x.ms + hay * van / pesos.sum(), w) })
+        return x.copy(palabras = p.mapIndexed { i, (w, junta) -> val a = x.ms + hay * van / total; van += pesos[i]; Golpe(a, x.ms + hay * van / total, w, junta) })
     }
 
     /** La de duración más parecida; con más de 5 segundos de diferencia es otra versión y se vería corrida. */

@@ -1,12 +1,9 @@
 package com.mochi.tube.musica
 
-import com.mochi.tube.data.Yt
-import com.mochi.tube.data.intentar
 import com.mochi.tube.player.Fallas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -31,14 +28,15 @@ data class SobreLaCancion(val artista: String, val foto: String?, val oyentes: S
             return coroutineScope {
                 val canal = c.artistas.firstOrNull()?.id?.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
                 val artista = async(Dispatchers.IO) { if (canal == null) null else runCatching { artista(JSONObject(VideoOficial.preguntar("browse", JSONObject().put("browseId", canal)))) }.onFailure { android.util.Log.i("MochiTube", "Artista: ${Fallas.causa(it)}") }.getOrNull() }
-                val disco = async(Dispatchers.IO) { runCatching { disco(JSONObject(apple(c)), c) }.getOrDefault(emptyMap()) }
-                val creditos = async { intentar { Yt.ficha(c.id) }.getOrNull()?.description?.let(::creditos).orEmpty() }
-                val a = artista.await(); val d = disco.await(); val k = creditos.await()
+                val disco = async(Dispatchers.IO) { runCatching { disco(JSONObject(apple(c)), c) }.getOrNull() }
+                val creditos = async(Dispatchers.IO) { runCatching { creditos((VideoOficial.primero(JSONObject(VideoOficial.preguntar("next", JSONObject().put("videoId", c.id), web = true)), "attributedDescription") as? JSONObject)?.optString("content").orEmpty()) }.getOrNull() }
+                val a = artista.await(); val dd = disco.await(); val kk = creditos.await(); val d = dd.orEmpty(); val k = kk.orEmpty()
                 val datos = listOfNotNull(
                     (c.album?.titulo ?: d["album"])?.let { "Álbum" to it }, (k["fecha"] ?: d["fecha"])?.let { f -> fecha(f)?.let { "Lanzamiento" to it } }, d["genero"]?.let { "Género" to it },
-                ) + CREDITOS.mapNotNull { (en, es) -> k[en]?.let { es to it } }.distinctBy { it.second }
+                ) + CREDITOS.mapNotNull { (en, es) -> k[en]?.let { es to it } }.groupBy({ it.first }, { it.second }).map { (es, l) -> es to l.flatMap { it.split(", ") }.distinct().joinToString(", ") }
                 SobreLaCancion(a?.artista ?: c.artistas.firstOrNull()?.nombre.orEmpty(), a?.foto, a?.oyentes, a?.historia, datos)
-                    .also { x -> if (!x.vacio) synchronized(guardados) { guardados[c.id] = x } }
+                    // Si algo no contestó, no se guarda: la próxima vez se pregunta de nuevo.
+                    .also { x -> if (!x.vacio && (canal == null || a != null) && dd != null && kk != null) synchronized(guardados) { guardados[c.id] = x } }
             }
         }
 
@@ -71,8 +69,8 @@ data class SobreLaCancion(val artista: String, val foto: String?, val oyentes: S
 
         internal fun disco(o: JSONObject, c: Cancion): Map<String, String> {
             val a = o.optJSONArray("results") ?: return emptyMap()
-            val t = VideoOficial.llano(Letras.titulo(c.titulo))
-            val x = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { VideoOficial.llano(Letras.titulo(it.optString("trackName"))) == t } ?: return emptyMap()
+            val t = VideoOficial.llano(Letras.titulo(c.titulo)); val quien = VideoOficial.llano(c.artistas.firstOrNull()?.nombre.orEmpty().removeSuffix(" - Topic"))
+            val x = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { x -> VideoOficial.llano(Letras.titulo(x.optString("trackName"))) == t && VideoOficial.llano(x.optString("artistName")).let { it.isNotEmpty() && (quien in it || it in quien) } } ?: return emptyMap()
             return buildMap {
                 x.optString("primaryGenreName").takeIf { it.isNotBlank() }?.let { put("genero", it) }
                 x.optString("releaseDate").takeIf { it.length >= 10 }?.let { put("fecha", it.take(10)) }
@@ -83,7 +81,7 @@ data class SobreLaCancion(val artista: String, val foto: String?, val oyentes: S
         private fun apple(c: Cancion): String {
             val q = URLEncoder.encode("${Letras.titulo(c.titulo)} ${c.artistas.firstOrNull()?.nombre.orEmpty()}", "UTF-8")
             val u = URL("https://itunes.apple.com/search?term=$q&entity=song&limit=5&country=${Locale.getDefault().country.ifEmpty { "US" }}&lang=es_mx").openConnection() as HttpURLConnection
-            u.connectTimeout = 5_000; u.readTimeout = 7_000
+            u.connectTimeout = 5_000; u.readTimeout = 7_000; u.setRequestProperty("User-Agent", "MochiTube")
             return try { if (u.responseCode != 200) throw java.io.IOException("${u.responseCode}"); Letras.leerTodo(u, 1024 * 1024) } finally { u.disconnect() }
         }
     }

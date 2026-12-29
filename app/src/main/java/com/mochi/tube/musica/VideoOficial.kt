@@ -71,12 +71,13 @@ object VideoOficial {
         else -> emptyList()
     }
 
-    /** Le pregunta a YouTube Music. No lleva la cuenta. */
-    internal fun preguntar(que: String, datos: JSONObject): String {
-        val c = URL("https://music.youtube.com/youtubei/v1/$que?prettyPrint=false").openConnection() as HttpURLConnection
+    /** Le pregunta a YouTube Music, o a la página de YouTube con [web]. No lleva la cuenta. */
+    internal fun preguntar(que: String, datos: JSONObject, web: Boolean = false): String {
+        val sitio = if (web) "https://www.youtube.com" else "https://music.youtube.com"
+        val c = URL("$sitio/youtubei/v1/$que?prettyPrint=false").openConnection() as HttpURLConnection
         c.connectTimeout = 6_000; c.readTimeout = 8_000; c.requestMethod = "POST"; c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Mozilla/5.0"); c.setRequestProperty("Origin", "https://music.youtube.com")
-        val cliente = JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", "1.20261215.01.00").put("hl", Locale.getDefault().language).put("gl", Locale.getDefault().country.ifEmpty { "US" })
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Mozilla/5.0"); c.setRequestProperty("Origin", sitio)
+        val cliente = JSONObject().put("clientName", if (web) "WEB" else "WEB_REMIX").put("clientVersion", if (web) "2.20261215.01.00" else "1.20261215.01.00").put("hl", Locale.getDefault().language).put("gl", Locale.getDefault().country.ifEmpty { "US" })
         return try {
             c.outputStream.use { it.write(datos.put("context", JSONObject().put("client", cliente)).toString().toByteArray()) }
             if (c.responseCode != 200) throw java.io.IOException("${c.responseCode}")

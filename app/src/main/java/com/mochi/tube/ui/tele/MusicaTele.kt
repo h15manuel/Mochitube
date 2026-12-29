@@ -134,9 +134,9 @@ fun MusicaTele() {
     val primera = remember { FocusRequester() }
     var controles by remember { mutableStateOf(true) }
     var cola by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf(false) }                     // pediste ver quién canta
-    var quien by remember { mutableStateOf<SobreLaCancion?>(null) }
-    var buscada by remember { mutableStateOf(false) }                 // ya se sabe si tiene letra
+    var info by remember(c.id) { mutableStateOf(false) }                     // pediste ver quién canta
+    var quien by remember(c.id) { mutableStateOf<SobreLaCancion?>(null) }
+    var buscada by remember(c.id) { mutableStateOf(false) }                 // ya se sabe si tiene letra
     var tecla by remember { mutableIntStateOf(0) }
     var conFoco by remember { mutableStateOf(false) }
     var enLista by remember { mutableStateOf(false) }
@@ -150,9 +150,9 @@ fun MusicaTele() {
 
     LaunchedEffect(c.id) { pos = 0; dur = 0; while (true) { r.player?.takeIf { !r.cargando }?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; delay(200) } }
     LaunchedEffect(c.id) { imagen = m.caratula(c) }
-    LaunchedEffect(c.id) { buscada = false; delay(300); letra = Letras.de(c).orEmpty(); buscada = true }
-    LaunchedEffect(c.id) { quien = null; delay(1_200); quien = SobreLaCancion.de(c) }
-    val reloj = relojDeLaCancion()
+    LaunchedEffect(c.id) { delay(300); letra = Letras.de(c).orEmpty(); buscada = true }
+    LaunchedEffect(c.id) { delay(1_200); quien = SobreLaCancion.de(c) }
+    val reloj = relojDeLaCancion(c.id)
     // Con la música andando, los botones se van y queda lo que se mira.
     LaunchedEffect(controles, tecla, r.reproduciendo, cola) { if (controles && !cola && r.reproduciendo) { delay(6_000); controles = false } }
     val dueno = if (cola) "cola" else if (controles) "botones" else "nada"
@@ -160,6 +160,8 @@ fun MusicaTele() {
     LaunchedEffect(dueno) { repeat(if (dueno == "cola") 10 else 2) { delay(50); if (dueno == "cola" && enLista) return@LaunchedEffect; runCatching { (if (dueno == "cola") primera else if (dueno == "botones") pausa else raiz).requestFocus() } } }
 
     fun mover(ms: Long) { val p = r.player ?: return; if (p.duration > 0) { p.seekTo((p.currentPosition + ms).coerceIn(0, p.duration)); pos = p.currentPosition } }
+    val s = quien?.takeIf { !it.vacio }
+    val lado = when { cola -> "cola"; info && s != null -> "info"; video -> ""; letra.isNotEmpty() -> "letra"; buscada && s != null -> "info"; else -> "" }
     BackHandler { when { cola -> cola = false; info -> info = false; controles && r.reproduciendo -> controles = false; else -> EstadoTele.oyendo = false } }
 
     val tono = remember(imagen) { imagen?.let { Color(tonoLimpio(colorDe(it).toArgb())) } ?: Pal.CardStrong }
@@ -182,7 +184,7 @@ fun MusicaTele() {
                 }
                 if (dueno == "cola") return@onPreviewKeyEvent false
                 if (e.key == Key.DirectionDown) { if (baja) { if (info) info = false else cola = true }; return@onPreviewKeyEvent true }
-                if (e.key == Key.DirectionUp) { if (baja) { info = !info && quien != null }; return@onPreviewKeyEvent true }
+                if (e.key == Key.DirectionUp) { if (baja) { info = s != null && lado != "info" }; return@onPreviewKeyEvent true }
                 if (dueno == "botones") return@onPreviewKeyEvent false
                 when (e.key) {
                     // Se actúa al soltar: así ese mismo OK no aprieta el botón que acaba de aparecer.
@@ -206,8 +208,6 @@ fun MusicaTele() {
                 Icon(AppIcons.Antena, contentDescription = null, modifier = Modifier.size(15.dp)); Text(n, fontSize = Letra.Detalle, maxLines = 1)
             }
         }
-        val s = quien?.takeIf { !it.vacio }
-        val lado = when { cola -> "cola"; info && s != null -> "info"; video -> ""; letra.isNotEmpty() -> "letra"; buscada && s != null -> "info"; else -> "" }
         val alLado = lado.isNotEmpty()
         Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 30.dp), horizontalArrangement = if (alLado) Arrangement.spacedBy(56.dp) else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(if (video && !alLado) 520.dp else 340.dp).then(if (video) Modifier.fillMaxHeight() else Modifier), verticalArrangement = if (video) Arrangement.Bottom else Arrangement.Center, horizontalAlignment = if (alLado || video) Alignment.Start else Alignment.CenterHorizontally) {
@@ -227,7 +227,7 @@ fun MusicaTele() {
                         if (m.haySiguiente) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { m.siguiente() })
                         val gusta = m.meGusta(c)
                         BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.cambiarMeGusta() }, activo = gusta)
-                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = !info }, activo = info)
+                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info" }, activo = lado == "info")
                         BotonRedondo(Iconos.Azar, "Al azar", { m.cambiarAzar() }, activo = m.azar)
                         BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Repite esta"; 2 -> "Repite todo"; else -> "Repetir" }, { m.cambiarRepetir() }, activo = m.repetir != 0)
                     }
@@ -265,9 +265,10 @@ private fun Caratula(b: Bitmap?, c: Cancion, suena: Boolean, quieta: Boolean) {
 
 /** La hora exacta de la canción en cada cuadro. El reproductor la dice a saltos; entre medio se cuenta con el reloj. Se lee solo al dibujar. */
 @Composable
-private fun relojDeLaCancion(): () -> Long {
+private fun relojDeLaCancion(id: String): () -> Long {
     val ms = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(id) {
+        ms.longValue = 0
         while (true) {
             withFrameNanos { }
             val p = Reproductor.player
@@ -287,6 +288,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
     val va by remember(v) { derivedStateOf { Letras.lugar(v, reloj() + 120).coerceAtLeast(0) } }
     var activo by remember(v) { mutableIntStateOf(va) }
     val altos = remember(v) { IntArray(v.size) }
+    fun alto(i: Int) = altos[i].takeIf { it > 0 } ?: altos.firstOrNull { it > 0 } ?: 0 // la que no se ha medido, como las otras
     val restos = remember(v) { Array(v.size) { Animatable(0f) } }
     val aire = with(LocalDensity.current) { 22.dp.roundToPx() }
     val arriba = with(LocalDensity.current) { (maxHeight * 0.28f).roundToPx() }
@@ -295,7 +297,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
         val cerca = maxOf(0, va - 3)..minOf(v.lastIndex, va + 8)
         if (quieta || abs(va - activo) > 3) { cerca.forEach { restos[it].snapTo(0f) }; activo = va; return@LaunchedEffect }
         // Cada línea parte desde donde estaba y llega a su lugar con un pequeño atraso respecto de la de arriba.
-        val paso = if (va > activo) (activo until va).sumOf { altos[it] + aire } else -(va until activo).sumOf { altos[it] + aire }
+        val paso = if (va > activo) (activo until va).sumOf { alto(it) + aire } else -(va until activo).sumOf { alto(it) + aire }
         cerca.forEach { restos[it].snapTo(restos[it].value + paso) }
         activo = va
         cerca.forEach { i -> launch { delay((i - va + 1).coerceIn(0, 8) * 42L); restos[i].animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 120f)) } }
@@ -305,7 +307,7 @@ private fun LaLetra(v: List<Verso>, reloj: () -> Long, quieta: Boolean) = BoxWit
         val p = m.map { it.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)) }
         p.forEachIndexed { n, x -> altos[visibles.first + n] = x.height }
         layout(c.maxWidth, c.maxHeight) {
-            var y = arriba - (visibles.first until activo).sumOf { altos[it] + aire }
+            var y = arriba - (visibles.first until activo).sumOf { alto(it) + aire }
             p.forEachIndexed { n, x -> val i = visibles.first + n; x.placeWithLayer(0, y) { translationY = restos[i].value }; y += x.height + aire }
         }
     }
@@ -324,10 +326,10 @@ private fun Linea(x: Verso, lejos: Int, reloj: () -> Long, quieta: Boolean) {
 /** Las palabras se pintan de izquierda a derecha mientras se cantan, y cada una se levanta un poquito al pasar. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Palabras(x: Verso, cantando: Boolean, reloj: () -> Long, quieta: Boolean) = FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+private fun Palabras(x: Verso, cantando: Boolean, reloj: () -> Long, quieta: Boolean) = FlowRow {
     x.palabras.forEach { w ->
         fun va() = ((reloj() - w.ms).toFloat() / (w.fin - w.ms).coerceAtLeast(60)).coerceIn(0f, 1f)
-        Box(if (!cantando || quieta) Modifier else Modifier.graphicsLayer { val p = va(); translationY = -3.5.dp.toPx() * kotlin.math.sin(p * Math.PI.toFloat()) }) {
+        Box(Modifier.padding(end = if (w.junta) 0.dp else 9.dp).then(if (!cantando || quieta) Modifier else Modifier.graphicsLayer { val p = va(); translationY = -3.5.dp.toPx() * kotlin.math.sin(p * Math.PI.toFloat()) })) {
             Text(w.texto, fontSize = Letra.Pantalla, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, color = if (cantando) Pal.Text.copy(alpha = 0.42f) else Pal.Text)
             if (cantando) Text(w.texto, fontSize = Letra.Pantalla, lineHeight = 1.2.em, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clearAndSetSemantics { }.drawWithContent { val p = va(); if (p > 0f) clipRect(right = size.width * p) { this@drawWithContent.drawContent() } })
