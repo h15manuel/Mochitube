@@ -391,7 +391,6 @@ object Reproductor {
      * de un enlace); 0 = desde el principio.
      */
     fun abrir(videoId: String, title: String, author: String, thumb: String?, short: Boolean = false, inicioMs: Long = 0L, musica: Boolean = false) {
-        if (!musica) com.mochi.tube.musica.Musica.olvidarPedida()
         // El mismo video que ya suena: no se corta ni se toca «Repetir».
         if (actual?.videoId == videoId && error == null && !musica && !this.musica) {
             esShort = short
@@ -912,7 +911,6 @@ object Reproductor {
 
     fun cerrar() {
         guardarPosicion()
-        com.mochi.tube.musica.Musica.olvidarPedida()
         carga?.cancel(); vigilancia?.cancel(); precarga?.cancel()
         player?.stop(); player?.clearMediaItems()
         cargando = false; actual = null; error = null; segmentos = emptyList(); esShort = false

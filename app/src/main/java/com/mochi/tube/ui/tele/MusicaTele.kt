@@ -150,9 +150,9 @@ fun MusicaTele() {
     val video = m.muestraVideo || mudo.listo != null
 
     LaunchedEffect(c.id) { pos = 0; dur = 0; while (true) { r.player?.takeIf { !r.cargando }?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) }; delay(200) } }
-    LaunchedEffect(c.id) { imagen = m.caratula(c) }
-    LaunchedEffect(c.id) { delay(300); letra = Letras.de(c).orEmpty(); buscada = true }
-    LaunchedEffect(c.id) { delay(1_200); quien = SobreLaCancion.de(c) }
+    LaunchedEffect(c) { imagen = m.caratula(c) }
+    LaunchedEffect(c) { delay(300); letra = Letras.de(c).orEmpty(); buscada = true }
+    LaunchedEffect(c) { delay(1_200); quien = SobreLaCancion.de(c) }
     val reloj = relojDeLaCancion(c.id)
     // Con la música andando, los botones se van y queda lo que se mira.
     LaunchedEffect(controles, tecla, r.reproduciendo, cola) { if (controles && !cola && r.reproduciendo) { delay(6_000); controles = false } }
@@ -215,24 +215,26 @@ fun MusicaTele() {
                 if (!video) Caratula(imagen, c, r.reproduciendo || r.cargando, quieta)
                 val al = if (alLado || video) TextAlign.Start else TextAlign.Center
                 if (!video || controles || cola) {
-                    Text(c.titulo, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 18.dp))
+                    Text(c.titulo.ifBlank { r.actual?.title.orEmpty() }.ifBlank { "Buscando la canción…" }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 18.dp))
                     Text(c.artista, color = Pal.MutedImagen, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 2.dp))
                     Avance({ pos }, if (dur > 0) dur else c.segundos.coerceAtLeast(0) * 1000L)
                     r.error?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 val alfa by animateFloatAsState(if (controles || cola) 1f else 0f, if (quieta) snap() else tween(260), label = "botones")
                 // El botón elegido crece con su nombre: la fila puede salirse un poco de la columna en vez de aplastar al último.
-                Box(Modifier.wrapContentWidth(if (alLado || video) Alignment.Start else Alignment.CenterHorizontally, unbounded = true).padding(top = 14.dp).heightIn(min = 42.dp).graphicsLayer { alpha = alfa }) {
-                    if (controles || cola) Row(Modifier.quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.wrapContentWidth(if (alLado || video) Alignment.Start else Alignment.CenterHorizontally, unbounded = true).padding(top = 14.dp).heightIn(min = 72.dp).graphicsLayer { alpha = alfa }) {
+                    if (controles || cola) Row(if (cola) Modifier else Modifier.quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BotonRedondo(Iconos.AnteriorLleno, "Anterior", { m.anterior() })
                         BotonRedondo(if (r.reproduciendo) Iconos.Pause else AppIcons.Play, if (r.reproduciendo) "Pausa" else "Seguir", { r.alternar() }, Modifier.focusRequester(pausa), principal = true)
                         if (m.haySiguiente) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { m.siguiente() })
                         val gusta = m.meGusta(c)
-                        BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.cambiarMeGusta() }, activo = gusta)
+                        if (m.puedeGustar) BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.meGustaEsta() }, activo = gusta)
                         if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info"; cola = false }, activo = lado == "info")
                         BotonRedondo(Iconos.Azar, "Al azar", { m.cambiarAzar() }, activo = m.azar)
-                        BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Repite esta"; 2 -> "Repite todo"; else -> "Repetir" }, { m.cambiarRepetir() }, activo = m.repetir != 0)
+                        BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Esta"; 2 -> "Todas"; else -> "Repetir" }, { m.cambiarRepetir() }, Modifier.focusProperties { if (cola) right = primera }, activo = m.repetir != 0)
                     }
+                    // Lo que hacen las flechas, solo mientras se ven los botones.
+                    if (controles && !cola) Text(if (s != null) "↑ Quién canta     ↓ Lo que viene" else "↓ Lo que viene", color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = 52.dp))
                 }
             }
             if (alLado) Crossfade(lado, Modifier.weight(1f).fillMaxHeight(), if (quieta) snap() else tween(300), label = "lado") { q ->
@@ -258,12 +260,10 @@ private fun Avance(ms: () -> Long, dur: Long) = Row(Modifier.fillMaxWidth().padd
 /** La carátula se achica un poco en pausa y vuelve al sonar. */
 @Composable
 private fun Caratula(b: Bitmap?, c: Cancion, suena: Boolean, quieta: Boolean) {
-    // Las miniaturas viejas de YouTube traen franjas negras arriba y abajo: se agranda hasta que no se vean.
-    val agrandar = if (c.caratula?.let { "i.ytimg.com" in it && ("/hqdefault" in it || "/sddefault" in it) } == true) 1.35f else 1f
     val escala by animateFloatAsState(if (suena) 1f else 0.93f, if (quieta) snap() else tween(420), label = "caratula")
     Box(Modifier.size(262.dp).graphicsLayer { scaleX = escala; scaleY = escala }.clip(Forma.Tarjeta).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
         Icon(Iconos.Nota, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(64.dp))
-        Crossfade(b, Modifier.fillMaxSize(), if (quieta) snap() else tween(450), label = c.id) { x -> if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer { scaleX = agrandar; scaleY = agrandar }, contentScale = ContentScale.Crop) }
+        Crossfade(b, Modifier.fillMaxSize(), if (quieta) snap() else tween(450), label = c.id) { x -> if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
 
@@ -390,7 +390,7 @@ private fun ColaDeMusica(primera: FocusRequester, onCerrar: () -> Unit) {
             itemsIndexed(l, key = { _, (i, _) -> i }) { n, (i, c) ->
                 FocoSurface({ Musica.ir(i); onCerrar() }, Modifier.fillMaxWidth().then(if (n == 0) Modifier.focusRequester(primera) else Modifier), shape = Forma.Portada, color = Pal.SobreImagen) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        com.mochi.tube.ui.RedImagen(c.mini?.takeIf { it.startsWith("https://") }, Modifier.size(44.dp).clip(Forma.Chica), anchoMax = 120)
+                        com.mochi.tube.ui.RedImagen(c.miniatura, Modifier.size(44.dp).clip(Forma.Chica), anchoMax = 120)
                         Column(Modifier.weight(1f)) {
                             Text(c.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(c.artista, color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -410,7 +410,7 @@ fun VolverALaMusica(modifier: Modifier = Modifier) {
     FocoSurface({ EstadoTele.oyendo = true }, modifier.size(48.dp).semantics { contentDescription = "Volver a la música: ${c.titulo}" }, shape = Forma.Completa, color = Pal.Alta) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(Iconos.Nota, contentDescription = null, modifier = Modifier.size(20.dp))
-            com.mochi.tube.ui.RedImagen(c.caratula, Modifier.size(40.dp).clip(Forma.Completa), anchoMax = 120, vacio = Color.Transparent)
+            com.mochi.tube.ui.RedImagen(c.miniatura, Modifier.size(40.dp).clip(Forma.Completa), anchoMax = 120, vacio = Color.Transparent)
         }
     }
 }
