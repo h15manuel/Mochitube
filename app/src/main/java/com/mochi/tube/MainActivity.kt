@@ -62,6 +62,7 @@ import com.mochi.tube.ui.paginaDeAtras
 import com.mochi.tube.ui.paginaQueCrece
 import com.mochi.tube.ui.pestanaQueCorre
 import com.mochi.tube.ui.sinToques
+import com.mochi.diseno.detrasDeHojas
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -505,7 +506,7 @@ class MainActivity : ComponentActivity() {
             cambio.AnimatedContent(transitionSpec = {
                 (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
                     .apply { targetContentZIndex = nivel(targetState).toFloat() }
-            }, modifier = Modifier.fillMaxSize().padding(start = if (horizontal) izqSeguro + EspacioRiel else 0.dp)) { d ->
+            }, modifier = Modifier.fillMaxSize().detrasDeHojas(quieta).padding(start = if (horizontal) izqSeguro + EspacioRiel else 0.dp)) { d ->
                 val p = transition.animateFloat({ resorte }, label = "pagina") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
                 val otra = if (d == cambio.targetState) cambio.currentState else cambio.targetState
                 Box(when {

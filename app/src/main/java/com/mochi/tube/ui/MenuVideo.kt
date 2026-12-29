@@ -58,6 +58,7 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     fun cerrar() { EstadoMenu.video = null }
+    com.mochi.diseno.AchicarFondo()
     ModalBottomSheet(onDismissRequest = ::cerrar, containerColor = Pal.Card, contentColor = Pal.Text) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
