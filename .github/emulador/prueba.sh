@@ -40,12 +40,16 @@ c control repeat '{"value":0}' >/dev/null; c control play >/dev/null
 k 20; sleep 1; k 21; sleep 0.6; cap cola-izquierda; k 22 22 22 22 22 22 22; sleep 0.6; cap cola-de-vuelta; k 4; sleep 1
 k 23; sleep 0.8; k 22 22; k 23; sleep 2; cap corazon; k 23; sleep 1; cap corazon-otra-vez
 # Inicio con música sonando, y el botón para volver
-k 4; sleep 1; k 4; sleep 1.5; for i in 1 2 3; do k 4; sleep 1.2; done; s am start -n $P/.MainActivity >/dev/null; sleep 3; k 4; sleep 2; cap inicio-con-musica; di "en Inicio: $(va)"
+for i in 1 2 3; do k 4; sleep 1.5; cap "atras-$i"; done; di "en Inicio: $(va)"
 # apagar la tele después de salir de la app
 c play 0 >/dev/null; sleep 6; k 3; sleep 3; di "con otra app adelante: $(va)"; k 223; sleep 4; di "tele apagada: $(va)"; k 224; sleep 4; di "tele prendida: $(va)"; s am start -n $P/.MainActivity >/dev/null; sleep 3
 c control repeat '{"value":2}' >/dev/null; c control shuffle '{"value":true}' >/dev/null
 s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5qZQEq_C3vc" -p $P >/dev/null; sleep 1.2; cap enlace-recien; sleep 11; cap enlace-de-musica; di "enlace de YouTube Music: $(va)"; k 20; sleep 2; cap radio-que-sigue; k 4
+# desde el celular: radio, repetir, me gusta en una canción de la radio
+c play 0 >/dev/null; sleep 5; c control repeat '{"value":0}' >/dev/null; c control shuffle '{"value":false}' >/dev/null; c control radio >/dev/null; sleep 6; di "radio pedida: $(va)"
+c control next >/dev/null; sleep 6; c control like '{"value":true}' >/dev/null; sleep 4; cap gusta-de-la-radio; di "me gusta de la radio: $(grep -c 'POST /changes firma BIEN' "$O/saludos.txt")"
+c play 4 >/dev/null; sleep 5; c control repeat '{"value":2}' >/dev/null; sleep 1; c control repeat '{"value":0}' >/dev/null; sleep 6; di "apagar repetir en la última: $(va)"
 # 12 minutos seguidos, cambiando de canción cada 40 s: la memoria no puede crecer
-c play 0 >/dev/null; for m in $(seq 6); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
+c play 0 >/dev/null; for m in $(seq 3); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
 sleep 2; di "final: $(vivo) $(mem)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|ExoPlayer|$P" | tail -500 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"

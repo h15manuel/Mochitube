@@ -38,8 +38,13 @@ class H(BaseHTTPRequestHandler):
             except OSError: pass
             return
         print(time.strftime('%T'),self.command,u.path,q,'firma','BIEN' if ok else 'MAL',flush=True)
-        b=json.dumps({'id':e['id'],'name':'Celular simulado','kind':'phone','protocol':2,'mirror':False,'stream':True}).encode()
+        b=json.dumps({'id':e['id'],'name':'Celular simulado','kind':'phone','protocol':2,'mirror':True,'stream':True}).encode()
         self.send_response(200 if ok else 401); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+def _post(self):
+    u=urlsplit(self.path); b=self.rfile.read(int(self.headers.get('Content-Length') or 0)); p=(self.headers.get('X-Mochy-Auth') or '').split(' ')
+    ok=len(p)==5 and firma(e['clave'],'POST',u.path,{},p[2],p[3],b)==p[4]; print(time.strftime('%T'),'POST',u.path,'firma','BIEN' if ok else 'MAL',b.decode()[:400],flush=True)
+    self.send_response(200 if ok else 401); self.send_header('Content-Length','2'); self.end_headers(); self.wfile.write(b'{}')
+H.do_POST=_post
 def corto(t):
     try: j=json.loads(t)
     except Exception: return t[:200]
