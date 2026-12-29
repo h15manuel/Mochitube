@@ -96,6 +96,7 @@ fun Hoja(
             ventana?.setDimAmount(0.62f)
             ventana?.setWindowAnimations(if (quieta) R.style.HojaQuieta else if (centrada) android.R.style.Animation_Dialog else R.style.Hoja)
         }
+        if (!centrada && !compacta) AchicarFondo()
         val foco = remember { FocusRequester() }
         // Tele: si la hoja se abrió con OK todavía apretado, ese OK no elige nada: hay que soltarlo y volver a apretar.
         var okLimpio by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -146,7 +147,12 @@ fun Hoja(
                     .focusRequester(foco).focusGroup()
                     .then(if (compacta) Modifier.padding(start = 14.dp, end = 14.dp, top = if (centrada) 16.dp else 10.dp, bottom = 14.dp) else Modifier.padding(start = 20.dp, end = 20.dp, top = if (centrada) 24.dp else 10.dp, bottom = 20.dp)),
             ) {
-                if (!centrada && !escribe) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = if (compacta) 10.dp else 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
+                if (!centrada && !escribe) androidx.compose.foundation.Canvas(Modifier.align(Alignment.CenterHorizontally).padding(bottom = if (compacta) 10.dp else 16.dp).size(width = 36.dp, height = 4.dp).clearAndSetSemantics {}) {
+                    // Al bajarla con el dedo, la rayita se dobla en flecha: «suelta y se cierra».
+                    val dobla = (bajada / (alto * 0.3f)).coerceIn(0f, 1f) * 7.dp.toPx(); val g = 4.dp.toPx(); val m = size.height / 2
+                    val medio = androidx.compose.ui.geometry.Offset(size.width / 2, m + dobla)
+                    for (x in listOf(g / 2, size.width - g / 2)) drawLine(Pal.Alta, androidx.compose.ui.geometry.Offset(x, m), medio, g, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
                 CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides if (compacta) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, content = title)
                 CompositionLocalProvider(LocalContentColor provides Pal.Text) {
                     Box(Modifier.weight(1f, fill = false).padding(top = if (compacta) 10.dp else 14.dp)) { text() }

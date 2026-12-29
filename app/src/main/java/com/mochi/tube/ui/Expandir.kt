@@ -61,7 +61,7 @@ fun Modifier.nacePagina(): Modifier = composed {
 }
 
 /** El resorte de las páginas: llega casi sin rebote. */
-fun resortePagina(m: Motion): FiniteAnimationSpec<Float> = m.velocidad().let { v -> spring(dampingRatio = 0.92f, stiffness = 300f * v * v, visibilityThreshold = 0.001f) }
+fun resortePagina(m: Motion): FiniteAnimationSpec<Float> = m.velocidad().let { v -> spring(dampingRatio = 0.92f, stiffness = 560f * v * v, visibilityThreshold = 0.001f) }
 
 private class Recorte(val alto: Float, val radio: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
