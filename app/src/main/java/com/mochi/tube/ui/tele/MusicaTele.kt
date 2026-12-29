@@ -73,7 +73,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.mochi.diseno.Accion
 import com.mochi.diseno.AppIcons
 import com.mochi.diseno.BotonTexto
@@ -187,7 +186,7 @@ fun MusicaTele() {
                 if (!video) Caratula(imagen, c, r.reproduciendo || r.cargando, quieta)
                 val al = if (alLado || video) TextAlign.Start else TextAlign.Center
                 if (!video || controles || cola) {
-                    Text(c.titulo, style = MaterialTheme.typography.titleLarge, fontSize = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 18.dp))
+                    Text(c.titulo, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 18.dp))
                     Text(c.artista, color = Pal.MutedImagen, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 2.dp))
                     Avance({ pos }, if (dur > 0) dur else c.segundos.coerceAtLeast(0) * 1000L)
                     r.error?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle, modifier = Modifier.padding(top = 8.dp)) }
@@ -240,8 +239,8 @@ private fun LaLetra(v: List<Verso>, ms: () -> Long, quieta: Boolean) = BoxWithCo
         itemsIndexed(v) { i, x ->
             val esta = i == va
             val alfa by animateFloatAsState(if (esta) 1f else if (i < va) 0.28f else 0.45f, if (quieta) snap() else tween(320), label = "verso")
-            val escala by animateFloatAsState(if (esta) 1f else 0.86f, if (quieta) snap() else tween(320), label = "tamano")
-            Text(x.texto.ifEmpty { "♪" }, fontSize = 28.sp, lineHeight = 1.25.em, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = alfa; scaleX = escala; scaleY = escala; transformOrigin = TransformOrigin(0f, 0.5f) })
+            val escala by animateFloatAsState(if (esta) 1f else 0.76f, if (quieta) snap() else tween(320), label = "tamano")
+            Text(x.texto.ifEmpty { "♪" }, fontSize = Letra.Pantalla, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = alfa; scaleX = escala; scaleY = escala; transformOrigin = TransformOrigin(0f, 0.5f) })
         }
     }
 }
