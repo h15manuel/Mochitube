@@ -228,4 +228,9 @@ class MusicaTest {
         assertEquals("Numb", c.titulo); assertEquals("Linkin Park", c.artista); assertEquals("UCxgN32UVVztKAQd2HkXzBtw", c.artistas[0].id); assertEquals(188, c.segundos); assertEquals("Meteora", c.album?.titulo); assertEquals("https://a/2", c.mini)
         assertTrue(Cancion.radio(JSONObject("{}")).isEmpty())
     }
+
+    @Test fun elTituloSeBuscaSinSusAgregados() {
+        for (x in listOf("Numb - Remastered 2011", "Numb – 2011 Remaster", "Numb — Official Video", "Numb (Official Video)", "Numb - En Vivo")) assertEquals("Numb", Letras.titulo(x))
+        for (x in listOf("Live and Let Die", "Anti-Hero", "Uno - Dos", "Remasterizado")) assertEquals(x, Letras.titulo(x))
+    }
 }
