@@ -308,10 +308,19 @@ object EnlaceMochy {
         }
     }
 
-    /** Un «me gusta» dado en la tele, para que quede en la biblioteca del celular. */
-    internal suspend fun contarMeGusta(celular: String, cancion: String, si: Boolean): Boolean {
-        val c = celulares.firstOrNull { it.id == celular } ?: return false
-        return withContext(Dispatchers.IO) { runCatching { hablar(c, "POST", "/changes", cuerpo = JSONObject().put(if (si) "liked" else "unliked", JSONArray().put(cancion)).toString()).estado in 200..299 }.getOrDefault(false) }
+    /** Un «me gusta» dado en la tele, para que quede en la biblioteca del celular. Null si quedó; si no, qué decirte. */
+    internal suspend fun contarMeGusta(celular: String, cancion: Cancion, si: Boolean): String? {
+        val noPude = "No pude avisarle a tu celular. Prueba de nuevo"
+        val c = celulares.firstOrNull { it.id == celular } ?: return noPude
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                // Mochy Music contesta «bien» aunque no guarde nada: primero se mira si este aparato puede cambiar tu biblioteca.
+                val h = hablar(c, "GET", "/hello", mapOf("tvPort" to puertaControl.puerto.toString()))
+                if (h.estado != 200) return@runCatching noPude
+                if (!JSONObject(String(h.cuerpo)).optBoolean("mirror", true)) return@runCatching "En Mochy Music, Dispositivos, permite que esta tele cambie tu biblioteca"
+                if (hablar(c, "POST", "/changes", cuerpo = cancion.cambioDeGusto(si, System.currentTimeMillis()).toString()).estado in 200..299) null else noPude
+            }.getOrDefault(noPude)
+        }
     }
 
     /** Un archivo del celular (una canción suya o su carátula). Hay que cerrarlo. Va por un enlace firmado que vence. */
