@@ -70,6 +70,7 @@ data class SobreLaCancion(val artista: String, val foto: String?, val oyentes: S
         internal fun disco(o: JSONObject, c: Cancion): Map<String, String> {
             val a = o.optJSONArray("results") ?: return emptyMap()
             val t = VideoOficial.llano(Letras.titulo(c.titulo)); val quien = VideoOficial.llano(c.artistas.firstOrNull()?.nombre.orEmpty().removeSuffix(" - Topic"))
+            if (quien.isEmpty()) return emptyMap()
             val x = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { x -> VideoOficial.llano(Letras.titulo(x.optString("trackName"))) == t && VideoOficial.llano(x.optString("artistName")).let { it.isNotEmpty() && (quien in it || it in quien) } } ?: return emptyMap()
             return buildMap {
                 x.optString("primaryGenreName").takeIf { it.isNotBlank() }?.let { put("genero", it) }

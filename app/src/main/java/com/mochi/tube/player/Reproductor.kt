@@ -391,6 +391,7 @@ object Reproductor {
      * de un enlace); 0 = desde el principio.
      */
     fun abrir(videoId: String, title: String, author: String, thumb: String?, short: Boolean = false, inicioMs: Long = 0L, musica: Boolean = false) {
+        if (!musica) com.mochi.tube.musica.Musica.olvidarPedida()
         // El mismo video que ya suena: no se corta ni se toca «Repetir».
         if (actual?.videoId == videoId && error == null && !musica && !this.musica) {
             esShort = short
@@ -630,7 +631,7 @@ object Reproductor {
             cargar(id, posicionDe(id))
         } else {
             cargando = false
-            error = "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Prueba con «Reintentar»."
+            error = if (musica) "No se pudo escuchar esta canción. Prueba con otra." else "Se cortó la reproducción (${e.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')}). Prueba con «Reintentar»."
             if (musica) com.mochi.tube.musica.Musica.alFallar()
         }
     }
@@ -911,6 +912,7 @@ object Reproductor {
 
     fun cerrar() {
         guardarPosicion()
+        com.mochi.tube.musica.Musica.olvidarPedida()
         carga?.cancel(); vigilancia?.cancel(); precarga?.cancel()
         player?.stop(); player?.clearMediaItems()
         cargando = false; actual = null; error = null; segmentos = emptyList(); esShort = false

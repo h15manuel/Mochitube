@@ -104,6 +104,8 @@ object Musica {
         }
     }
     private var pedida: Job? = null
+    /** Abriste otra cosa mientras se buscaba la canción del enlace: ya no la quieres. */
+    internal fun olvidarPedida() { pedida?.cancel() }
 
     /** La canción sigue sonando igual: el video llega cuando se encuentra. */
     private fun buscarVideo(c: Cancion) {
@@ -234,11 +236,11 @@ object Musica {
             "/style" -> return hecho
         }
         if (metodo != "POST") return Respuesta.no(404)
+        if (ruta == "/play" || ruta == "/next" || ruta == "/queue" || ruta == "/jump") olvidarPedida() // manda lo último que pediste
         when (ruta) {
             "/play" -> {
                 val l = Cancion.lista(o.optJSONArray("songs"))
                 if (l.isEmpty()) return Respuesta.no(400)
-                pedida?.cancel()
                 android.util.Log.i("MochiTube", "Música: llegaron ${l.size} canciones")
                 duenos.clear(); l.forEach { duenos[it.id] = de.id }; fallas = 0
                 cola.poner(l, o.optInt("index")); vuelta++

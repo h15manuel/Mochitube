@@ -211,7 +211,7 @@ fun MusicaTele() {
         }
         val alLado = lado.isNotEmpty()
         Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 30.dp), horizontalArrangement = if (alLado) Arrangement.spacedBy(60.dp) else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(if (video && !alLado) 520.dp else 352.dp).then(if (video) Modifier.fillMaxHeight() else Modifier), verticalArrangement = if (video) Arrangement.Bottom else Arrangement.Center, horizontalAlignment = if (alLado || video) Alignment.Start else Alignment.CenterHorizontally) {
+            Column(Modifier.width(if (video && !alLado) 520.dp else if (alLado) 384.dp else 352.dp).then(if (video) Modifier.fillMaxHeight() else Modifier), verticalArrangement = if (video) Arrangement.Bottom else Arrangement.Center, horizontalAlignment = if (alLado || video) Alignment.Start else Alignment.CenterHorizontally) {
                 if (!video) Caratula(imagen, c, r.reproduciendo || r.cargando, quieta)
                 val al = if (alLado || video) TextAlign.Start else TextAlign.Center
                 if (!video || controles || cola) {
@@ -229,7 +229,7 @@ fun MusicaTele() {
                         if (m.haySiguiente) BotonRedondo(Iconos.SiguienteLleno, "Siguiente", { m.siguiente() })
                         val gusta = m.meGusta(c)
                         BotonRedondo(if (gusta) Iconos.CorazonLleno else Iconos.Corazon, if (gusta) "Te gusta" else "Me gusta", { m.cambiarMeGusta() }, activo = gusta)
-                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info" }, activo = lado == "info")
+                        if (s != null) BotonRedondo(Iconos.Info, "Quién canta", { info = lado != "info"; cola = false }, activo = lado == "info")
                         BotonRedondo(Iconos.Azar, "Al azar", { m.cambiarAzar() }, activo = m.azar)
                         BotonRedondo(Iconos.Repetir, when (m.repetir) { 1 -> "Repite esta"; 2 -> "Repite todo"; else -> "Repetir" }, { m.cambiarRepetir() }, activo = m.repetir != 0)
                     }
@@ -258,10 +258,12 @@ private fun Avance(ms: () -> Long, dur: Long) = Row(Modifier.fillMaxWidth().padd
 /** La carátula se achica un poco en pausa y vuelve al sonar. */
 @Composable
 private fun Caratula(b: Bitmap?, c: Cancion, suena: Boolean, quieta: Boolean) {
+    // Las miniaturas viejas de YouTube traen franjas negras arriba y abajo: se agranda hasta que no se vean.
+    val agrandar = if (c.caratula?.let { "i.ytimg.com" in it && ("/hqdefault" in it || "/sddefault" in it) } == true) 1.35f else 1f
     val escala by animateFloatAsState(if (suena) 1f else 0.93f, if (quieta) snap() else tween(420), label = "caratula")
     Box(Modifier.size(262.dp).graphicsLayer { scaleX = escala; scaleY = escala }.clip(Forma.Tarjeta).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
         Icon(Iconos.Nota, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(64.dp))
-        Crossfade(b, Modifier.fillMaxSize(), if (quieta) snap() else tween(450), label = c.id) { x -> if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Crossfade(b, Modifier.fillMaxSize(), if (quieta) snap() else tween(450), label = c.id) { x -> if (x != null) Image(x.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer { scaleX = agrandar; scaleY = agrandar }, contentScale = ContentScale.Crop) }
     }
 }
 

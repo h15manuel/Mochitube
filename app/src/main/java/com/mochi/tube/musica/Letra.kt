@@ -45,7 +45,7 @@ object Letras {
 
     /** Vacía si no la tiene. Null si no se pudo preguntar. */
     suspend fun de(c: Cancion): List<Verso>? {
-        if (!c.deYoutube) return emptyList() // los nombres de tus archivos no salen de la casa
+        if (!c.deYoutube || c.artistas.isEmpty()) return emptyList() // sin artista saldría la de otra canción; los nombres de tus archivos no salen de la casa
         synchronized(guardadas) { guardadas[c.id] }?.let { return it }
         return withContext(Dispatchers.IO) {
             intentar {
@@ -74,7 +74,8 @@ object Letras {
     private fun ttml(u: String): List<Verso> {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 4_000; c.readTimeout = 6_000; c.setRequestProperty("User-Agent", "MochiTube")
-        return try { if (c.responseCode != 200) emptyList() else leerTtml(JSONObject(leerTodo(c, 1024 * 1024)).optString("ttml")) } finally { c.disconnect() }
+        // 401 y 404: no la tiene. Lo demás es que no pudo contestar.
+        return try { val r = c.responseCode; if (r == 401 || r == 404) emptyList() else if (r != 200) throw java.io.IOException("$r") else leerTtml(JSONObject(leerTodo(c, 1024 * 1024)).optString("ttml")) } finally { c.disconnect() }
     }
 
     private val trozo = Regex("<span\\b([^<>]*)>([^<]*)</span>(\\s*)")
