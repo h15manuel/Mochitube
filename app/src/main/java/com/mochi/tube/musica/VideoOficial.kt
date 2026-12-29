@@ -65,7 +65,7 @@ object VideoOficial {
         return null
     }
 
-    private fun todos(o: Any?, k: String): List<JSONObject> = when (o) {
+    internal fun todos(o: Any?, k: String): List<JSONObject> = when (o) {
         is JSONObject -> o.keys().asSequence().toList().flatMap { x -> if (x == k) listOfNotNull(o.optJSONObject(x)) else todos(o.opt(x), k) }
         is JSONArray -> (0 until o.length()).flatMap { todos(o.opt(it), k) }
         else -> emptyList()

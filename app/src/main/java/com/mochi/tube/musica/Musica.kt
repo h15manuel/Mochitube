@@ -95,6 +95,19 @@ object Musica {
         }
     }
 
+    /** Una canción que llegó por un enlace de YouTube Music (la manda la IA o la compartes): suena como las del celular, y siguen parecidas. */
+    fun desdeEnlace(id: String) {
+        pedida?.cancel()
+        pedida = alcance.launch {
+            val c = withContext(Dispatchers.IO) { runCatching { Cancion.deYtMusic(JSONObject(VideoOficial.preguntar("next", JSONObject().put("videoId", id))), id) }.getOrNull() }
+                ?: Cancion(id, "Canción", emptyList(), -1, "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+            duenos.clear(); fallas = 0
+            cola.poner(listOf(c), 0); vuelta++
+            ir(0); mostrar()
+        }
+    }
+    private var pedida: Job? = null
+
     /** La canción sigue sonando igual: el video llega cuando se encuentra. */
     private fun buscarVideo(c: Cancion) {
         cambio?.cancel()
@@ -165,7 +178,7 @@ object Musica {
 
     /** Se abrió un video o se cerró todo. */
     internal fun alSalir() {
-        preparar?.cancel(); cambio?.cancel(); VideoMudo.cerrar(); cola.vaciar(); actual = null; conVideo = false; video = null; EstadoTele.oyendo = false; vuelta++
+        pedida?.cancel(); preparar?.cancel(); cambio?.cancel(); VideoMudo.cerrar(); cola.vaciar(); actual = null; conVideo = false; video = null; EstadoTele.oyendo = false; vuelta++
         EnlaceMochy.revisar()
     }
 
@@ -230,6 +243,7 @@ object Musica {
             "/play" -> {
                 val l = Cancion.lista(o.optJSONArray("songs"))
                 if (l.isEmpty()) return Respuesta.no(400)
+                pedida?.cancel()
                 android.util.Log.i("MochiTube", "Música: llegaron ${l.size} canciones")
                 duenos.clear(); l.forEach { duenos[it.id] = de.id }; fallas = 0
                 cola.poner(l, o.optInt("index")); vuelta++

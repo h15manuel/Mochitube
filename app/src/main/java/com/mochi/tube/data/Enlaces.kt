@@ -9,6 +9,10 @@ object Enlaces {
     private val tiempo = Regex("""[?&#](?:t|start)=([0-9hms]+)""")
     private val partes = Regex("""(\d+)([hms])""")
 
+    /** Una canción de YouTube Music: en la tele suena como música, con su letra. */
+    fun cancion(s: String): String? = musica.matchEntire(s.trim())?.groupValues?.get(1)
+    private val musica = Regex("""https://music\.youtube\.com/watch\?(?:[^#\s]*&)?v=([A-Za-z0-9_-]{11})(?:[&#]\S*)?""")
+
     /** youtu.be/ID, watch?v=ID, /shorts/ID, /live/ID, /embed/ID. Null si el texto no trae un video. */
     fun idDeVideo(s: String): String? = id.find(s)?.groupValues?.get(1)
 
