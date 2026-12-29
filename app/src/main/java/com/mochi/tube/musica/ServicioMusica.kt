@@ -26,6 +26,7 @@ class ServicioMusica : Service() {
         val listo = runCatching { ServiceCompat.startForeground(this, 7, n, if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0) }
             .onFailure { android.util.Log.w("MochiTube", "Música: no se pudo quedar escuchando: ${Fallas.causa(it)}") }.isSuccess
         if (!listo) { stopSelf(); return START_NOT_STICKY }
+        EnlaceMochy.escuchar()
         return START_STICKY
     }
 

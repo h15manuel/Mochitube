@@ -46,7 +46,7 @@ object Imagenes {
                     try {
                         if (c.responseCode !in 200..299) return@runCatching null
                         val tmp = File(dir, f.name + ".tmp")
-                        c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        c.inputStream.use { i -> tmp.outputStream().use { o -> val b = ByteArray(16 * 1024); var n = 0L; while (true) { val r = i.read(b); if (r < 0) break; n += r; if (n > 12L * 1024 * 1024) throw java.io.IOException("imagen muy grande"); o.write(b, 0, r) } } }
                         tmp.renameTo(f)
                     } finally { c.disconnect() }
                 }

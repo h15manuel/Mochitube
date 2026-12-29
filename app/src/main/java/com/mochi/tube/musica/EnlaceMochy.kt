@@ -53,8 +53,10 @@ object EnlaceMochy {
     private val claves = ConcurrentHashMap<String, String>()
     /** Cuánto va adelantado el reloj de cada celular. */
     private val desfases = ConcurrentHashMap<String, Long>()
-    /** Cuántas veces seguidas dijo que no nos conoce: recién vinculado, el celular tarda un momento en anotarnos. */
+    /** Cuántas veces seguidas alguien contestó, en nombre del celular, que no nos conoce. */
     private val desconocidos = ConcurrentHashMap<String, Int>()
+    /** Los que parecen habernos quitado. Solo se avisa: esa respuesta no viene firmada y cualquiera en el Wi-Fi podría darla. */
+    var porReconectar by mutableStateOf<Set<String>>(emptySet()); private set
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var celulares by mutableStateOf<List<CelularMochy>>(emptyList()); private set
@@ -92,7 +94,12 @@ object EnlaceMochy {
     fun cambiarPermitido(si: Boolean) { permitido = si; prefs.edit().putBoolean("permitido", si).apply(); revisar() }
     fun cambiarCerrada(si: Boolean) { cerrada = si; prefs.edit().putBoolean("cerrada", si).apply(); revisar() }
 
-    fun visible(si: Boolean) { aLaVista = si; if (Aparato.esTele) revisar() }
+    fun visible(si: Boolean) {
+        aLaVista = si
+        if (!Aparato.esTele) return
+        if (!si && codigo != null) cerrarVinculo() // el código solo vale mientras se está mirando
+        revisar()
+    }
 
     // ---------- Vincular ----------
 
@@ -105,13 +112,14 @@ object EnlaceMochy {
     }
     private var anuncio: NsdManager.RegistrationListener? = null
     private var fallos = 0
+    private var fallosEnTotal = 0
     @Volatile private var esperado: String? = null
 
     private fun codigoNuevo() { fallos = 0; val c = (SecureRandom().nextInt(900_000) + 100_000).toString(); esperado = c; alcance.launch { if (esperado != null) codigo = esperado } }
 
     fun abrirVinculo() {
         if (esperado != null) return
-        recien = null; codigoNuevo()
+        recien = null; fallosEnTotal = 0; codigoNuevo()
         alcance.launch {
             val puerto = withContext(Dispatchers.IO) { puertaVinculo.abrir(PUERTO_VINCULO) }
             if (esperado == null) { withContext(Dispatchers.IO) { puertaVinculo.cerrar() }; return@launch }
@@ -137,11 +145,16 @@ object EnlaceMochy {
 
     private fun nsd() = app.getSystemService(Context.NSD_SERVICE) as NsdManager
 
-    /** Alguien escribió un código. Un código sirve una vez, y a los 5 errores cambia. */
+    /** Alguien escribió un código. Cada código sirve una sola vez. */
     @Synchronized private fun vincular(p: Pedido): Respuesta {
         val o = runCatching { JSONObject(String(p.cuerpo)) }.getOrNull() ?: return Respuesta.no(400)
         val bueno = esperado ?: return Respuesta.no(409, "not pairing")
-        if (!Firma.iguales(o.optString("code").trim(), bueno)) { if (++fallos >= 5) codigoNuevo(); return Respuesta.no(403, "wrong code") }
+        if (!Firma.iguales(o.optString("code").trim(), bueno)) {
+            // Adivinar sale caro: cada error espera, a los 5 cambia el código y a los 15 se cierra.
+            Thread.sleep(800)
+            if (++fallosEnTotal >= 15) alcance.launch { cerrarVinculo() } else if (++fallos >= 5) codigoNuevo()
+            return Respuesta.no(403, "wrong code")
+        }
         val id = o.optString("phoneId").takeIf { Regex("[A-Za-z0-9-]{8,64}").matches(it) } ?: return Respuesta.no(400)
         val publica = o.optString("pub").ifBlank { return Respuesta.no(426, "update mochy on the phone") }
         if (celulares.size >= TOPE && celulares.none { it.id == id }) return Respuesta.no(409, "full")
@@ -152,7 +165,7 @@ object EnlaceMochy {
         val c = CelularMochy(id, Cercanos.limpio(o.optString("phoneName")), p.de, o.optInt("port").takeIf { it in 1..65535 } ?: PUERTO_CELULAR)
         esperado = null // ya se usó
         alcance.launch {
-            guardar(celulares.filter { it.id != id } + c); codigo = null; recien = c.nombre; desactualizada = false
+            guardar(celulares.filter { it.id != id } + c); porReconectar = porReconectar - id; codigo = null; recien = c.nombre; desactualizada = false
             android.util.Log.i("MochiTube", "Mochy Music: celular vinculado")
             revisar()
         }
@@ -172,7 +185,7 @@ object EnlaceMochy {
     // ---------- Escuchar ----------
 
     private val portero = Portero()
-    private val puertaControl = Puerta("mochy-control", 2 * 1024 * 1024, atender = ::controlar)
+    private val puertaControl = Puerta("mochy-control", 3 * 1024 * 1024, atender = ::controlar)
     private var saludos: Job? = null
 
     /** Hay celulares y se le permite: se escucha con la app a la vista, sonando su música o, si así lo quieres, siempre. */
@@ -186,6 +199,11 @@ object EnlaceMochy {
                 if (fondo) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
         if (fondo) ServicioMusica.prender(app) else ServicioMusica.apagar(app)
+        escuchar()
+    }
+
+    /** Abre o cierra la puerta según corresponda. También la llama el servicio cuando Android lo vuelve a prender solo. */
+    internal fun escuchar() {
         if (debeEscuchar()) {
             if (saludos?.isActive != true) saludos = alcance.launch(Dispatchers.IO) {
                 puertaControl.abrir(PUERTO_CONTROL)
@@ -210,29 +228,29 @@ object EnlaceMochy {
     }
 
     /** Le dice al celular que la tele está aquí y por dónde escucha. Si cambió de dirección, se le busca por el Wi-Fi. */
-    private suspend fun saludar(c: CelularMochy, buscar: Boolean) {
-        val r = runCatching { hablar(c, "GET", "/hello", mapOf("tvPort" to puertaControl.puerto.toString())) }.getOrNull()
+    private suspend fun saludar(c: CelularMochy, buscar: Boolean, host: String = c.host, puerto: Int = c.puerto) {
+        val r = runCatching { hablar(c.copy(host = host, puerto = puerto), "GET", "/hello", mapOf("tvPort" to puertaControl.puerto.toString())) }.getOrNull()
         if (r == null) {
             if (!buscar) return
-            val (host, puerto) = encontrar(c.id) ?: return
-            if (host == c.host && puerto == c.puerto) return
-            withContext(Dispatchers.Main) { guardar(celulares.map { if (it.id == c.id) it.copy(host = host, puerto = puerto) else it }) }
-            celulares.firstOrNull { it.id == c.id }?.let { saludar(it, buscar = false) }
+            val (otro, suPuerto) = encontrar(c.id) ?: return
+            // La dirección nueva se guarda recién cuando contesta bien.
+            if (otro != c.host || suPuerto != c.puerto) saludar(c, buscar = false, otro, suPuerto)
             return
         }
         when (r.estado) {
             200 -> {
                 desconocidos.remove(c.id)
+                if (host != c.host || puerto != c.puerto) withContext(Dispatchers.Main) { guardar(celulares.map { if (it.id == c.id) it.copy(host = host, puerto = puerto) else it }) }
                 val nombre = runCatching { JSONObject(String(r.cuerpo)).optString("name") }.getOrDefault("")
                 withContext(Dispatchers.Main) {
-                    desactualizada = false
+                    desactualizada = false; porReconectar = porReconectar - c.id
                     if (nombre.isNotBlank() && Cercanos.limpio(nombre) != c.nombre) guardar(celulares.map { if (it.id == c.id) it.copy(nombre = Cercanos.limpio(nombre)) else it })
                 }
             }
             401 -> if (r.cabeceras["x-mochy-id"] == c.id) when (r.cabeceras["x-mochy-reason"]) {
                 "clock" -> r.cabeceras["x-mochy-time"]?.toLongOrNull()?.let { desfases[c.id] = it - System.currentTimeMillis() }
-                // Lo desvincularon desde el celular.
-                "unknown" -> { val n = (desconocidos[c.id] ?: 0) + 1; desconocidos[c.id] = n; if (n >= 2) withContext(Dispatchers.Main) { desconocidos.remove(c.id); olvidar(c.id) } }
+                // Puede que lo hayan quitado desde el celular: se avisa, y decide quien está frente a la tele.
+                "unknown" -> { val n = (desconocidos[c.id] ?: 0) + 1; desconocidos[c.id] = n; if (n >= 3) withContext(Dispatchers.Main) { porReconectar = porReconectar + c.id } }
             }
             426 -> withContext(Dispatchers.Main) { desactualizada = true }
         }
@@ -281,6 +299,9 @@ object EnlaceMochy {
             withTimeoutOrNull(4_000) {
                 withContext(Dispatchers.Main) {
                     val c = celulares.firstOrNull { it.id == id } ?: return@withContext Respuesta.no(401)
+                    // Este pedido sí viene firmado: de aquí sale la dirección buena del celular.
+                    if (c.host != p.de) guardar(celulares.map { if (it.id == id) it.copy(host = p.de) else it })
+                    porReconectar = porReconectar - id
                     runCatching { Musica.atender(p.ruta, p.metodo, cuerpo, c) }.getOrElse { android.util.Log.w("MochiTube", "Música: orden que falló: ${Fallas.causa(it)}"); Respuesta.no(500) }
                 }
             } ?: Respuesta.no(409)
@@ -297,7 +318,7 @@ object EnlaceMochy {
     internal fun archivo(celular: String, ruta: String, desde: Long = 0, hasta: Long? = null): Linea.Flujo {
         val c = celulares.firstOrNull { it.id == celular } ?: throw java.io.IOException("ese celular ya no está")
         val clave = claveDe(c.id) ?: throw java.io.IOException("sin clave")
-        val q = Firma.enlace(yo, clave, ruta, System.currentTimeMillis() + (desfases[c.id] ?: 0) + 60 * 60_000L)
+        val q = Firma.enlace(yo, clave, ruta, System.currentTimeMillis() + (desfases[c.id] ?: 0) + 10 * 60_000L)
         return Linea.abrir(c.host, c.puerto, "GET", ruta, q, cabeceras = mapOf("Range" to "bytes=$desde-${hasta ?: ""}"), espera = 15_000)
     }
 }

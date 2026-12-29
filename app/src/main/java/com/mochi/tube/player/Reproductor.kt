@@ -129,6 +129,7 @@ object Reproductor {
 
     /** Pide sonar o pausar, también si todavía está cargando (se respeta al terminar de cargar). */
     fun sonar(si: Boolean) {
+        if (si && musica && error != null) return reintentar() // la pantalla de música no tiene botón «Reintentar»: play lo hace
         quiereSonar = si
         val p = player ?: return
         when {
@@ -143,6 +144,7 @@ object Reproductor {
     /** Play/pausa; si el video terminó, vuelve a empezar (con `play()` solo, ExoPlayer no hace nada al final). */
     fun alternar() {
         val p = player ?: return
+        if (musica && error != null) return reintentar()
         // Mientras carga no hay nada que pausar todavía: se recuerda lo que pediste y se respeta al terminar de cargar.
         if (cargando) { sonar(!quiereSonar); return }
         when {

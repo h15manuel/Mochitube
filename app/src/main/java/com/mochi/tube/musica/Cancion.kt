@@ -28,14 +28,14 @@ data class Cancion(
         private fun JSONObject.texto(k: String, tope: Int = 300): String? = if (isNull(k)) null else optString(k).filterNot { it.isISOControl() }.take(tope).takeIf { it.isNotBlank() && it != "null" }
 
         fun deJson(o: JSONObject): Cancion? {
-            val id = o.texto("id", 1000) ?: return null
+            val id = o.texto("id", 1000)?.takeIf { x -> x.split('/', '\\').none { it == ".." || it == "." } } ?: return null
             val a = o.optJSONArray("artists")
             return Cancion(id, o.texto("title") ?: "Canción", (0 until minOf(a?.length() ?: 0, 12)).mapNotNull { i -> a?.optJSONObject(i)?.let { x -> x.texto("name")?.let { Artista(x.texto("id"), it) } } },
                 o.optInt("duration", -1), o.texto("thumbnailUrl", 2000), o.optBoolean("explicit"),
                 o.optJSONObject("album")?.let { x -> x.texto("title")?.let { Album(x.texto("id").orEmpty(), it) } })
         }
 
-        fun lista(a: JSONArray?): List<Cancion> = (0 until minOf(a?.length() ?: 0, ColaMusica.TOPE)).mapNotNull { a?.optJSONObject(it)?.let(::deJson) }
+        fun lista(a: JSONArray?): List<Cancion> = (0 until minOf(a?.length() ?: 0, 5_000)).mapNotNull { a?.optJSONObject(it)?.let(::deJson) }
         fun aJson(l: List<Cancion>) = JSONArray(l.map { it.aJson() })
     }
 }

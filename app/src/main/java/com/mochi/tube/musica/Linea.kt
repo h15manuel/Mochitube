@@ -38,7 +38,7 @@ internal object Lectura {
             if (b < 0) return if (s.isEmpty()) null else throw EOFException()
             if (b == '\n'.code) return s.toString().trimEnd('\r')
             if (s.length >= LINEA) throw IOException("línea muy larga")
-            if (s.length % 256 == 0) aTiempo(hasta)
+            aTiempo(hasta)
             s.append(b.toChar())
         }
     }
@@ -70,13 +70,15 @@ internal object Lectura {
 internal class Puerta(private val nombre: String, private val tope: Int, private val soloCasa: Boolean = true, private val atender: (Pedido) -> Respuesta) {
     @Volatile private var servidor: ServerSocket? = null
     private var obreros: ThreadPoolExecutor? = null
+    /** Conexiones abiertas de cada aparato: uno solo no puede ocuparlas todas. */
+    private val abiertas = java.util.concurrent.ConcurrentHashMap<InetAddress, Int>()
     val puerto: Int get() = servidor?.takeIf { !it.isClosed }?.localPort ?: -1
 
     /** Usa el puerto de siempre si está libre; si no, cualquiera (el otro lado se entera por el anuncio o el saludo). */
     @Synchronized fun abrir(preferido: Int): Int {
         if (puerto > 0) return puerto
         val s = runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(preferido)) } }.getOrElse { ServerSocket(0) }
-        val o = ThreadPoolExecutor(0, 6, 20, TimeUnit.SECONDS, SynchronousQueue()) { r -> Thread(r, nombre).apply { isDaemon = true } }
+        val o = ThreadPoolExecutor(0, 8, 20, TimeUnit.SECONDS, SynchronousQueue()) { r -> Thread(r, nombre).apply { isDaemon = true } }
         servidor = s; obreros = o
         Thread({
             while (!s.isClosed) {
@@ -89,7 +91,15 @@ internal class Puerta(private val nombre: String, private val tope: Int, private
 
     @Synchronized fun cerrar() { runCatching { servidor?.close() }; servidor = null; obreros?.shutdownNow(); obreros = null }
 
-    private fun conversar(c: Socket) = c.use {
+    private fun conversar(c: Socket) {
+        val de = c.inetAddress
+        if ((abiertas.merge(de, 1, Int::plus) ?: 1) > 3) { soltar(de); runCatching { c.close() }; return }
+        try { contestar(c) } finally { soltar(de) }
+    }
+
+    private fun soltar(a: InetAddress) { abiertas.computeIfPresent(a) { _, n -> if (n <= 1) null else n - 1 } }
+
+    private fun contestar(c: Socket) = c.use {
         runCatching {
             if (soloCasa && !Cercanos.deLaCasa(c.inetAddress)) return@use
             c.soTimeout = 5_000

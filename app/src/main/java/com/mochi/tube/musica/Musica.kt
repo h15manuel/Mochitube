@@ -54,8 +54,9 @@ object Musica {
     var conVideo by mutableStateOf(false); private set
     /** El celular que la maneja ahora, mientras siga preguntando. */
     var celular by mutableStateOf<String?>(null); private set
-    /** El que mandó la cola: de él salen los archivos que no son de YouTube. */
-    private var dueno: String? = null
+    /** Qué celular mandó cada canción: de él salen los archivos que no son de YouTube, y a él se le cuenta el «me gusta». */
+    private val duenos = HashMap<String, String>()
+    private val dueno get() = actual?.let { duenos[it.id] }
     private var olvidarCelular: Job? = null
     private var preparar: Job? = null
     private var gustadas by mutableStateOf<Set<String>>(emptySet())
@@ -76,7 +77,7 @@ object Musica {
         if (!cola.ir(i)) return
         val c = cola.actual ?: return
         actual = c; vuelta++
-        Reproductor.abrir(c.id, c.titulo, c.artista, c.caratula ?: c.mini, inicioMs = ms, musica = true)
+        Reproductor.abrir(c.id, c.titulo, c.artista, c.caratula, inicioMs = ms, musica = true)
         if (pausada) Reproductor.sonar(false)
         preparar?.cancel()
         preparar = alcance.launch {
@@ -147,18 +148,18 @@ object Musica {
     @OptIn(UnstableApi::class)
     internal fun fuente(id: String): MediaSource? {
         val c = actual?.takeIf { it.id == id && !it.deYoutube } ?: return null
-        val d = dueno ?: return null
+        val d = duenos[id] ?: return null
         val item = MediaItem.Builder().setMediaId(id).setUri(FuenteCelular.uri(id)).setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).build()).build()
         return ProgressiveMediaSource.Factory(FuenteCelular.Fabrica(d)).createMediaSource(item)
     }
 
-    suspend fun caratula(c: Cancion): Bitmap? = c.caratula?.let { Imagenes.cargar(it, 720) } ?: dueno?.takeIf { !c.deYoutube }?.let { d ->
+    suspend fun caratula(c: Cancion): Bitmap? = c.caratula?.let { Imagenes.cargar(it, 720) } ?: duenos[c.id]?.takeIf { !c.deYoutube }?.let { d ->
         withContext(Dispatchers.IO) {
             runCatching { EnlaceMochy.archivo(d, "/cover/${c.id}").use { f ->
                 val largo = f.cabeceras["content-length"]?.toLongOrNull() ?: return@use null
                 if (f.estado !in 200..206) null else Lectura.cuerpo(f.datos, largo, 6 * 1024 * 1024, Lectura.dentroDe(10_000)).let { b ->
                     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(b, 0, b.size, o)
-                    var s = 1; while (o.outWidth / (s * 2) >= 600) s *= 2
+                    var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 600) s *= 2
                     BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })
                 }
             } }.getOrNull()
@@ -185,6 +186,7 @@ object Musica {
         olvidarCelular?.cancel(); olvidarCelular = alcance.launch { delay(12_000); celular = null }
     }
 
+    private val SIN_MUSICA = setOf("volume", "volume_up", "volume_down", "sync")
     private val hecho get() = Respuesta.json("{}")
 
     internal fun atender(ruta: String, metodo: String, o: JSONObject, de: CelularMochy): Respuesta {
@@ -203,7 +205,7 @@ object Musica {
                 val l = Cancion.lista(o.optJSONArray("songs"))
                 if (l.isEmpty()) return Respuesta.no(400)
                 android.util.Log.i("MochiTube", "Música: llegaron ${l.size} canciones")
-                dueno = de.id; fallas = 0
+                duenos.clear(); l.forEach { duenos[it.id] = de.id }; fallas = 0
                 cola.poner(l, o.optInt("index")); vuelta++
                 ir(cola.indice, o.optLong("position").coerceAtLeast(0), o.optBoolean("paused"))
                 mostrar()
@@ -211,7 +213,7 @@ object Musica {
             "/next", "/queue" -> {
                 val l = Cancion.lista(o.optJSONArray("songs"))
                 val vacia = cola.actual == null
-                if (vacia) dueno = de.id
+                l.forEach { duenos[it.id] = de.id }
                 if (ruta == "/next") cola.ponerDespues(l) else cola.ponerAlFinal(l)
                 vuelta++
                 if (vacia && l.isNotEmpty()) { ir(0); mostrar() }
@@ -219,13 +221,14 @@ object Musica {
             "/jump" -> ir(o.optInt("index", -1))
             "/remove" -> { cola.quitar(o.optInt("index", -1)); vuelta++ }
             "/handoff" -> return Respuesta.no(409) // solo entre celulares
-            "/control" -> when (o.optString("action")) {
-                "toggle" -> if (actual != null) Reproductor.alternar()
-                "play" -> if (actual != null) Reproductor.sonar(true)
-                "pause" -> if (actual != null && (o.isNull("expectedSong") || o.optString("expectedSong") == actual?.id && (o.isNull("expectedIndex") || o.optInt("expectedIndex") == cola.indice))) Reproductor.sonar(false)
+            // Con un video puesto no hay música que manejar: solo pasa el volumen.
+            "/control" -> if (actual != null || o.optString("action") in SIN_MUSICA) when (o.optString("action")) {
+                "toggle" -> Reproductor.alternar()
+                "play" -> Reproductor.sonar(true)
+                "pause" -> if (o.isNull("expectedSong") || o.optString("expectedSong") == actual?.id && (o.isNull("expectedIndex") || o.optInt("expectedIndex") == cola.indice)) Reproductor.sonar(false)
                 "next" -> siguiente()
                 "previous" -> anterior()
-                "seek" -> if (actual != null) p?.seekTo(o.optLong("position").coerceIn(0, p.duration.coerceAtLeast(0)))
+                "seek" -> if (!Reproductor.cargando && p != null && p.duration > 0) p.seekTo(o.optLong("position").coerceIn(0, p.duration))
                 "volume" -> o.optDouble("value", -1.0).takeIf { it in 0.0..1.0 }?.let { v -> audio().let { a -> a.setStreamVolume(AudioManager.STREAM_MUSIC, (v * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), AudioManager.FLAG_SHOW_UI) } }
                 "volume_up" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 "volume_down" -> audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
@@ -235,7 +238,7 @@ object Musica {
                 "video" -> cambiarVideo(o.optBoolean("value", !conVideo))
                 "radio" -> actual?.let { c -> cola.proximas().sortedDescending().forEach { cola.quitar(it) }; vuelta++; alcance.launch { masParecidas(c) } }
                 "sleep_timer" -> o.optJSONObject("value")?.let { t -> when { t.optBoolean("clear") -> Reproductor.dormirEn(null); t.optBoolean("endOfSong") -> Reproductor.dormirEn(-1); t.optLong("seconds") > 0 -> Reproductor.dormirEn(t.optLong("seconds").coerceAtMost(86_400) * 1000) } }
-                "open" -> if (actual != null) mostrar()
+                "open" -> mostrar()
                 "sync" -> EnlaceMochy.saludarYa()
             }
             else -> return Respuesta.no(404)

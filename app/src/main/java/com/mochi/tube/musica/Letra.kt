@@ -33,6 +33,7 @@ object Letras {
 
     /** Vacía si no la tiene. Null si no se pudo preguntar. */
     suspend fun de(c: Cancion): List<Verso>? {
+        if (!c.deYoutube) return emptyList() // los nombres de tus archivos no salen de la casa
         synchronized(guardadas) { guardadas[c.id] }?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {

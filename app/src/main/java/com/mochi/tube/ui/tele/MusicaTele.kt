@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -119,6 +120,7 @@ fun MusicaTele() {
     var cola by remember { mutableStateOf(false) }
     var tecla by remember { mutableIntStateOf(0) }
     var conFoco by remember { mutableStateOf(false) }
+    var enLista by remember { mutableStateOf(false) }
     var okAbajo by remember { mutableStateOf(false) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
@@ -132,8 +134,8 @@ fun MusicaTele() {
     // Con la música andando, los botones se van y queda lo que se mira.
     LaunchedEffect(controles, tecla, r.reproduciendo, cola) { if (controles && !cola && r.reproduciendo) { delay(6_000); controles = false } }
     val dueno = if (cola) "cola" else if (controles) "botones" else "nada"
-    LaunchedEffect(dueno, conFoco) { repeat(8) { delay(60); if (conFoco && dueno != "cola") return@LaunchedEffect; runCatching { (when (dueno) { "cola" -> primera; "botones" -> pausa; else -> raiz }).requestFocus() }; if (dueno == "cola" && conFoco) return@LaunchedEffect } }
-    LaunchedEffect(dueno) { delay(30); runCatching { (when (dueno) { "cola" -> primera; "botones" -> pausa; else -> raiz }).requestFocus() } }
+    LaunchedEffect(dueno, conFoco) { if (conFoco) return@LaunchedEffect; repeat(8) { delay(60); runCatching { (if (dueno == "cola") primera else if (dueno == "botones") pausa else raiz).requestFocus() }; if (conFoco) return@LaunchedEffect } }
+    LaunchedEffect(dueno) { repeat(if (dueno == "cola") 10 else 2) { delay(50); if (dueno == "cola" && enLista) return@LaunchedEffect; runCatching { (if (dueno == "cola") primera else if (dueno == "botones") pausa else raiz).requestFocus() } } }
 
     fun mover(ms: Long) { val p = r.player ?: return; if (p.duration > 0) { p.seekTo((p.currentPosition + ms).coerceIn(0, p.duration)); pos = p.currentPosition } }
     BackHandler { when { cola -> cola = false; controles && r.reproduciendo -> controles = false; else -> EstadoTele.oyendo = false } }
@@ -187,11 +189,7 @@ fun MusicaTele() {
                 if (!video || controles || cola) {
                     Text(c.titulo, style = MaterialTheme.typography.titleLarge, fontSize = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 18.dp))
                     Text(c.artista, color = Pal.MutedImagen, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = al, modifier = Modifier.padding(top = 2.dp))
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(tiempo(pos), fontSize = Letra.Detalle, color = Pal.MutedImagen)
-                        ProgressLine(if (dur > 0) pos.toFloat() / dur else 0f, Modifier.weight(1f), color = Pal.Text, height = 5.dp)
-                        Text(tiempo(if (dur > 0) dur else c.segundos.coerceAtLeast(0) * 1000L), fontSize = Letra.Detalle, color = Pal.MutedImagen)
-                    }
+                    Avance({ pos }, if (dur > 0) dur else c.segundos.coerceAtLeast(0) * 1000L)
                     r.error?.let { Text(it, color = Pal.Sakura, fontSize = Letra.Detalle, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 val alfa by animateFloatAsState(if (controles || cola) 1f else 0f, if (quieta) snap() else tween(260), label = "botones")
@@ -207,10 +205,18 @@ fun MusicaTele() {
                     }
                 }
             }
-            if (alLado) Crossfade(cola, Modifier.weight(1f).fillMaxHeight(), if (quieta) snap() else tween(260), label = "lado") { q -> if (q) ColaDeMusica(primera) { cola = false } else LaLetra(letra, pos, quieta) }
+            if (alLado) Crossfade(cola, Modifier.weight(1f).fillMaxHeight(), if (quieta) snap() else tween(260), label = "lado") { q -> if (q) Box(Modifier.onFocusChanged { enLista = it.hasFocus }) { ColaDeMusica(primera) { cola = false } } else LaLetra(letra, { pos }, quieta) }
         }
         if (r.cargando) CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(Margen).size(26.dp), color = Pal.Text, strokeWidth = 2.5.dp)
     }
+}
+
+/** Aparte, para que lo que cambia cinco veces por segundo sea solo esto y no la pantalla entera. */
+@Composable
+private fun Avance(ms: () -> Long, dur: Long) = Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(tiempo(ms()), fontSize = Letra.Detalle, color = Pal.MutedImagen)
+    ProgressLine(if (dur > 0) ms().toFloat() / dur else 0f, Modifier.weight(1f), color = Pal.Text, height = 5.dp)
+    Text(tiempo(dur), fontSize = Letra.Detalle, color = Pal.MutedImagen)
 }
 
 /** La carátula se achica un poco en pausa y vuelve al sonar. */
@@ -225,9 +231,9 @@ private fun Caratula(b: Bitmap?, c: Cancion, suena: Boolean, quieta: Boolean) {
 
 /** El verso de ahora queda al medio, grande y claro; los demás, más chicos y tenues. */
 @Composable
-private fun LaLetra(v: List<Verso>, ms: Long, quieta: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun LaLetra(v: List<Verso>, ms: () -> Long, quieta: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val estado = rememberLazyListState()
-    val va = Letras.lugar(v, ms + 250)
+    val va by remember(v) { derivedStateOf { Letras.lugar(v, ms() + 250) } }
     val medio = maxHeight * 0.4f
     LaunchedEffect(va, v) { if (v.isNotEmpty()) va.coerceAtLeast(0).let { if (quieta || kotlin.math.abs(estado.firstVisibleItemIndex - it) > 12) estado.scrollToItem(it) else estado.animateScrollToItem(it) } }
     LazyColumn(Modifier.fillMaxSize().focusProperties { canFocus = false }, estado, contentPadding = PaddingValues(top = medio, bottom = medio + 60.dp), verticalArrangement = Arrangement.spacedBy(16.dp), userScrollEnabled = false) {
@@ -293,7 +299,8 @@ internal fun MochyEnLaTele() {
                 Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Icon(Iconos.User, contentDescription = null, modifier = Modifier.size(20.dp))
                     Text(c.nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Conectado", color = Pal.Muted, fontSize = Letra.Detalle)
+                    val falta = c.id in e.porReconectar
+                    Text(if (falta) "Conéctalo de nuevo" else "Conectado", color = if (falta) Pal.Sakura else Pal.Muted, fontSize = Letra.Detalle)
                 }
             }
         }
@@ -320,6 +327,9 @@ private fun HojaVinculo(onCerrar: () -> Unit) {
     val e = EnlaceMochy
     DisposableEffect(Unit) { e.abrirVinculo(); onDispose { e.cerrarVinculo() } }
     val listo = e.recien
+    // Se cerró sola (muchos códigos malos o saliste de la app): la hoja también.
+    var hubo by remember { mutableStateOf(false) }
+    LaunchedEffect(e.codigo, listo) { if (e.codigo != null) hubo = true else if (hubo && listo == null) { delay(400); if (e.recien == null) onCerrar() } }
     Hoja(onDismissRequest = onCerrar, title = { Text(if (listo != null) "¡Listo!" else "Conectar Mochy Music") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
