@@ -33,7 +33,18 @@ c jump 4 >/dev/null; sleep 5; en 60000; sleep 2; cap queen; k 4; sleep 1; k 4; s
 k 3; sleep 3; di "desde la casa: $(c play 0)"; sleep 9; cap desde-casa; di "$(s dumpsys window | grep -m1 mCurrentFocus)"
 s settings put system font_scale 1.3; sleep 4; en 30000; sleep 4; cap letra-grande; k 19; sleep 1.5; cap letra-grande-info; k 4; k 23; sleep 1; cap letra-grande-botones; s settings put system font_scale 1.0; sleep 3
 c control shuffle '{"value":true}' >/dev/null; c control repeat '{"value":2}' >/dev/null; sleep 1; cap azar-y-repetir; c control play >/dev/null
-s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5qZQEq_C3vc" -p $P >/dev/null; sleep 12; cap enlace-de-musica; di "enlace de YouTube Music: $(va)"; k 20; sleep 2; cap radio-que-sigue; k 4
+# el foco sobre «Repetir» con sus tres nombres, y con letra grande
+c jump 0 >/dev/null; sleep 6; c control repeat '{"value":1}' >/dev/null; c control pause >/dev/null; k 23; k 23; sleep 0.5; c control pause >/dev/null; k 22 22 22 22 22 22; sleep 0.6; cap foco-repetir-esta; k 23; sleep 0.6; cap foco-repetir-otra; s settings put system font_scale 1.3; sleep 5; k 22 22 22 22 22 22; sleep 0.6; cap foco-repetir-letra-grande; s settings put system font_scale 1.0; sleep 4
+c control repeat '{"value":0}' >/dev/null; c control play >/dev/null
+# la cola: ← a los botones y → de vuelta
+k 20; sleep 1; k 21; sleep 0.6; cap cola-izquierda; k 22 22 22 22 22 22 22; sleep 0.6; cap cola-de-vuelta; k 4; sleep 1
+k 23; sleep 0.8; k 22 22; k 23; sleep 2; cap corazon; k 23; sleep 1; cap corazon-otra-vez
+# Inicio con música sonando, y el botón para volver
+k 4; sleep 1; k 4; sleep 1.5; for i in 1 2 3; do k 4; sleep 1.2; done; s am start -n $P/.MainActivity >/dev/null; sleep 3; k 4; sleep 2; cap inicio-con-musica; di "en Inicio: $(va)"
+# apagar la tele después de salir de la app
+c play 0 >/dev/null; sleep 6; k 3; sleep 3; di "con otra app adelante: $(va)"; k 223; sleep 4; di "tele apagada: $(va)"; k 224; sleep 4; di "tele prendida: $(va)"; s am start -n $P/.MainActivity >/dev/null; sleep 3
+c control repeat '{"value":2}' >/dev/null; c control shuffle '{"value":true}' >/dev/null
+s am start -a android.intent.action.VIEW -d "https://music.youtube.com/watch?v=5qZQEq_C3vc" -p $P >/dev/null; sleep 1.2; cap enlace-recien; sleep 11; cap enlace-de-musica; di "enlace de YouTube Music: $(va)"; k 20; sleep 2; cap radio-que-sigue; k 4
 # 12 minutos seguidos, cambiando de canción cada 40 s: la memoria no puede crecer
 c play 0 >/dev/null; for m in $(seq 6); do sleep 36; c control next >/dev/null; [ $((m % 3)) = 0 ] && di "minuto $((m*2/3)): $(mem) $(va)"; done
 sleep 2; di "final: $(vivo) $(mem)"

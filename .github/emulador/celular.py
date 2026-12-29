@@ -21,7 +21,9 @@ def pedir(ruta,cuerpo=None,puerto=47803,firmar=True,cab=None,clave=None):
 import struct
 _n=8000*2*240; SILENCIO=b'RIFF'+struct.pack('<I',36+_n)+b'WAVEfmt '+struct.pack('<IHHIIHH',16,1,1,8000,16000,2,16)+b'data'+struct.pack('<I',_n)+bytes(_n)
 def cancion(i,t,a,d,canal=None): return {'id':i,'title':t,'duration':d,'thumbnailUrl':f'https://i.ytimg.com/vi/{i}/hqdefault.jpg','explicit':False,'artists':[{'id':canal,'name':a}]}
-CANCIONES=[cancion('5qZQEq_C3vc','Numb','Linkin Park',185,'UCxgN32UVVztKAQd2HkXzBtw'),cancion('T_FkEw27XJ0','De Música Ligera','Soda Stereo',211),cancion('ZRtdQ81jPUQ','アイドル','YOASOBI',213),cancion('abcdefghijk','Canción que nadie tiene','Zzyx Qwv',180),cancion('fJ9rUzIMcZQ','Bohemian Rhapsody','Queen',355)]
+try: import urllib.request; DISCO=json.load(urllib.request.urlopen('https://itunes.apple.com/search?term=soda+stereo+cancion+animal&entity=album&limit=1',timeout=10))['results'][0]['artworkUrl100'].replace('100x100','600x600')
+except Exception: DISCO='https://i.ytimg.com/vi/T_FkEw27XJ0/hqdefault.jpg'
+CANCIONES=[cancion('5qZQEq_C3vc','Numb','Linkin Park',185,'UCxgN32UVVztKAQd2HkXzBtw'),dict(cancion('T_FkEw27XJ0','De Música Ligera','Soda Stereo',211),thumbnailUrl=DISCO),cancion('ZRtdQ81jPUQ','アイドル','YOASOBI',213),cancion('abcdefghijk','Canción que nadie tiene','Zzyx Qwv',180),cancion('fJ9rUzIMcZQ','Bohemian Rhapsody','Queen',355)]
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
