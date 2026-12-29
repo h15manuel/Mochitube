@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,15 +64,17 @@ import com.mochi.tube.ui.EstadoInicio
 import kotlinx.coroutines.launch
 import com.mochi.tube.ui.AppIcons as Iconos
 
-/** Los grupos de Ajustes: cada uno es una tarjeta con su forma de color y su propia página. */
+/** Los grupos de Ajustes: cada uno es una tarjeta con su forma de color y su propia página. Van de a cuatro por fila; [ancha] ocupa dos lugares. */
 enum class GrupoAjustes(val seccion: String, val titulo: String, val icono: ImageVector, val forma: Shape, val tono: Color, val ancha: Boolean = false) {
     VER("Al ver un video", "Reproducción", AppIcons.Play, Formas.Galleta, Tonos.Rosa, ancha = true),
     SALTAR("Al ver un video", "Saltar lo que sobra", Iconos.Escudo, Formas.Trebol, Tonos.Azul),
     AUDIO("Al ver un video", "Audio y subtítulos", AppIcons.Sonido, Formas.Sol, Tonos.Rojo),
-    CELULAR("Tu tele", "Conectar un celular", AppIcons.Antena, Formas.Galleta, Tonos.Celeste, ancha = true),
+    CELULAR("Tu tele", "Conectar un celular", AppIcons.Antena, Formas.Galleta, Tonos.Celeste),
     PERSONAL("Tu tele", "Personalización", Iconos.Paleta, Formas.Rafaga, Tonos.Violeta),
     CUENTA("Tu tele", "Tu cuenta", Iconos.User, Formas.Gema, Tonos.Verde),
-    VERSION("Tu tele", "Actualizar y créditos", AppIcons.Bajar, Formas.Rafaga, Tonos.Agua, ancha = true),
+    VERSION("Tu tele", "Actualizar y créditos", AppIcons.Bajar, Formas.Rafaga, Tonos.Agua);
+
+    val lugares get() = if (ancha) 2 else 1
 }
 
 private val Ancho = 900.dp
@@ -88,22 +93,27 @@ internal fun AjustesPortada() = ListaTele(arriba = 28.dp, espacio = 10.dp) {
     item(key = "titulo") { Centro { BotonAtras { EstadoTele.atras() }; Text("Ajustes", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 6.dp)) } }
     GrupoAjustes.entries.groupBy { it.seccion }.forEach { (seccion, suyos) ->
         item(key = "s-$seccion") { Centro { Rotulo(seccion) } }
+        // Cuatro por fila: así caben todos en la pantalla, sin bajar.
         val filas = mutableListOf<MutableList<GrupoAjustes>>()
-        suyos.forEach { g -> val u = filas.lastOrNull(); if (g.ancha || u == null || u.size == 2 || u[0].ancha) filas += mutableListOf(g) else u += g }
+        suyos.forEach { g -> val u = filas.lastOrNull(); if (u == null || u.sumOf { it.lugares } + g.lugares > 4) filas += mutableListOf(g) else u += g }
         filas.forEach { fila ->
-            item(key = fila.first().name) { Centro { Row(Modifier.quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { fila.forEach { Tarjeta(it, Modifier.weight(1f)) } } } }
+            item(key = fila.first().name) { Centro { Row(Modifier.quedaEnLaFila().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                fila.forEach { Tarjeta(it, Modifier.weight(it.lugares.toFloat()).fillMaxHeight()) }
+                val libres = 4 - fila.sumOf { it.lugares }
+                if (libres > 0) Spacer(Modifier.weight(libres.toFloat()))
+            } } }
         }
     }
 }
 
 /** Ícono y nombre abajo; en la esquina, la forma con su tono. */
 @Composable
-private fun Tarjeta(g: GrupoAjustes, modifier: Modifier) = FocoSurface({ EstadoTele.entrar(PaginaTele.Grupo(g)) }, modifier.height(112.dp), shape = Forma.Tarjeta, color = Pal.Card) {
-    Box(Modifier.fillMaxWidth().height(112.dp).clip(Forma.Tarjeta)) {
+private fun Tarjeta(g: GrupoAjustes, modifier: Modifier) = FocoSurface({ EstadoTele.entrar(PaginaTele.Grupo(g)) }, modifier.heightIn(min = 124.dp), shape = Forma.Tarjeta, color = Pal.Card) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 124.dp).clip(Forma.Tarjeta)) {
         Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (g.ancha) 132.dp else 104.dp).clip(g.forma).background(g.tono))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 12.dp, top = 56.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(g.icono, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
+            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 2)
         }
     }
 }

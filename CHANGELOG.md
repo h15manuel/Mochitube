@@ -8,6 +8,7 @@
 - Turning the TV off always stops the music, even if you had left Mochi Tube.
 - The heart on the TV only adds to your phone's favorites, and tells you if your phone couldn't be reached.
 - The TV can keep listening with the app closed (you can turn it off). It only talks to phones you connected, only at home, and never copies your library or your account.
+- The TV's Settings now fit on one screen, four cards per row.
 - Fixed: when the internet dropped on the TV, the message said «tap».
 
 ## 3.0.0 — 2026-12-28
