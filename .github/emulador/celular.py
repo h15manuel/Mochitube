@@ -1,0 +1,55 @@
+"""Celular simulado de Mochy Music, para probar la tele. Uso:
+ mochy_sim.py vincular IP CODIGO | now | play [i] [pausada] | control accion [json] | jump i | next | falso | repetido | rafaga | hola SEG"""
+import sys,json,os,time,hmac,hashlib,secrets,http.client,threading,base64,uuid
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import urlsplit,parse_qsl
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import serialization as S
+F=os.environ.get('SIM','sim.json'); PUERTO=47899
+e=json.load(open(F)) if os.path.exists(F) else {'id':str(uuid.uuid4())}
+def guardar(): open(F,'w').write(json.dumps(e)); os.chmod(F,0o600)
+def firma(clave,m,ruta,q,hora,n,b): 
+    c='&'.join(f'{k}={v}' for k,v in sorted(q.items()) if k not in 'des')
+    return hmac.new(clave.encode(),'\n'.join([m,ruta,c,str(hora),n,hashlib.sha256(b).hexdigest()]).encode(),hashlib.sha256).hexdigest()
+def pedir(ruta,cuerpo=None,puerto=47803,firmar=True,cab=None,clave=None):
+    m='GET' if cuerpo is None else 'POST'; b=b'' if cuerpo is None else json.dumps(cuerpo).encode(); h={}
+    if firmar:
+        hora=int(time.time()*1000); n=secrets.token_hex(12); h['X-Mochy-Auth']=f"v2 {e['id']} {hora} {n} {firma(clave or e['clave'],m,ruta,{},hora,n,b)}"
+    if cab: h=cab
+    c=http.client.HTTPConnection(e['ip'],puerto,timeout=8); c.request(m,ruta,b or None,h); r=c.getresponse(); t=r.read().decode(); c.close()
+    return r.status,dict(r.getheaders()),t,h
+def cancion(i,t,a,d,mini=None): return {'id':i,'title':t,'duration':d,'thumbnailUrl':mini or f'https://i.ytimg.com/vi/{i}/hqdefault.jpg','explicit':False,'artists':[{'id':None,'name':a}]}
+CANCIONES=[cancion('dQw4w9WgXcQ','Never Gonna Give You Up','Rick Astley',213),cancion('fJ9rUzIMcZQ','Bohemian Rhapsody','Queen',355),cancion('hTWKbfoikeg','Smells Like Teen Spirit','Nirvana',301),cancion('kXYiU_JCYtU','Numb','Linkin Park',187)]
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self):
+        u=urlsplit(self.path); q=dict(parse_qsl(u.query)); p=(self.headers.get('X-Mochy-Auth') or '').split(' ')
+        ok=len(p)==5 and p[1]==e.get('tele') and firma(e['clave'],self.command,u.path,q,p[2],p[3],b'')==p[4]
+        print(time.strftime('%T'),self.command,u.path,q,'firma','BIEN' if ok else 'MAL',flush=True)
+        b=json.dumps({'id':e['id'],'name':'Celular simulado','kind':'phone','protocol':2,'mirror':False,'stream':True}).encode()
+        self.send_response(200 if ok else 401); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+def corto(t):
+    try: j=json.loads(t)
+    except Exception: return t[:200]
+    if 'upNext' in j: j['upNext']=[x['song']['title'] for x in j['upNext']]; j['song']=(j.get('song') or {}).get('title')
+    if 'songs' in j: j['songs']=len(j['songs'])
+    return json.dumps(j,ensure_ascii=False)
+a=sys.argv[1:]; q=a[0]
+if q=='vincular':
+    e['ip']=a[1]; k=ec.generate_private_key(ec.SECP256R1()); pub=base64.b64encode(k.public_key().public_bytes(S.Encoding.DER,S.PublicFormat.SubjectPublicKeyInfo)).decode()
+    print(pedir('/pair/hello',None,47802,False)[:1],pedir('/pair/hello',None,47802,False)[2])
+    r=pedir('/pair',{'code':a[2],'phoneId':e['id'],'phoneName':'Celular simulado','kind':'phone','port':PUERTO,'pub':pub,'protocol':2},47802,False); print(r[0],r[2][:80])
+    if r[0]==200:
+        j=json.loads(r[2]); s=k.exchange(ec.ECDH(),S.load_der_public_key(base64.b64decode(j['pub']))); d=hashlib.sha256(b'mochy-link-v2'+s+a[2].encode())
+        for i in sorted([e['id'],j['tvId']]): d.update(i.encode())
+        e['clave']=d.hexdigest(); e['tele']=j['tvId']; guardar(); print('vinculado')
+elif q=='hola':
+    s=ThreadingHTTPServer(('0.0.0.0',PUERTO),H); threading.Thread(target=s.serve_forever,daemon=True).start(); time.sleep(float(a[1]))
+elif q=='now': r=pedir('/now'); print(r[0],corto(r[2]))
+elif q=='play': r=pedir('/play',{'songs':CANCIONES,'index':int(a[1]) if len(a)>1 else 0,'position':0,'title':'Prueba','paused':len(a)>2}); print(r[0],r[2])
+elif q=='control': r=pedir('/control',dict(json.loads(a[2]) if len(a)>2 else {},action=a[1])); print(r[0],r[2])
+elif q=='jump': r=pedir('/jump',{'index':int(a[1])}); print(r[0])
+elif q=='next': r=pedir('/next',{'songs':[CANCIONES[3]]}); print(r[0])
+elif q=='falso': print('sin firma',pedir('/now',firmar=False)[0],'clave mala',pedir('/now',clave='00'*32)[0])
+elif q=='repetido': r=pedir('/now'); print('bueno',r[0],'copia',pedir('/now',cab=r[3])[0])
+elif q=='desvincular': os.path.exists(F) and os.rename(F,F+'.viejo')
