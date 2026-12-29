@@ -233,4 +233,23 @@ class MusicaTest {
         for (x in listOf("Numb - Remastered 2011", "Numb – 2011 Remaster", "Numb — Official Video", "Numb (Official Video)", "Numb - En Vivo")) assertEquals("Numb", Letras.titulo(x))
         for (x in listOf("Live and Let Die", "Anti-Hero", "Uno - Dos", "Remasterizado")) assertEquals(x, Letras.titulo(x))
     }
+
+    @Test fun lasFranjasSeRecortan() {
+        // Disco cuadrado en un video: negro arriba y abajo, café a los lados.
+        fun foto(x: Int, y: Int) = if (y < 45 || y >= 315) 0x050505 else if (x < 105 || x >= 375) 0x4A4433 else if ((x / 9 + y / 7) % 2 == 0) 0xD0B080 else 0x101010
+        val r = com.mochi.tube.musica.Franjas.sin(480, 360, ::foto)
+        assertTrue(r[0] in 105..107 && r[1] in 45..47 && r[2] in 373..375 && r[3] in 313..315)
+        // Sin franjas, o entera negra: se deja como está.
+        assertEquals(listOf(0, 0, 480, 360), com.mochi.tube.musica.Franjas.sin(480, 360) { x, y -> (x * 7919 + y * 104729) and 0xFFFFFF or 0x404040 }.toList())
+        assertEquals(listOf(0, 0, 480, 360), com.mochi.tube.musica.Franjas.sin(480, 360) { _, _ -> 0 }.toList())
+        val c = Cancion("kXYiU_JCYtU", "a", emptyList(), 1, "https://i.ytimg.com/vi/kXYiU_JCYtU/hqdefault.jpg?x=1")
+        assertEquals("https://i.ytimg.com/vi/kXYiU_JCYtU/mqdefault.jpg", c.miniatura)
+        assertEquals("https://lh3.googleusercontent.com/a=w60-h60", c.copy(mini = "https://lh3.googleusercontent.com/a=w60-h60").miniatura)
+    }
+
+    @Test fun laCancionDelEnlaceRecibeSuNombreEnElMismoLugar() {
+        val q = ColaMusica(); q.poner(listOf(Cancion("a", "", emptyList(), 1, null), Cancion("b", "B", emptyList(), 1, null)), 0)
+        q.cambiar(0, Cancion("a", "A", emptyList(), 1, null)); q.cambiar(9, Cancion("x", "X", emptyList(), 1, null))
+        assertEquals(listOf("A", "B"), q.canciones.map { it.titulo }); assertEquals(1, q.sigue(true)); assertEquals("A", q.actual?.titulo)
+    }
 }
