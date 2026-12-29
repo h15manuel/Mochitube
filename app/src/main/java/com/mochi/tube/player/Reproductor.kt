@@ -562,9 +562,9 @@ object Reproductor {
                 if (musica) com.mochi.tube.musica.Musica.alFallar()
                 error = when {
                     info == null -> "YouTube no responde ahora. Prueba de nuevo en un ratito."
-                    info.isUnplayable && info.playabilityReason?.contains("LOGIN_REQUIRED") == true ->
+                    info.isUnplayable && info.playabilityReason?.let { "LOGIN_REQUIRED" in it || "not a bot" in it || "no eres un" in it } == true ->
                         if (Yt.conCuenta()) "YouTube pide iniciar sesión para este video (edad o privado)."
-                        else "YouTube pide confirmar que no eres un robot 🤖 Vincula tu cuenta en Biblioteca y prueba de nuevo."
+                        else "YouTube pide confirmar que no eres un robot 🤖 Vincula tu cuenta y prueba de nuevo."
                     info.isUnplayable -> info.playabilityReason?.takeIf { it.isNotBlank() && !it.all { c -> c.isUpperCase() || c == '_' } }
                         ?: "Este video no se puede ver."
                     info.isLive && !info.containsHlsUrl() -> "Este directo todavía no empezó."

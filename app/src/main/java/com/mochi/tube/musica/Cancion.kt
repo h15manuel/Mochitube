@@ -35,6 +35,23 @@ data class Cancion(
                 o.optJSONObject("album")?.let { x -> x.texto("title")?.let { Album(x.texto("id").orEmpty(), it) } })
         }
 
+        /** La lista de una radio de YouTube Music: la canción pedida y otras parecidas, con su artista y su disco. */
+        internal fun radio(o: JSONObject): List<Cancion> = VideoOficial.todos(o, "playlistPanelVideoRenderer").take(60).mapNotNull(::deYtMusic).distinctBy { it.id }
+
+        private fun deYtMusic(r: JSONObject): Cancion? {
+            val id = r.optString("videoId").takeIf(DE_YOUTUBE::matches) ?: return null
+            fun trozos(k: String) = r.optJSONObject(k)?.optJSONArray("runs").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) } }
+            fun lugar(t: JSONObject) = t.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId").orEmpty()
+            val de = trozos("longBylineText")
+            // «Artista • Álbum • año»: los artistas llevan a su página; si no la tienen, es lo primero que viene.
+            val quienes = de.filter { lugar(it).startsWith("UC") }.ifEmpty { de.take(1) }.mapNotNull { x -> x.texto("text")?.let { Artista(lugar(x).ifEmpty { null }, it) } }
+            val largo = trozos("lengthText").firstOrNull()?.optString("text").orEmpty().split(':').map { it.toIntOrNull() ?: -1 }
+            val f = r.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            return Cancion(id, trozos("title").joinToString("") { it.optString("text") }.take(300).ifBlank { return null }, quienes.take(12),
+                if (largo.any { it < 0 }) -1 else largo.fold(0) { a, n -> a * 60 + n }, f?.optJSONObject(f.length() - 1)?.texto("url", 2000),
+                album = de.firstOrNull { lugar(it).startsWith("MPRE") }?.let { x -> x.texto("text")?.let { Album(lugar(x), it) } })
+        }
+
         fun lista(a: JSONArray?): List<Cancion> = (0 until minOf(a?.length() ?: 0, 5_000)).mapNotNull { a?.optJSONObject(it)?.let(::deJson) }
         fun aJson(l: List<Cancion>) = JSONArray(l.map { it.aJson() })
     }

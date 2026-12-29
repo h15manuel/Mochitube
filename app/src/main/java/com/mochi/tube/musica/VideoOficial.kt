@@ -65,11 +65,14 @@ object VideoOficial {
         return null
     }
 
-    private fun todos(o: Any?, k: String): List<JSONObject> = when (o) {
+    internal fun todos(o: Any?, k: String): List<JSONObject> = when (o) {
         is JSONObject -> o.keys().asSequence().toList().flatMap { x -> if (x == k) listOfNotNull(o.optJSONObject(x)) else todos(o.opt(x), k) }
         is JSONArray -> (0 until o.length()).flatMap { todos(o.opt(it), k) }
         else -> emptyList()
     }
+
+    /** La canción y las parecidas que la siguen, como las elige YouTube Music. */
+    internal fun radio(id: String) = Cancion.radio(JSONObject(preguntar("next", JSONObject().put("videoId", id).put("playlistId", "RDAMVM$id").put("isAudioOnly", true))))
 
     /** Le pregunta a YouTube Music, o a la página de YouTube con [web]. No lleva la cuenta. */
     internal fun preguntar(que: String, datos: JSONObject, web: Boolean = false): String {

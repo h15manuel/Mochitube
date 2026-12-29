@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
         }
         val id = Enlaces.idDeVideo(texto)
         if (Aparato.esTele) {
+            Enlaces.cancion(texto)?.let { com.mochi.tube.musica.Musica.desdeEnlace(it); return }
             if (id != null) EstadoTele.abrirEnlace(id, Enlaces.segundoInicial(texto) * 1000L, Enlaces.esShort(texto))
             else if (i.action == Intent.ACTION_SEND) EstadoTele.buscar(texto)
             return

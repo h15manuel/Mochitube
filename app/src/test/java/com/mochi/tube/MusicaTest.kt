@@ -216,4 +216,16 @@ class MusicaTest {
         assertEquals("it's", Letras.leerTtml("<p begin=\"1\" end=\"2\">it&#x27;s</p>")[0].texto)
         assertTrue(Letras.leerTtml("<p ".repeat(200_000)).isEmpty()) // mal hecha: no se queda pegada
     }
+
+    @Test fun unEnlaceDeYoutubeMusicEsUnaCancion() {
+        val e = com.mochi.tube.data.Enlaces
+        assertEquals("kXYiU_JCYtU", e.cancion("https://music.youtube.com/watch?v=kXYiU_JCYtU"))
+        assertEquals("kXYiU_JCYtU", e.cancion("https://music.youtube.com/watch?list=RD1&v=kXYiU_JCYtU&si=x"))
+        for (x in listOf("https://www.youtube.com/watch?v=kXYiU_JCYtU", "https://music.youtube.com.malo.cl/watch?v=kXYiU_JCYtU", "http://music.youtube.com/watch?v=kXYiU_JCYtU", "https://music.youtube.com/watch?v=corto")) assertNull(e.cancion(x))
+        val o = JSONObject("""{"a":[{"playlistPanelVideoRenderer":{"videoId":"kXYiU_JCYtU","title":{"runs":[{"text":"Numb"}]},"lengthText":{"runs":[{"text":"3:08"}]},"thumbnail":{"thumbnails":[{"url":"https://a/1"},{"url":"https://a/2"}]},
+            "longBylineText":{"runs":[{"text":"Linkin Park","navigationEndpoint":{"browseEndpoint":{"browseId":"UCxgN32UVVztKAQd2HkXzBtw"}}},{"text":" • "},{"text":"Meteora","navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_x"}}},{"text":" • "},{"text":"2003"}]}}}]}""")
+        val c = Cancion.radio(o).single()
+        assertEquals("Numb", c.titulo); assertEquals("Linkin Park", c.artista); assertEquals("UCxgN32UVVztKAQd2HkXzBtw", c.artistas[0].id); assertEquals(188, c.segundos); assertEquals("Meteora", c.album?.titulo); assertEquals("https://a/2", c.mini)
+        assertTrue(Cancion.radio(JSONObject("{}")).isEmpty())
+    }
 }
