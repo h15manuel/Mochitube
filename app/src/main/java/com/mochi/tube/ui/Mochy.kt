@@ -510,9 +510,10 @@ fun PaginaMochy(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val d = LocalDensity.current
-    val umbral = with(d) { 64.dp.toPx() }
+    val umbral = with(d) { 18.dp.toPx() } // lo que hay entre el botón Atrás y el título: nunca se le sube encima
     val encogido by remember { derivedStateOf { scroll.value > umbral } }
     val quieta = LocalMotion.current.reduce
+    var lineas by remember { androidx.compose.runtime.mutableIntStateOf(1) }
     val p by animateFloatAsState(if (encogido) 1f else 0f, if (quieta) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.95f, stiffness = 520f), label = "encoger")
     val grande = androidx.compose.material3.MaterialTheme.typography.headlineLarge
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -527,17 +528,19 @@ fun PaginaMochy(
             content()
             Spacer(Modifier.height(190.dp))
         }
-        Box(Modifier.fillMaxWidth().height(with(d) { WindowInsets.statusBars.getTop(d).toDp() } + 16.dp + AltoCabecera + 22.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f) }
+        Box(Modifier.fillMaxWidth().height(with(d) { WindowInsets.statusBars.getTop(d).toDp() } + 16.dp + AltoCabecera + if (lineas > 1) 42.dp else 22.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f) }
             .background(Brush.verticalGradient(0f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.92f), 1f to Color.Transparent)))
         Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
             // Un solo título: al bajar viaja hasta quedar chico al lado del botón Atrás.
-            Text(titulo, style = grande, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer {
+            Text(titulo, style = grande, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { lineas = it.lineCount }, modifier = Modifier.graphicsLayer {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                 val s = 1f - 0.36f * p; scaleX = s; scaleY = s
-                val arriba = (AltoCabecera + 18.dp).toPx() - scroll.value.coerceAtMost(umbral.toInt() * 2)
-                val chico = (AltoCabecera.toPx() - size.height * 0.64f) / 2f
+                val arriba = (AltoCabecera + 18.dp).toPx() - scroll.value.coerceAtMost(umbral.toInt())
+                val chico = ((AltoCabecera.toPx() - size.height * 0.64f) / 2f).coerceAtLeast(-4.dp.toPx())
                 translationY = arriba + (chico - arriba) * p
-                translationX = if (onBack != null) (AltoCabecera + 14.dp).toPx() * p else 0f
+                // Primero se corre al lado y después sube: así rodea al botón.
+                val x = 1f - (1f - p) * (1f - p) * (1f - p)
+                translationX = if (onBack != null) (AltoCabecera + 14.dp).toPx() * x else 0f
             })
             Row(Modifier.fillMaxWidth().height(AltoCabecera), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) BotonAtras(onBack)
