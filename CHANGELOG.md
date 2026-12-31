@@ -11,6 +11,7 @@
 - The TV's Settings now fit on one screen, four cards per row.
 - Videos that got stuck loading: when a YouTube server stops sending the video, or sends it far too slowly, the app now moves to another one instead of insisting. The TV also keeps more video loaded ahead.
 - Updated to SmartTube's 33.07s engine.
+- When the sound goes on but the picture freezes (it happens on some TVs with 4K), the app notices within seconds, restarts the picture where it was and goes on in 1080p.
 - Fixed: when the internet dropped on the TV, the message said «tap».
 
 ## 3.0.0 — 2026-12-28

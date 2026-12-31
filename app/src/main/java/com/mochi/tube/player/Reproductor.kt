@@ -300,7 +300,8 @@ object Reproductor {
     fun aplicarPreferencias(tambienSubtitulos: Boolean = true) {
         val p = player ?: return
         // Con datos móviles (red medida) vale el tope de datos, si se eligió uno.
-        val h = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
+        val pedida = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
+        val h = if (topeImagen > 0 && (pedida == 0 || pedida > topeImagen)) topeImagen else pedida
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
             val tope = topeDeVideo(h, com.mochi.tube.data.Aparato.esTele, esShort)
             if (tope != null) setMaxVideoSize(tope.first, tope.second) else clearVideoSizeConstraints()
@@ -411,7 +412,7 @@ object Reproductor {
         if (musica) Sesion.alCerrar() else Sesion.alAbrir(videoId)
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
-        olvidarSabr()
+        olvidarSabr(); rearmes = 0; imagen.olvidar()
         cargar(videoId, inicioPedido, nuevo = true)
     }
 
@@ -471,6 +472,34 @@ object Reproductor {
         quiereSonar = player?.playWhenReady ?: true
         cargar(id, posicionDe(id))
         return true
+    }
+
+    private val imagen = ImagenViva()
+    /** La calidad más alta que este aparato aguantó sin congelar la imagen (0 = todas). Vale hasta cerrar la app. */
+    private var topeImagen = 0
+    private var rearmes = 0
+
+    /** Cada medio segundo: si suena pero la imagen no avanza, se arma de nuevo el decodificador en el mismo punto, y en 4K o 2K baja a 1080p. */
+    private fun cuidarImagen(p: ExoPlayer) {
+        val c = p.videoDecoderCounters; val v = p.videoFormat
+        if (!p.isPlaying || cargando || musica || c == null || v == null || p.surfaceSize.width <= 0) { imagen.olvidar(); return }
+        c.ensureUpdated()
+        if (!imagen.congelada(android.os.SystemClock.elapsedRealtime(), c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount, p.currentPosition)) return
+        imagen.olvidar()
+        val id = actual?.videoId ?: return
+        if (++rearmes > 4) return
+        val lado = minOf(v.width, v.height)
+        android.util.Log.w("MochiTube", "Imagen congelada en ${lado}p a ${v.frameRate.toInt()} (${v.sampleMimeType}): se arma de nuevo")
+        if (lado > 1080) {
+            topeImagen = 1080
+            com.mochi.diseno.toast(app, "La imagen se pegó en ${if (lado >= 2160) "4K" else "2K"}. Sigo en 1080p")
+        }
+        val desde = if (p.isCurrentMediaItemLive) 0L else p.currentPosition
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+        aplicarPreferencias(tambienSubtitulos = false)
+        quiereSonar = true
+        p.stop() // suelta el decodificador colgado
+        cargar(id, desde)
     }
 
     /** Cada medio segundo: si se queda esperando datos, baja la calidad; si ni así, cambia de camino. */
@@ -870,7 +899,7 @@ object Reproductor {
             while (isActive) {
                 delay(500)
                 val p = player ?: continue
-                cuidarSabr(p)
+                cuidarSabr(p); cuidarImagen(p)
                 if (!p.isPlaying) continue
                 val pos = p.currentPosition
                 if (Ajustes.sponsorBlock) {

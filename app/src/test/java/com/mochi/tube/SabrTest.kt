@@ -26,4 +26,17 @@ class SabrTest {
         val bien = com.mochi.tube.player.FuenteMedida.Goteo(0)
         for (i in 1..40) assertFalse(bien.corta(i * 500L, 16_000))
     }
+
+    @Test fun laImagenCongeladaSeNota() {
+        val i = com.mochi.tube.player.ImagenViva()
+        // Va bien: siempre pasan cuadros.
+        for (k in 1..40) assertFalse(i.congelada(k * 500L, k * 15, k * 500L))
+        // Se cuelga: el sonido sigue.
+        for (k in 41..49) assertFalse("$k", i.congelada(k * 500L, 600, k * 500L))
+        assertTrue(i.congelada(51 * 500L, 600, 51 * 500L))
+        // Si también está detenido el sonido, o todavía no hay imagen, no es esto.
+        val q = com.mochi.tube.player.ImagenViva()
+        for (k in 0..40) { assertFalse(q.congelada(k * 500L, 600, 10_000)); }
+        for (k in 0..40) assertFalse(com.mochi.tube.player.ImagenViva().congelada(k * 500L, 0, k * 500L))
+    }
 }
