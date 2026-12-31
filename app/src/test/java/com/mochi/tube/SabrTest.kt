@@ -18,4 +18,12 @@ class SabrTest {
 
     @Test fun losRegistrosNoLlevanMensajes() =
         assertEquals("RuntimeException < IOException", Log.why(RuntimeException("https://secreto", IOException("192.168.1.2"))))
+
+    @Test fun unServidorQueGoteaSeCorta() {
+        val g = com.mochi.tube.player.FuenteMedida.Goteo(1_000)
+        // 3 KB cada 3 segundos, como se vio en la tele: nunca queda callado, pero no alcanza para nada.
+        assertFalse(g.corta(4_000, 3_000)); assertTrue(g.corta(7_100, 3_000))
+        val bien = com.mochi.tube.player.FuenteMedida.Goteo(0)
+        for (i in 1..40) assertFalse(bien.corta(i * 500L, 16_000))
+    }
 }

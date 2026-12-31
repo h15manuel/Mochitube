@@ -9,6 +9,8 @@
 - The heart on the TV only adds to your phone's favorites, and tells you if your phone couldn't be reached.
 - The TV can keep listening with the app closed (you can turn it off). It only talks to phones you connected, only at home, and never copies your library or your account.
 - The TV's Settings now fit on one screen, four cards per row.
+- Videos that got stuck loading: when a YouTube server stops sending the video, or sends it far too slowly, the app now moves to another one instead of insisting. The TV also keeps more video loaded ahead.
+- Updated to SmartTube's 33.07s engine.
 - Fixed: when the internet dropped on the TV, the message said «tap».
 
 ## 3.0.0 — 2026-12-28

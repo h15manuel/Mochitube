@@ -84,8 +84,11 @@ object Ajustes {
     }
     var busquedas by mutableStateOf<List<String>>(emptyList()); private set
 
-    /** Segundos de video cargados por adelantado (mínimo, máximo) según [buffer]: todos mantienen 8 s mínimo (arranque rápido). */
-    val bufferSeg: Pair<Int, Int> get() = if (Aparato.esTele) 8 to 30 else when (buffer) { 0 -> 8 to 20; 2 -> 8 to 120; 3 -> 8 to 300; else -> 8 to 50 }
+    /**
+     * Segundos de video cargados por adelantado (mínimo, máximo) según [buffer]: se pide más cuando queda el mínimo. No cambia cuánto tarda en
+     * partir. En la tele, 20: con 8, cualquier demora del servidor alcanzaba a pegar el video.
+     */
+    val bufferSeg: Pair<Int, Int> get() = if (Aparato.esTele) 20 to 40 else when (buffer) { 0 -> 8 to 20; 2 -> 8 to 120; 3 -> 8 to 300; else -> 8 to 50 }
 
     fun init(context: Context) {
         p = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)

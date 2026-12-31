@@ -448,6 +448,8 @@ object Reproductor {
     private var recargasSabr = 0
     /** Medios segundos seguidos esperando datos, y sonando sin cortes. */
     private var esperaSabr = 0
+    /** Desde cuándo espera, por reloj: con la tele cargada, las vueltas de medio segundo duran más. */
+    private var esperaDesde = 0L
     private var sonadoSabr = 0
 
     private fun olvidarSabr() { sinSabr = null; renovado = null; bajadasSabr = 0; recargasSabr = 0; topeSabr = Int.MAX_VALUE }
@@ -473,10 +475,12 @@ object Reproductor {
     /** Cada medio segundo: si se queda esperando datos, baja la calidad; si ni así, cambia de camino. */
     private fun cuidarSabr(p: ExoPlayer) {
         if (!conSabr || cargando || !p.playWhenReady) return
-        if (p.isPlaying) { esperaSabr = 0; sonadoSabr++; return }
+        if (p.isPlaying) { esperaSabr = 0; esperaDesde = 0; sonadoSabr++; return }
         if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) return // sin red no es culpa del formato: se espera a que vuelva
         esperaSabr++
-        if (esperaSabr >= 30) { dejarSabr("15 s sin datos"); return }
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (esperaDesde == 0L) esperaDesde = t
+        if (t - esperaDesde >= 12_000) { esperaDesde = 0; dejarSabr("12 s sin datos"); return }
         val aMano = p.trackSelectionParameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }
         if ((esperaSabr == 8 || esperaSabr == 18) && bajadasSabr < 3 && !aMano) {
             val ahora = (p.videoFormat ?: elegido(p))?.bitrate?.takeIf { it > 0 } ?: return
@@ -575,7 +579,7 @@ object Reproductor {
             val vivo = info?.isLive == true
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
-            conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0
+            conSabr = usaSabr; esperaSabr = 0; esperaDesde = 0; sonadoSabr = 0
             // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta. Si ya hubo que bajar, se queda abajo.
             if (bajadasSabr == 0) topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
                 .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()

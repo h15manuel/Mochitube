@@ -335,12 +335,44 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     public synchronized boolean maybeUseNextCdn(String failedUrl) {
         if (!cdnSelector.maybeAdvance(failedUrl)) {
-            return false;
+            return !cdnSelector.isCandidate(failedUrl) && maybeLeaveRedirectTarget(failedUrl);
         }
 
         String nextUrl = cdnSelector.getCurrentUrl();
 
         for (SabrStream sabrStream : sabrStreams.values()) {
+            sabrStream.setServerAbrStreamingUrl(nextUrl);
+        }
+
+        return true;
+    }
+
+    /**
+     * The failed host is one a redirect sent a stream to: the streams still there go on elsewhere. With none there any more (the other
+     * track's failure moved them), the request is asked again where its stream is now.
+     */
+    private boolean maybeLeaveRedirectTarget(String failedUrl) {
+        String failedHost = GoogleVideoHosts.getHost(failedUrl);
+
+        if (failedHost == null) {
+            return false;
+        }
+
+        String nextUrl = null;
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            if (!failedHost.equalsIgnoreCase(GoogleVideoHosts.getHost(sabrStream.getUrl()))) {
+                continue;
+            }
+
+            if (nextUrl == null) {
+                nextUrl = cdnSelector.leaveRedirectTarget(failedUrl);
+            }
+
+            if (nextUrl == null) {
+                return false;
+            }
+
             sabrStream.setServerAbrStreamingUrl(nextUrl);
         }
 

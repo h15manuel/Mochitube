@@ -622,7 +622,7 @@ public class SabrStream {
         }
 
         String fromUrl = this.url;
-        setUrl(sabrRedirect.getRedirectUrl());
+        setUrl(GoogleVideoHosts.avoidFailed(fromUrl, sabrRedirect.getRedirectUrl()));
         RedirectListener listener = redirectListener;
 
         if (listener != null) {
