@@ -676,10 +676,12 @@ object Reproductor {
         val directo = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(4_000)
-            .setReadTimeoutMs(8_000)
+            // Un directo puede hacer esperar a propósito hasta que exista lo que sigue; un video, no.
+            .setConnectTimeoutMs(if (info.isLive) 15_000 else 4_000)
+            .setReadTimeoutMs(if (info.isLive) 20_000 else 8_000)
+        if (info.isLive) return directo
         val http = FuenteConRespaldo.Fabrica(FuenteMedida.Fabrica(directo))
-        val c = cache?.takeIf { !info.isLive } ?: return http
+        val c = cache ?: return http
         return CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(http)
             .setCacheKeyFactory(claveCache).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
