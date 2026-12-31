@@ -673,11 +673,12 @@ object Reproductor {
         // Los directos van SIN caché: su lista de segmentos tiene siempre la misma dirección y se actualiza cada pocos
         // segundos; si la caché devolvía la copia vieja, el directo se cortaba al terminar lo que ya tenía.
         val ua = info.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: DefaultHeaders.APP_USER_AGENT
-        val http = DefaultHttpDataSource.Factory()
+        val directo = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
+            .setConnectTimeoutMs(4_000)
+            .setReadTimeoutMs(8_000)
+        val http = FuenteConRespaldo.Fabrica(FuenteMedida.Fabrica(directo))
         val c = cache?.takeIf { !info.isLive } ?: return http
         return CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(http)
             .setCacheKeyFactory(claveCache).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)

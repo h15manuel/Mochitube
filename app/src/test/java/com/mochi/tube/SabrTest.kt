@@ -39,4 +39,14 @@ class SabrTest {
         for (k in 0..40) { assertFalse(q.congelada(k * 500L, 600, 10_000)); }
         for (k in 0..40) assertFalse(com.mochi.tube.player.ImagenViva().congelada(k * 500L, 0, k * 500L))
     }
+
+    @Test fun siUnServidorNoContestaSePideAlOtro() {
+        val r = com.mochi.tube.player.FuenteConRespaldo
+        val u = "https://rr2---sn-eeee555.googlevideo.com/videoplayback?mn=sn-eeee555%2Csn-ffff666&fvip=4&id=x"
+        val o = r.orden(u)
+        assertEquals(2, o.size); assertEquals(u, o[0]); assertTrue(o[1].startsWith("https://r4---sn-ffff666.googlevideo.com/videoplayback?"))
+        GoogleVideoHosts.markNetworkFailed(u); assertEquals(u, r.orden(u)[1]); GoogleVideoHosts.clearNetworkFailed(u); assertEquals(u, r.orden(u)[0])
+        assertEquals(listOf("https://malo.com/a"), r.orden("https://malo.com/a"))
+        assertTrue(r.noContesta(IOException(java.net.SocketTimeoutException()))); assertFalse(r.noContesta(IOException("403")))
+    }
 }

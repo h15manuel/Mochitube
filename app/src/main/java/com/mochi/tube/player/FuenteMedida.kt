@@ -24,7 +24,8 @@ internal class FuenteMedida(private val f: DataSource) : DataSource by f {
     private var abrio = 0L
     private var bytes = 0L
     private var pausa = 0L
-    private var ultimo = 0L
+    /** Solo el tiempo esperando datos: con lo cargado al tope, el reproductor deja de leer un rato y eso no es lentitud. */
+    private var leyendo = 0L
     private var servidor = 0
     private var goteo = Goteo()
     private var fin: String? = null
@@ -34,29 +35,29 @@ internal class FuenteMedida(private val f: DataSource) : DataSource by f {
 
     override fun open(dataSpec: DataSpec): Long {
         partio = ahora(); abrio = 0; bytes = 0; pausa = 0; fin = null; servidor = marca(dataSpec.uri); pedido = dataSpec
-        try { return f.open(dataSpec).also { abrio = ahora(); ultimo = abrio; goteo = Goteo(abrio) } } catch (e: IOException) { fin = "no abrió: ${Fallas.causa(e)}"; contar(); throw e }
+        try { return f.open(dataSpec).also { abrio = ahora(); leyendo = 0; goteo = Goteo() } } catch (e: IOException) { fin = "no abrió: ${Fallas.causa(e)}"; contar(); throw e }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         try {
-            val n = f.read(buffer, offset, length); val t = ahora()
-            pausa = maxOf(pausa, t - ultimo); ultimo = t
+            val a = ahora(); val n = f.read(buffer, offset, length); val tardo = ahora() - a
+            pausa = maxOf(pausa, tardo); leyendo += tardo
             if (n == C.RESULT_END_OF_INPUT) { fin = "completo"; return n }
             bytes += n
-            if (goteo.corta(t, n)) { fin = "cortado: goteo"; throw HttpDataSource.HttpDataSourceException.createForIOException(SocketTimeoutException(), pedido!!, HttpDataSource.HttpDataSourceException.TYPE_READ) }
+            if (goteo.corta(leyendo, n)) { fin = "cortado: goteo"; throw HttpDataSource.HttpDataSourceException.createForIOException(SocketTimeoutException(), pedido!!, HttpDataSource.HttpDataSourceException.TYPE_READ) }
             return n
         } catch (e: IOException) { if (fin == null) fin = "cortado: ${Fallas.causa(e)}"; throw e }
     }
 
     override fun close() {
         // Uno que se abandona a medias también cuenta: es justo el que pega el video.
-        if (abrio > 0 && fin == null && ahora() - partio >= 4_000) fin = "sin terminar"
+        if (abrio > 0 && fin == null && abrio - partio + leyendo >= 4_000) fin = "sin terminar"
         if (partio > 0 && abrio > 0 && fin != null) contar()
         partio = 0; abrio = 0; f.close()
     }
 
     private fun contar() {
-        val total = ahora() - partio
+        val total = if (abrio > 0) abrio - partio + leyendo else ahora() - partio
         if (fin == "completo" && total < 4_000 && pausa < 2_500 && bytes > 2_000) return
         android.util.Log.w("MochiTube", "Pedido lento: servidor $servidor, contestó en ${if (abrio > 0) abrio - partio else -1} ms, $total ms en total, ${bytes / 1024} KB, pausa mayor $pausa ms, $fin")
     }
