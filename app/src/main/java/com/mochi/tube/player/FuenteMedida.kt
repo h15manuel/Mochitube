@@ -48,7 +48,12 @@ internal class FuenteMedida(private val f: DataSource) : DataSource by f {
         } catch (e: IOException) { if (fin == null) fin = "cortado: ${Fallas.causa(e)}"; throw e }
     }
 
-    override fun close() { if (partio > 0 && fin != null && !fin!!.startsWith("no abrió")) contar(); partio = 0; f.close() }
+    override fun close() {
+        // Uno que se abandona a medias también cuenta: es justo el que pega el video.
+        if (abrio > 0 && fin == null && ahora() - partio >= 4_000) fin = "sin terminar"
+        if (partio > 0 && abrio > 0 && fin != null) contar()
+        partio = 0; abrio = 0; f.close()
+    }
 
     private fun contar() {
         val total = ahora() - partio

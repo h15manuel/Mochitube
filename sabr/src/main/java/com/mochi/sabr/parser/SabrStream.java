@@ -105,7 +105,7 @@ public class SabrStream {
     private int sqMismatchForwardCount;
     private int sqMismatchBacktrackCount;
     private boolean receivedNewSegments;
-    private String url;
+    private volatile String url; // un redirect la cambia desde el hilo de la otra pista
     private List<? extends  SabrPart> multiResult = null;
     private int segmentItag = -1;
     private long segmentSequenceNumber = -1;

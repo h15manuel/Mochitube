@@ -198,7 +198,8 @@ object Reproductor {
             if (d in -1..3 && d != 0) androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(0L, 4_000L) else null
         }
         val armador = androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(app, control)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000).build())
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000)
+                .apply { if (com.mochi.tube.data.Aparato.esTele) setTargetBufferBytes(64 * 1024 * 1024) }.build()) // un 4K no se come la memoria de la tele
             .setTrackSelectorFactory { ctx -> DefaultTrackSelector(ctx) }
         val p = armador.buildExoPlayer(ExoPlayer.Builder(app)
             // Directos: control de velocidad propio (el de ExoPlayer no dejaba bajar de 13–17 s; ver ControlVivo).
@@ -474,9 +475,9 @@ object Reproductor {
 
     /** Cada medio segundo: si se queda esperando datos, baja la calidad; si ni así, cambia de camino. */
     private fun cuidarSabr(p: ExoPlayer) {
-        if (!conSabr || cargando || !p.playWhenReady) return
+        if (!conSabr || cargando || !p.playWhenReady) { esperaDesde = 0; return }
         if (p.isPlaying) { esperaSabr = 0; esperaDesde = 0; sonadoSabr++; return }
-        if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) return // sin red no es culpa del formato: se espera a que vuelva
+        if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) { esperaDesde = 0; return } // sin red no es culpa del formato: se espera a que vuelva
         esperaSabr++
         val t = android.os.SystemClock.elapsedRealtime()
         if (esperaDesde == 0L) esperaDesde = t
