@@ -484,7 +484,7 @@ object Reproductor {
         val c = p.videoDecoderCounters; val v = p.videoFormat
         if (!p.isPlaying || cargando || musica || c == null || v == null || p.surfaceSize.width <= 0) { imagen.olvidar(); return }
         c.ensureUpdated()
-        if (!imagen.congelada(android.os.SystemClock.elapsedRealtime(), c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount, p.currentPosition)) return
+        if (!imagen.congelada(android.os.SystemClock.elapsedRealtime(), c.renderedOutputBufferCount, p.currentPosition)) return
         imagen.olvidar()
         val id = actual?.videoId ?: return
         if (++rearmes > 4) return

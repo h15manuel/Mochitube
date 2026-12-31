@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import com.mochi.sabr.GoogleVideoHosts
+import com.mochi.sabr.ValidatedNetwork
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -39,7 +40,7 @@ internal class FuenteConRespaldo(private val f: DataSource) : DataSource by f {
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        try { f.read(buffer, offset, length) } catch (e: IOException) { if (noContesta(e)) en?.let(GoogleVideoHosts::markNetworkFailed); throw e }
+        try { f.read(buffer, offset, length) } catch (e: IOException) { if (noContesta(e) && ValidatedNetwork.isAvailable()) en?.let(GoogleVideoHosts::markNetworkFailed); throw e } // sin internet no es culpa del servidor
 
     companion object {
         /** El de siempre y su respaldo; si el de siempre falló hace poco, al revés. */
