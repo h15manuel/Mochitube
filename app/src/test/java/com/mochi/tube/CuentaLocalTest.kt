@@ -70,6 +70,11 @@ class CuentaLocalTest {
         assertEquals(1, b.canales.size); assertNull(b.canales[0].foto); assertTrue(b.todasListas.isEmpty())
     }
 
+    @Test fun unNombreLargoQuedaIgualEnLosDos() {
+        val n = "a".repeat(59) + " bcd"; val g = Biblioteca.nombreDeLista(n)
+        assertEquals(g, Biblioteca.nombreDeLista(g)); val b = Biblioteca().crearLista("local:x", g); assertEquals(b.huella(), Biblioteca.leer(JSONObject(b.aJson().toString())).huella())
+    }
+
     @Test fun laClaveDeCuatroNumeros() {
         val g = com.mochi.tube.data.Clave.guardar("0427"); val k = com.mochi.tube.data.Clave
         assertTrue(k.bienFormada(g)); assertTrue(k.es("0427", g)); assertTrue(!k.es("4270", g)); assertTrue("0427" !in g); assertTrue(!k.es("0427", "")); assertTrue(!k.valida("12a4") && !k.valida("123") && k.valida("0000"))

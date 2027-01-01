@@ -42,7 +42,7 @@ object Sincro {
     /** En la tele: lo que pide el celular. */
     data class Llegada(val numero: String, val de: String, val nombre: String, val imagen: String, val grupo: String)
 
-    private const val MAXIMO = 4 * 1024 * 1024
+    private const val MAXIMO = 8 * 1024 * 1024
     private const val TOPE_FOTO = 150 * 1024
     private const val PERSONA = 90_000L
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -122,6 +122,9 @@ object Sincro {
         vigia.cancel(); suya.cancel()
         val grupo = r?.optString("g").orEmpty()
         if (r?.optBoolean("si") != true || !GRUPO.matches(grupo)) return "No se unieron: hay que confirmarlo en los dos"
+        // La última palabra es de aquí: si se canceló mientras la tele confirmaba, no se une nada en ninguna de las dos.
+        if (!withContext(Dispatchers.Main) { union != null }) return "Cancelado"
+        c.canal.mandar(JSONObject().put("fin", true).toString().toByteArray())
         withContext(Dispatchers.Main) { Locales.perfiles.firstOrNull { it.id == p.id }?.let { Locales.unir(it, grupo, t.id) } }
         }
         return null
@@ -176,10 +179,11 @@ object Sincro {
             val (si, elegida) = withTimeoutOrNull(PERSONA) { respuesta.await() } ?: (false to null)
             val grupo = elegida?.grupo?.ifEmpty { null } ?: o.grupo.ifEmpty { null } ?: UUID.randomUUID().toString()
             intentar { canal.mandar(JSONObject().put("si", si).put("g", if (si) grupo else "").toString().toByteArray()) }
-            val quedo = si && suya.await()
+            s.soTimeout = 15_000
+            val quedo = si && suya.await() && intentar { JSONObject(String(canal.recibir())).optBoolean("fin") }.getOrDefault(false)
             vigia.cancel(); suya.cancel()
             if (quedo) withContext(Dispatchers.Main) {
-                val p = if (elegida != null) Locales.perfiles.firstOrNull { it.id == elegida.id } else Locales.crear(o.nombre, o.imagen.takeIf { it.startsWith("d:") }.orEmpty())
+                val p = if (elegida != null) Locales.perfiles.firstOrNull { it.id == elegida.id } else Locales.crear(o.nombre, o.imagen.takeIf { it.startsWith("d:") }.orEmpty(), cuando = 0) // nace «vieja»: el nombre, la imagen y la clave mandan desde el celular
                 if (p != null) Locales.unir(p, grupo, de)
             }
         } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { llegada = null; suyaEnTele = null } }

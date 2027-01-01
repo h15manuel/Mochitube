@@ -11,6 +11,8 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -95,8 +97,8 @@ object Yt {
         Thread {
             repeat(30) {
                 if (runCatching { sm.signInService.selectedAccount }.getOrNull() != null) {
-                    // La app se cerró a medio traer cosas de YouTube: se vuelve a la cuenta que estaba puesta, sin usuario.
-                    if (prefs.getBoolean("prestada", false)) { runCatching { sm.signInService.selectAccount(null); sm.invalidateCache() }; prefs.edit().remove("prestada").apply() }
+                    // La app se cerró a medio traer cosas de YouTube: se vuelve a la que estaba puesta.
+                    prefs.getString("volver_a", null)?.let { ll -> runCatching { sm.signInService.selectAccount(sm.signInService.accounts.orEmpty().firstOrNull { it != null && llaveDe(it) == ll }); sm.invalidateCache() }; prefs.edit().remove("volver_a").commit() }
                     leida = true; revisarCuenta(); return@Thread }
                 Thread.sleep(500)
             }
@@ -156,6 +158,12 @@ object Yt {
         primera.copy(title = s.nombre, items = grupos.flatMap { it.items }.filter { !it.shorts }.distinctBy { it.id ?: it.playlistId ?: it.title })
     }
 
+    /** Para una cuenta que recién parte: de todo un poco, de a uno por sección. */
+    suspend fun paraEmpezar(): Fila? = kotlinx.coroutines.coroutineScope {
+        val l = listOf(Seccion.MUSICA, Seccion.VIDEOJUEGOS, Seccion.DEPORTES, Seccion.NOTICIAS).map { s -> async { intentar { seccion(s) }.getOrNull()?.items.orEmpty().filter { it.kind == Video.Kind.VIDEO && !it.upcoming } } }.awaitAll()
+        (0 until 12).flatMap { i -> l.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { Fila("Para empezar", it, null) }
+    }
+
     suspend fun buscar(q: String): List<Fila> = io { sm.contentService.getSearch(q).orEmpty().mapNotNull { it.toFila() } }
 
     /** Búsqueda filtrada por YouTube (tipo canal, lista, en vivo…; ver SearchOptions del motor). */
@@ -202,6 +210,7 @@ object Yt {
     }
 
     suspend fun guardarPosicion(videoId: String, segundos: Float, visto: VideoLocal? = null) {
+        if (prestada) return
         if (local) { visto?.let { Locales.vio(it) }; return }
         if (!conCuenta()) return
         io { sm.mediaItemService.updateHistoryPosition(videoId, segundos) }
@@ -351,13 +360,15 @@ object Yt {
         val antes = io { sm.signInService.selectedAccount }
         if (antes == c.raw) return que()
         prestada = true
-        if (antes == null) prefs.edit().putBoolean("prestada", true).commit()
+        io { prefs.edit().putString("volver_a", antes?.let(::llaveDe).orEmpty()).commit() }
         try { io { sm.signInService.selectAccount(c.raw); sm.invalidateCache() }; return que() }
         finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-            runCatching { io { sm.signInService.selectAccount(antes); sm.invalidateCache() } }
-            prestada = false; prefs.edit().remove("prestada").commit(); revisarCuenta()
+            runCatching { io { sm.signInService.selectAccount(antes); sm.invalidateCache(); prefs.edit().remove("volver_a").commit() } }
+            prestada = false; revisarCuenta()
         } }
     }
+
+    private fun llaveDe(a: com.liskovsoft.mediaserviceinterfaces.oauth.Account) = Candado.llave(Youtube(a.name ?: "Tu cuenta", a.email, null, false, a))
 
     /** Lo de la cuenta de YouTube tal cual, aunque la cuenta puesta sea una local. */
     internal suspend fun crudoCanales(): Fila? = io { sm.contentService.subscribedChannels?.toFila() }
