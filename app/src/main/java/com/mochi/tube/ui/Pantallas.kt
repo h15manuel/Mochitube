@@ -165,7 +165,7 @@ object EstadoInicio {
             // Al refrescar sin internet se queda lo que ya había.
             if (f.isEmpty() && conservar && filas.isNotEmpty()) return
             // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
-            val l = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            val l = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }.ifEmpty { listOfNotNull(intentar { Yt.paraEmpezar() }.getOrNull()) }
             if (g != generacion) return
             filas = l
             paginas.clear(); elegida = 0; usoFilas = false

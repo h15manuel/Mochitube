@@ -11,6 +11,8 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -154,6 +156,12 @@ object Yt {
         }.orEmpty().mapNotNull { it.toFila() }
         val primera = grupos.firstOrNull() ?: return@io null
         primera.copy(title = s.nombre, items = grupos.flatMap { it.items }.filter { !it.shorts }.distinctBy { it.id ?: it.playlistId ?: it.title })
+    }
+
+    /** Para una cuenta que recién parte: de todo un poco, de a uno por sección. */
+    suspend fun paraEmpezar(): Fila? = kotlinx.coroutines.coroutineScope {
+        val l = listOf(Seccion.MUSICA, Seccion.VIDEOJUEGOS, Seccion.DEPORTES, Seccion.NOTICIAS).map { s -> async { intentar { seccion(s) }.getOrNull()?.items.orEmpty().filter { it.kind == Video.Kind.VIDEO && !it.upcoming } } }.awaitAll()
+        (0 until 12).flatMap { i -> l.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { Fila("Para empezar", it, null) }
     }
 
     suspend fun buscar(q: String): List<Fila> = io { sm.contentService.getSearch(q).orEmpty().mapNotNull { it.toFila() } }
