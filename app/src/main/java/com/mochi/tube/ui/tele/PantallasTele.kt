@@ -372,6 +372,7 @@ private fun SubsTele(conCuenta: Boolean) {
         if (nuevos.isNotEmpty()) item(key = "nuevo") { FilaDe("Lo nuevo", nuevos.take(10), if (vivos.isEmpty()) Tamano.GRANDE else Tamano.NORMAL) }
         if (nuevos.size > 10) item(key = "antes") { FilaDe("Un poco antes", nuevos.drop(10).take(12), if (vivos.isEmpty()) Tamano.NORMAL else Tamano.GRANDE) }
         if (nuevos.size > 22) item(key = "mas") { FilaDe("Más de tus canales", nuevos.drop(22), alFinal = { p.mas() }) }
+        else if (nuevos.isNotEmpty()) item(key = "pide") { LaunchedEffect(p.items.size) { p.mas() } } // pocos para llenar la última fila: se pide más al tiro
     }
 }
 

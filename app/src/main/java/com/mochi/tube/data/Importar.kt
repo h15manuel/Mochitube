@@ -31,7 +31,7 @@ object Importar {
         marcha = Marcha(a.id, "Empezando…")
         alcance.launch {
             antes()
-            val fin = intentar { traer(de, a, q) { marcha = Marcha(a.id, it) } }.fold({ r ->
+            val fin = intentar { kotlinx.coroutines.withTimeoutOrNull(6 * 60_000L) { traer(de, a, q) { marcha = Marcha(a.id, it) } } ?: error("tardó demasiado") }.fold({ r ->
                 fun n(c: Int, uno: String, varios: String) = "$c ${if (c == 1) uno else varios}"
                 listOfNotNull(if (q.canales) n(r.canales, "canal", "canales") else null, if (q.listas) n(r.listas, "lista", "listas") else null, if (q.historial) n(r.vistos, "video del historial", "videos del historial") else null).joinToString(", ", "Traje ", ".") +
                     if (r.faltaron.isEmpty()) "" else " Quedaron fuera ${r.faltaron.joinToString(" y ")}: no tienen videos, ya no existen o YouTube no contestó. Si traes de nuevo, no se repite nada."
@@ -64,13 +64,15 @@ object Importar {
      * contestar bien por un rato, también en la cuenta de siempre.
      */
     private suspend fun canales(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<CanalLocal> {
-        val l = Yt.crudoCanales()?.items.orEmpty()
+        val l = insistir { Yt.crudoCanales() }.items
         val ids = java.util.concurrent.ConcurrentHashMap<Int, String>()
         l.forEachIndexed { i, c -> (c.channelId ?: c.raw?.reloadPageKey?.let(::canalEn))?.let { ids[i] = it } }
+        // Un mismo id en muchos no es de ninguno: sería el de la propia cuenta.
+        ids.values.groupingBy { it }.eachCount().filterValues { it > 3 }.keys.forEach { malo -> ids.entries.removeAll { it.value == malo } }
         android.util.Log.i("MochiTube", "Traer: ${l.size} canales, ${ids.size} con su id a la vista")
         fun faltan() = l.indices.filter { !ids.containsKey(it) }
         if (faltan().isNotEmpty()) {
-            val deQuien = HashMap<String, String>(); var f = Yt.crudoNovedades()
+            val deQuien = HashMap<String, String>(); var f = intentar { Yt.crudoNovedades() }.getOrNull()
             for (n in 0 until 8) { f?.items?.forEach { v -> v.channelId?.let { deQuien[v.author.lowercase()] = it } } ?: break; f = intentar { Yt.seguir(f!!) }.getOrNull() }
             faltan().forEach { i -> deQuien[l[i].title.lowercase()]?.let { ids[i] = it } }
         }
@@ -85,6 +87,9 @@ object Importar {
         sinLeer(faltan().size)
         return l.indices.mapNotNull { i -> ids[i]?.let { CanalLocal(it, l[i].title, l[i].thumb) } }.distinctBy { it.id }
     }
+
+    /** Sin respuesta, una vez más; y si tampoco, es que no se pudo leer. */
+    private suspend fun insistir(que: suspend () -> Fila?): Fila = que() ?: run { delay(3_000); que() } ?: error("sin respuesta")
 
     private const val PREGUNTAS = 60
     private val CANAL = Regex("UC[A-Za-z0-9_-]{22}")
@@ -103,9 +108,12 @@ object Importar {
         }.toSet().singleOrNull()
     }
 
+    /** Los «Mix» los arma YouTube solo y cambian cada vez: no son listas de nadie. */
+    private fun esMix(v: Video) = v.playlistId.orEmpty().removePrefix("VL").startsWith("RD") || v.badge.equals("Mix", true)
+
     private suspend fun listas(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {
         var malas = 0
-        val l = Yt.crudoListas()?.items.orEmpty().filter { it.kind == Video.Kind.PLAYLIST && it.raw != null }.take(TOPE_LISTAS)
+        val l = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }.take(TOPE_LISTAS)
         val ahora = System.currentTimeMillis()
         return l.mapIndexedNotNull { n, x ->
             avance("Listas: ${n + 1} de ${l.size}")
@@ -122,7 +130,7 @@ object Importar {
     private suspend fun vistos(): List<VideoLocal> {
         // Van detrás de lo que ya se vio aquí: YouTube no dice a qué hora fue cada uno.
         val desde = System.currentTimeMillis() - 24 * 3600_000L
-        return hasta(Yt.crudoHistorial() ?: run { delay(2_000); Yt.crudoHistorial() }, 200).mapIndexed { i, v -> v.copy(cuando = desde - i * 1000L) }
+        return hasta(insistir { Yt.crudoHistorial() }, 200).mapIndexed { i, v -> v.copy(cuando = desde - i * 1000L) }
     }
 
     /** Sigue pidiendo páginas hasta juntar [tope]. */

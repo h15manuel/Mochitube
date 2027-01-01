@@ -112,7 +112,7 @@ object Yt {
 
     private suspend fun inicioDeYoutube(): List<Fila> = io { sm.contentService.home.orEmpty().mapNotNull { it.toFila() } }
 
-    suspend fun suscripciones(): Fila? = if (local) Locales.novedades() else io { sm.contentService.subscriptions?.toFila() }
+    suspend fun suscripciones(): Fila? = if (local) Locales.Novedades().primera() else io { sm.contentService.subscriptions?.toFila() }
 
     suspend fun canalesSuscritos(): Fila? = if (local) Locales.canales() else io { sm.contentService.subscribedChannels?.toFila() }
 

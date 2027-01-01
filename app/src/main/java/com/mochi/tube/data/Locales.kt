@@ -47,11 +47,14 @@ object Locales {
 
     fun init(c: Context) {
         carpeta = File(c.filesDir, "perfiles"); prefs = c.getSharedPreferences("perfiles", Context.MODE_PRIVATE)
-        perfiles = runCatching {
-            JSONArray(prefs.getString("lista", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { j ->
-                Perfil(j.getString("id"), j.getString("n"), j.optString("i"), j.optString("k"), j.optLong("c"), j.optString("g"), j.optJSONArray("con")?.let { x -> (0 until x.length()).map { x.getString(it) } }.orEmpty().toSet())
-            } }
-        }.getOrDefault(emptyList())
+        val crudo = prefs.getString("lista", null)
+        // Una por una: si alguna no se entiende, las demás siguen estando.
+        perfiles = runCatching { JSONArray(crudo ?: "[]") }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { n -> runCatching {
+            val j = a.getJSONObject(n)
+            Perfil(j.getString("id"), j.getString("n"), j.optString("i"), j.optString("k"), j.optLong("c"), j.optString("g"), j.optJSONArray("con")?.let { x -> (0 until x.length()).map { x.getString(it) } }.orEmpty().toSet())
+        }.getOrNull() } }.orEmpty()
+        if (crudo != null && perfiles.isEmpty()) { android.util.Log.w("MochiTube", "Cuentas locales: no se pudieron leer"); prefs.edit().putString("lista_ilegible", crudo).commit() }
+        recien += prefs.getStringSet("recien", emptySet()).orEmpty()
         if (perfiles.isEmpty()) anotar(listOf(Perfil(nuevoId(), INVITADO)))
         poner(perfiles.firstOrNull { it.id == prefs.getString("actual", null) } ?: perfiles.first())
     }
@@ -128,14 +131,16 @@ object Locales {
     fun compartida(grupo: String, aparato: String) = perfiles.firstOrNull { grupo.isNotEmpty() && it.grupo == grupo && aparato in it.con }
     /** Recién unidas: al juntarse por primera vez, si solo una tenía clave, la clave queda. */
     private val recien = hashSetOf<String>()
-    fun unir(p: Perfil, grupo: String, aparato: String) { recien += p.id; anotar(perfiles.map { if (it.id == p.id) it.copy(grupo = grupo, con = it.con + aparato) else it }) }
+    /** [cede]: el nombre y la imagen que mandan son los del otro aparato, aunque estos se hayan tocado después. */
+    fun unir(p: Perfil, grupo: String, aparato: String, cede: Boolean = false) { marcarRecien(p.id, true); anotar(perfiles.map { if (it.id == p.id) it.copy(grupo = grupo, con = it.con + aparato, cuando = if (cede) 0 else it.cuando) else it }) }
+    private fun marcarRecien(id: String, si: Boolean): Boolean { val n = id in recien; if (n != si) { if (si) recien += id else recien -= id; prefs.edit().putStringSet("recien", HashSet(recien)).commit() }; return n }
     fun soltar(p: Perfil, aparato: String) = anotar(perfiles.map { if (it.id == p.id) (it.con - aparato).let { c -> it.copy(con = c, grupo = if (c.isEmpty()) "" else it.grupo) } else it })
     fun olvidarAparato(aparato: String) = perfiles.filter { aparato in it.con }.forEach { soltar(it, aparato) }
 
     /** Junta lo que mandó el otro aparato con lo de aquí. */
     fun juntar(id: String, otra: Biblioteca, ficha: Perfil?, foto: ByteArray?) {
         val p = perfiles.firstOrNull { it.id == id } ?: return
-        val nuevas = recien.remove(id)
+        val nuevas = marcarRecien(id, false)
         val suya = if (nuevas) ficha?.clave.orEmpty() else ""
         if (ficha != null && ficha.cuando > p.cuando) {
             val clave = if (nuevas) ficha.clave.ifEmpty { p.clave } else ficha.clave
@@ -188,37 +193,43 @@ object Locales {
 
     private class Ultimos(val cuando: Long, val videos: List<Video>)
     private val ultimos = java.util.concurrent.ConcurrentHashMap<String, Ultimos>()
-    private var porVer: List<CanalLocal> = emptyList()
     private const val TANDA = 40
     private const val MEDIO_ANO = 183 * 1_440L
 
     /**
-     * Lo nuevo de los canales que sigue esta cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
-     * [TANDA]: primero los que más se ven aquí, y al bajar los demás (ver [masNovedades]).
+     * Lo nuevo de los canales que sigue la cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
+     * [TANDA]: primero los que más se ven aquí, y al bajar los demás. Cada pantalla lleva su propia cuenta de por dónde va.
      */
-    suspend fun novedades(): Fila {
-        val vistos = biblioteca.vistos.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
-        porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
-        return checkNotNull(masNovedades(vacia = true))
-    }
+    class Novedades {
+        private var porVer: List<CanalLocal> = emptyList()
 
-    /** Los canales que siguen; null si ya no quedan. */
-    suspend fun masNovedades(vacia: Boolean = false): Fila? = coroutineScope {
-        val van = porVer.take(TANDA); porVer = porVer.drop(TANDA)
-        if (van.isEmpty()) return@coroutineScope if (vacia) Fila("", emptyList(), null) else null
-        val turno = Semaphore(8); val ahora = System.currentTimeMillis()
-        val porCanal = van.map { c -> async { turno.withPermit {
-            ultimos[c.id]?.takeIf { ahora - it.cuando < 20 * 60_000L }?.let { return@withPermit Result.success(it.videos) }
-            intentar { Yt.canal(c.id) }.map { f ->
-                f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
-                    .also { ultimos[c.id] = Ultimos(ahora, it) }
+        suspend fun primera(): Fila {
+            val vistos = biblioteca.vistos.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
+            porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
+            return mas() ?: Fila("", emptyList(), null)
+        }
+
+        /** Los canales que siguen; null si ya no quedan. */
+        suspend fun mas(): Fila? {
+            val van = porVer.take(TANDA).ifEmpty { return null }
+            val ahora = System.currentTimeMillis()
+            val porCanal = coroutineScope {
+                val turno = Semaphore(8)
+                van.map { c -> async { turno.withPermit {
+                    val ya = ultimos[c.id]?.takeIf { ahora - it.cuando < 20 * 60_000L }
+                    if (ya != null) Result.success(ya.videos) else intentar { Yt.canal(c.id) }.map { f ->
+                        f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
+                            .also { ultimos[c.id] = Ultimos(ahora, it) }
+                    }
+                } } }.awaitAll()
             }
-        } } }.awaitAll()
-        // Sin internet ninguno contesta: es un error, no una lista vacía.
-        if (porCanal.all { it.isFailure }) { porVer = van + porVer; throw porCanal.first().exceptionOrNull()!! }
-        val todos = porCanal.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.map { (if (it.live) -1L else haceCuanto(it.info)) to it }.sortedBy { it.first }
-        // Lo de hace más de medio año no es novedad: los canales abandonados no tapan a los que siguen.
-        Fila("", todos.filter { it.first < MEDIO_ANO }.ifEmpty { todos.take(5) }.map { it.second }, null)
+            // Sin internet ninguno contesta: es un error, no una lista vacía. Los canales se descuentan recién ahora: un corte a medias no los pierde.
+            if (porCanal.all { it.isFailure }) throw porCanal.first().exceptionOrNull()!!
+            porVer = porVer.drop(van.size)
+            val todos = porCanal.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.map { (if (it.live) -1L else haceCuanto(it.info)) to it }.sortedBy { it.first }
+            // Lo de hace más de medio año no es novedad: los canales abandonados no tapan a los que siguen.
+            return Fila("", todos.filter { it.first < MEDIO_ANO }.ifEmpty { todos.take(5) }.map { it.second }, null)
+        }
     }
 
     /** «Para ti» sin cuenta: lo que YouTube sugiere junto a lo último que viste aquí. Cada vez mezcla otros. */

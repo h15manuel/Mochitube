@@ -77,6 +77,7 @@ class EnlacesTest {
         assertEquals("Erispheria · 8,8 K vistas", Enlaces.lineaInfo("Erispheria", "@Erispheria · 8,8 K vistas")); assertEquals("@solo", Enlaces.lineaInfo("", "@solo"))
         assertEquals("E · 10 K vistas · hace 2 horas", Enlaces.lineaInfo("E", "10 K vistas · Transmitido hace 2 horas"))
         assertEquals("5 K vistas · hace 1 día", Enlaces.lineaInfo("4K", "4K · 5 K vistas · hace 1 día")); assertEquals("4K Travel · 2 K vistas", Enlaces.lineaInfo("4K Travel", "2 K vistas"))
+        assertEquals("24 Horas - TVN Chile · 41 · hace 5 min", Enlaces.lineaInfo("24 Horas - TVN Chile", "24 Horas - TVN Chile\u2003 41 \u2003hace 5 min")); assertEquals("Ado · 497 k · hace 1 día", Enlaces.lineaInfo("Ado", "497 k    hace 1 día"))
         assertEquals("", Enlaces.lineaInfo("", null))
     }
 
