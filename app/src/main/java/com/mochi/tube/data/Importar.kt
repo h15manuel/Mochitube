@@ -52,12 +52,13 @@ object Importar {
         var canales = emptyList<CanalLocal>(); var listas = emptyList<ListaLocal>(); var vistos = emptyList<VideoLocal>()
         Yt.conPrestada(de) {
             // Los canales al final: son cientos de preguntas seguidas, y después de eso YouTube deja de contestar lo demás por un rato.
-            if (q.historial) { avance("Leyendo tu historial…"); intentar { vistos = vistos { recortes += "Del historial, los $DEL_HISTORIAL videos más nuevos." } }.onFailure { faltaron += "el historial" } }
+            if (q.historial) { avance("Leyendo tu historial…"); intentar { vistos = vistos { recortes += "Del historial vinieron solo los videos más nuevos." } }.onFailure { faltaron += "el historial" } }
             if (q.listas) { avance("Leyendo tus listas…"); intentar { listas = listas(avance, { recortes += it }) { sinLeer -> if (sinLeer > 0) faltaron += if (sinLeer == 1) "una lista" else "$sinLeer listas" } }.onFailure { faltaron += "las listas" } }
             if (q.canales) { avance("Leyendo tus canales…"); intentar { canales = canales(avance) { n -> if (n > 0) faltaron += if (n == 1) "un canal" else "$n canales" } }.onFailure { faltaron += "los canales" } }
         }
-        Locales.importar(a, vistos, canales, listas)
-        return Traido(canales.size, listas.size, vistos.size, faltaron, recortes)
+        val sinLugar = Locales.importar(a, vistos, canales, listas)
+        if (sinLugar > 0) recortes += if (sinLugar == 1) "Una lista no cupo: borra alguna y trae de nuevo." else "$sinLugar listas no cupieron: borra algunas y trae de nuevo."
+        return Traido(canales.size, listas.size - sinLugar, vistos.size, faltaron, recortes)
     }
 
     /**
@@ -115,7 +116,10 @@ object Importar {
 
     private suspend fun listas(avance: (String) -> Unit, recorte: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {
         var malas = 0; val largas = mutableListOf<String>()
-        val todas = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }
+        // Con muchas, YouTube las da en varias páginas.
+        var pagina: Fila? = insistir { Yt.crudoListas() }; val crudas = pagina!!.items.toMutableList()
+        for (n in 0 until 4) { if (pagina?.raw?.nextPageKey.isNullOrBlank() || crudas.size > TOPE_LISTAS * 2) break; pagina = intentar { Yt.seguir(pagina!!) }.getOrNull(); pagina?.let { crudas += it.items } }
+        val todas = crudas.distinctBy { it.playlistId ?: it.title }.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }
         val l = todas.take(TOPE_LISTAS)
         if (todas.size > l.size) recorte("De tus ${todas.size} listas, las primeras ${l.size}.")
         val ahora = System.currentTimeMillis()
@@ -128,7 +132,7 @@ object Importar {
             val id = if (luego) Locales.LUEGO else "local:yt-" + (x.playlistId ?: return@mapIndexedNotNull null).filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(58)
             val orden = if (luego) videos.reversed() else videos
             ListaLocal(id, if (luego) Biblioteca.NOMBRE_LUEGO else Biblioteca.nombreDeLista(x.title).ifEmpty { "Lista" }, ahora, false, orden.mapIndexed { i, v -> v.copy(ms = 0, cuando = ahora - orden.size + i) })
-        }.filter { it.todos.isNotEmpty() }.also { sinLeer(malas); if (largas.size == 1) recorte("De «${largas[0]}», los primeros $POR_LISTA videos.") else if (largas.isNotEmpty()) recorte("De ${largas.size} listas muy largas, los primeros $POR_LISTA videos de cada una.") }
+        }.filter { it.todos.isNotEmpty() }.also { sinLeer(malas); if (largas.size == 1) recorte("«${largas[0]}» no vino completa.") else if (largas.isNotEmpty()) recorte("${largas.size} listas no vinieron completas (caben $POR_LISTA videos en cada una).") }
     }
 
     private suspend fun vistos(recorte: () -> Unit): List<VideoLocal> {
@@ -139,14 +143,14 @@ object Importar {
 
     /** Sigue pidiendo páginas hasta juntar [tope]. Si quedó algo sin traer, avisa con [recorte]. */
     private suspend fun hasta(primera: Fila?, tope: Int, recorte: () -> Unit): List<VideoLocal> {
-        val l = LinkedHashMap<String, VideoLocal>(); var f = primera
+        val l = LinkedHashMap<String, VideoLocal>(); var f = primera; var cortada = false
         while (f != null) {
             val antes = l.size
             f.items.forEach { v -> if (v.kind == Video.Kind.VIDEO && !v.shorts && !v.live && v.id != null) l.putIfAbsent(v.id, VideoLocal(v.id, v.title, v.author, v.durationMs, v.durationMs * v.watched.coerceIn(0, 100) / 100)) }
             if (l.size >= tope || l.size == antes || f.raw?.nextPageKey.isNullOrBlank()) break
-            f = intentar { Yt.seguir(f!!) }.getOrNull()
+            f = intentar { Yt.seguir(f!!) }.onFailure { cortada = true }.getOrNull()
         }
-        if (l.size > tope || (l.size == tope && !f?.raw?.nextPageKey.isNullOrBlank())) recorte()
+        if (cortada || l.size > tope || (l.size == tope && !f?.raw?.nextPageKey.isNullOrBlank())) recorte()
         return l.values.take(tope)
     }
 }
