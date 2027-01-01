@@ -95,8 +95,14 @@ fun Modifier.focusRing(
     color: Color = Pal.Text,
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
-    return if (focused) this.border(3.dp, color, shape) else this
+    return if (focused) this.aro(color, shape) else this
 }
+
+/** Grosor del aro del foco. */
+private val Aro = 1.dp
+
+/** El aro fino, con un borde oscuro por dentro: sobre una portada clara, la línea sola no se vería. */
+private fun Modifier.aro(color: Color, shape: androidx.compose.ui.graphics.Shape) = border(Aro, color, shape).border(Aro + 2.dp, Color.Black.copy(alpha = 0.85f), shape)
 
 /**
  * `clickable` con foco visible para el control remoto: recorta con [shape], muestra el borde al tener el foco y
@@ -459,7 +465,7 @@ fun Modifier.anilloPortada(
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
     val escala by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "portada")
-    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.border(3.dp, Pal.Text, shape) else it }
+    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.aro(Pal.Text, shape) else it }
 }
 
 /** OK del control sobre un campo de texto (tele): abre el teclado. Va junto con [tecladoOpciones]. */

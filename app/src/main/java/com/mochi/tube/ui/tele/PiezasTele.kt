@@ -74,11 +74,11 @@ import com.mochi.tube.ui.RedImagen
 import kotlinx.coroutines.launch
 
 /** Margen de las pantallas de la tele (algunas recortan los bordes) y alto que ocupa la barra de arriba. */
-val Margen = 40.dp
+val Margen = 21.dp
 val BajoLaBarra = 92.dp
 
 /** La grande manda, la normal acompaña y el círculo es para los canales. La chica, solo encima del video: ahí lo que importa es el video. */
-enum class Tamano(val ancho: Dp) { GRANDE(316.dp), NORMAL(212.dp), CHICA(160.dp) }
+enum class Tamano(val ancho: Dp) { GRANDE(316.dp), NORMAL(232.dp), CHICA(160.dp) }
 
 internal fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 
@@ -128,7 +128,7 @@ fun ListaTele(estado: LazyListState = rememberLazyListState(), arriba: Dp = Bajo
 /** De lado: la tarjeta enfocada queda con el margen de la pantalla. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilaTelePura(primera: String, estado: LazyListState = rememberLazyListState(), espacio: Dp = 16.dp, content: LazyListScope.(com.mochi.diseno.MemoriaFila) -> Unit) {
+fun FilaTelePura(primera: String, estado: LazyListState = rememberLazyListState(), espacio: Dp = 18.dp, content: LazyListScope.(com.mochi.diseno.MemoriaFila) -> Unit) {
     val m = with(LocalDensity.current) { Margen.toPx() }
     val espec = remember(m) { object : BringIntoViewSpec {
         override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
@@ -306,7 +306,7 @@ fun FilaVideos(fila: FilaTele, tamano: Tamano = Tamano.NORMAL) {
 /** Siluetas con la forma de lo que viene. También es una parada del control: si no, el foco se saltaba la fila. */
 @Composable
 fun FilaCargando(titulo: String, tamano: Tamano = Tamano.NORMAL) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 10.dp).semantics { contentDescription = "Cargando $titulo" }.clickFoco(Forma.Portada) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Margen, vertical = 10.dp).semantics { contentDescription = "Cargando $titulo" }.clickFoco(Forma.Portada) {}, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         repeat(5) {
             Column(Modifier.width(tamano.ancho), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Forma.Portada).background(Pal.Card))

@@ -9,6 +9,7 @@
 - While a page loads, it shows the shape of what's coming instead of an empty screen with a spinner. Channel names are no longer repeated as @user.
 - Update the phone and the TV together: an older phone app doesn't know that the TV can now answer while it sleeps.
 - Accounts without a YouTube user, on the phone and on the TV: each one keeps its own history, channels and «Ver más tarde» on that device only, and Home learns from what it watches. They can read comments and see likes; commenting and liking need a YouTube account. Switch between them and your YouTube account from «Tú», without signing out.
+- TV: slightly bigger video cards, tighter screen margins, a thinner focus ring, and a top menu with icons only (the section you're in keeps its name).
 - Forgetting an account's code no longer lets anyone delete it on the spot: it takes a day, and entering the code cancels it.
 - Create a list from «Tú», see all your lists at once, and take a video out of a list from its menu. Each account without a user counts its own watch time. Copying from YouTube says when something was too long to bring whole.
 - «¿Quién va a ver?»: a floating window with everyone's picture, the same on the phone and the TV. Each account without a user can have one of twelve drawings made for Mochi Tube, or a photo from your gallery.
