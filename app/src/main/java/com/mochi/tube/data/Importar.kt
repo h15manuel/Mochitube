@@ -74,9 +74,9 @@ object Importar {
         }
         vuelta(l.indices.toList(), 4)
         // Los que no contestaron, otra vez y con calma.
-        val faltan = l.indices.filter { it !in ids }
+        val faltan = l.indices.filter { !ids.containsKey(it) }
         if (faltan.isNotEmpty()) { avance("Faltan ${faltan.size} canales: los pido de nuevo"); delay(4_000); vuelta(faltan, 2) }
-        sinLeer(l.indices.count { it !in ids })
+        sinLeer(l.indices.count { !ids.containsKey(it) })
         return l.indices.mapNotNull { i -> ids[i]?.let { CanalLocal(it, l[i].title, l[i].thumb) } }.distinctBy { it.id }
     }
 
