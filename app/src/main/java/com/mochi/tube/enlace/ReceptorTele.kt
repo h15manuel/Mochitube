@@ -84,6 +84,18 @@ object ReceptorTele {
         runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADELANTE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+    /** Trae Mochi Tube a la vista para preguntarle algo a la persona. false = no se pudo. */
+    internal suspend fun mostrarse(): Boolean {
+        withContext(Dispatchers.Main) {
+            if (seVe) return@withContext
+            if (!Musica.puedeAbrirse()) return@withContext
+            Musica.despertar()
+            runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADELANTE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        repeat(32) { if (seVe) return true; delay(250) }
+        return seVe
+    }
+
     /** Devuelve true si tuvo que ponerse adelante: falta ver que lo logre. */
     private fun cumplir(o: Orden): Boolean {
         val r = Reproductor
@@ -116,6 +128,7 @@ object ReceptorTele {
             is Orden.Buscar -> EstadoTele.buscar(o.texto)
             is Orden.Dormir -> r.dormirEn(if (o.seg < 0) -1L else if (o.seg == 0) null else o.seg * 1000L)
             Orden.Cerrar -> EstadoTele.cerrarVideo()
+            is Orden.Cuenta -> throw java.io.IOException("va en su propia conexión")
             Orden.Hola, Orden.Chao -> {}
         }
         return false

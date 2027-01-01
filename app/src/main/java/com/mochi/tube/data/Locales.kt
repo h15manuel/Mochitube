@@ -19,125 +19,165 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** Una cuenta que vive solo en este aparato: no tiene usuario de YouTube, así que puede mirar y guardar, pero no opinar. */
-data class Perfil(val id: String, val nombre: String)
+/**
+ * Una cuenta que vive en tus aparatos: no tiene usuario de YouTube, así que puede mirar y guardar, pero no opinar.
+ * [imagen]: «d:dibujo:tono», o «f:número» si es una foto. [cuando]: último cambio de nombre, imagen o clave.
+ * [grupo] y [con]: si se sincroniza, el nombre que comparte con sus copias y los aparatos con los que se confirmó.
+ */
+data class Perfil(val id: String, val nombre: String, val imagen: String = "", val clave: String = "", val cuando: Long = 0, val grupo: String = "", val con: Set<String> = emptySet())
 
-/** Un video visto o guardado en una cuenta local. */
-data class VideoLocal(val id: String, val titulo: String, val autor: String, val durMs: Long = 0, val ms: Long = 0) {
-    fun aVideo() = Video(id, titulo, autor, "", "https://i.ytimg.com/vi/$id/hqdefault.jpg", durMs, null, live = false, upcoming = false, shorts = false,
-        watched = if (durMs > 0) (ms * 100 / durMs).toInt().coerceIn(0, 100) else 0, channelId = null, playlistId = null, kind = Video.Kind.VIDEO, raw = null)
-}
-
-data class CanalLocal(val id: String, val nombre: String, val foto: String?)
-
-/** Lo que guarda una cuenta local. */
-data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val canales: List<CanalLocal> = emptyList(), val luego: List<VideoLocal> = emptyList()) {
-    fun ver(v: VideoLocal): Biblioteca {
-        val antes = vistos.firstOrNull { it.id == v.id }
-        // Sin nombre todavía (la ficha no llegó): se queda con el que ya tenía.
-        val n = if (v.titulo.isBlank() && antes != null) v.copy(titulo = antes.titulo, autor = antes.autor) else v
-        return copy(vistos = (listOf(n) + vistos.filter { it.id != v.id }).take(TOPE_VISTOS))
-    }
-    fun seguir(c: CanalLocal, si: Boolean) = canales.filter { it.id != c.id }.let { l -> copy(canales = if (si) (l + c).sortedBy { it.nombre.lowercase() } else l) }
-    fun guardar(v: VideoLocal, si: Boolean) = luego.filter { it.id != v.id }.let { l -> copy(luego = if (si) (listOf(v) + l).take(TOPE_VISTOS) else l) }
-
-    fun aJson(): JSONObject = JSONObject().put("vistos", JSONArray(vistos.map(::deVideo))).put("luego", JSONArray(luego.map(::deVideo)))
-        .put("canales", JSONArray(canales.map { JSONObject().put("id", it.id).put("n", it.nombre).put("f", it.foto ?: "") }))
-
-    companion object {
-        const val TOPE_VISTOS = 300
-        private fun deVideo(v: VideoLocal) = JSONObject().put("id", v.id).put("t", v.titulo).put("a", v.autor).put("d", v.durMs).put("m", v.ms)
-        fun leer(o: JSONObject): Biblioteca {
-            fun lista(k: String) = o.optJSONArray(k) ?: JSONArray()
-            fun videos(k: String) = lista(k).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.filter { it.optString("id").isNotEmpty() }
-                .map { VideoLocal(it.optString("id"), it.optString("t"), it.optString("a"), it.optLong("d"), it.optLong("m")) }
-            return Biblioteca(videos("vistos"), lista("canales").let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.filter { it.optString("id").isNotEmpty() }
-                .map { CanalLocal(it.optString("id"), it.optString("n"), it.optString("f").ifEmpty { null }) }, videos("luego"))
-        }
-    }
-}
-
-/** Las cuentas locales de este aparato. Solo valen mientras no haya una cuenta de YouTube elegida; nada de esto sale de aquí. */
+/** Las cuentas locales de este aparato. Solo valen mientras no haya una cuenta de YouTube elegida. Todo en el hilo principal. */
 object Locales {
-    const val LUEGO = "local:luego"
+    const val LUEGO = Biblioteca.LUEGO
     private const val TOPE = 8
+    const val INVITADO = "Invitado"
     private lateinit var carpeta: File
     private lateinit var prefs: android.content.SharedPreferences
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val disco = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    /** Lo ya leído: manda sobre el archivo, que se escribe después. */
+    private val memoria = HashMap<String, Biblioteca>()
 
     var perfiles by mutableStateOf<List<Perfil>>(emptyList()); private set
     var actual by mutableStateOf(Perfil("", "")); private set
     var biblioteca by mutableStateOf(Biblioteca()); private set
     val caben get() = perfiles.size < TOPE
+    /** Algo cambió aquí y hay que contárselo a sus copias (ver enlace/Sincro). */
+    var alCambiar: ((Perfil) -> Unit)? = null
 
     fun init(c: Context) {
         carpeta = File(c.filesDir, "perfiles"); prefs = c.getSharedPreferences("perfiles", Context.MODE_PRIVATE)
-        perfiles = runCatching { JSONArray(prefs.getString("lista", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Perfil(it.getString("id"), it.getString("n")) } } }.getOrDefault(emptyList())
-        if (perfiles.isEmpty()) anotar(listOf(Perfil(nuevoId(), "Invitado")))
-        cargar(perfiles.firstOrNull { it.id == prefs.getString("actual", null) } ?: perfiles.first())
+        perfiles = runCatching {
+            JSONArray(prefs.getString("lista", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { j ->
+                Perfil(j.getString("id"), j.getString("n"), j.optString("i"), j.optString("k"), j.optLong("c"), j.optString("g"), j.optJSONArray("con")?.let { x -> (0 until x.length()).map { x.getString(it) } }.orEmpty().toSet())
+            } }
+        }.getOrDefault(emptyList())
+        if (perfiles.isEmpty()) anotar(listOf(Perfil(nuevoId(), INVITADO)))
+        poner(perfiles.firstOrNull { it.id == prefs.getString("actual", null) } ?: perfiles.first())
     }
 
     private fun nuevoId() = UUID.randomUUID().toString()
-    private fun archivo(p: Perfil) = AtomicFile(File(carpeta, p.id + ".json"))
+    private fun archivo(id: String) = AtomicFile(File(carpeta, "$id.json"))
+    fun foto(p: Perfil): File? = if (p.imagen.startsWith("f:")) File(carpeta, "${p.id}.jpg") else null
 
-    private fun anotar(l: List<Perfil>) { perfiles = l; prefs.edit().putString("lista", JSONArray(l.map { JSONObject().put("id", it.id).put("n", it.nombre) }).toString()).apply() }
-
-    private fun cargar(p: Perfil) {
-        actual = p; prefs.edit().putString("actual", p.id).apply()
-        biblioteca = if (archivo(p).baseFile.exists()) runCatching { Biblioteca.leer(JSONObject(String(archivo(p).readFully()))) }.getOrDefault(Biblioteca()) else Biblioteca()
+    private fun anotar(l: List<Perfil>) {
+        perfiles = l
+        l.firstOrNull { it.id == actual.id }?.let { actual = it }
+        prefs.edit().putString("lista", JSONArray(l.map { JSONObject().put("id", it.id).put("n", it.nombre).put("i", it.imagen).put("k", it.clave).put("c", it.cuando).put("g", it.grupo).put("con", JSONArray(it.con.toList())) }).toString()).apply()
     }
 
-    private fun cambiar(b: Biblioteca) {
-        biblioteca = b
-        val p = actual
+    private fun poner(p: Perfil) { actual = p; prefs.edit().putString("actual", p.id).apply(); biblioteca = de(p) }
+
+    /** Lo que guarda una cuenta, esté puesta o no. */
+    fun de(p: Perfil): Biblioteca = memoria.getOrPut(p.id) {
+        if (archivo(p.id).baseFile.exists()) runCatching { Biblioteca.leer(JSONObject(String(archivo(p.id).readFully()))) }
+            .onFailure { android.util.Log.w("MochiTube", "Cuenta local: no se pudo leer (${it.javaClass.simpleName})") }.getOrDefault(Biblioteca()) else Biblioteca()
+    }
+
+    private fun escribir(p: Perfil, b: Biblioteca) {
+        if (perfiles.none { it.id == p.id }) return
+        memoria[p.id] = b
+        if (p.id == actual.id) biblioteca = b
         disco.launch {
             if (perfiles.none { it.id == p.id }) return@launch
-            runCatching { carpeta.mkdirs(); val f = archivo(p); val s = f.startWrite(); try { s.write(b.aJson().toString().toByteArray()); f.finishWrite(s) } catch (e: Exception) { f.failWrite(s); throw e } }
+            runCatching { carpeta.mkdirs(); val f = archivo(p.id); val s = f.startWrite(); try { s.write(b.aJson().toString().toByteArray()); f.finishWrite(s) } catch (e: Exception) { f.failWrite(s); throw e } }
                 .onFailure { android.util.Log.w("MochiTube", "Cuenta local: no se pudo guardar (${it.javaClass.simpleName})") }
         }
     }
 
+    private fun cambiar(b: Biblioteca) { if (b == biblioteca) return; escribir(actual, b); alCambiar?.invoke(actual) }
+
     // ---------- Cuentas ----------
 
-    fun limpio(n: String) = n.filter { !it.isISOControl() }.trim().take(24)
+    fun limpio(n: String) = n.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(24)
 
-    /** Crea una cuenta y la deja puesta. Null si el nombre no sirve o ya no caben más. */
-    fun crear(nombre: String): Perfil? {
+    /** Crea una cuenta, sin ponerla. Null si el nombre no sirve o ya no caben más. */
+    fun crear(nombre: String, imagen: String = ""): Perfil? {
         val n = limpio(nombre)
         if (n.isEmpty() || !caben) return null
-        return Perfil(nuevoId(), n).also { anotar(perfiles + it); cargar(it) }
+        return Perfil(nuevoId(), n, imagen, cuando = System.currentTimeMillis()).also { anotar(perfiles + it) }
     }
 
-    fun elegir(p: Perfil) { if (p.id != actual.id) cargar(p) }
+    fun elegir(p: Perfil) { perfiles.firstOrNull { it.id == p.id }?.let { if (it.id != actual.id) poner(it) } }
 
-    fun renombrar(p: Perfil, nombre: String) {
-        val n = limpio(nombre).ifEmpty { return }
-        anotar(perfiles.map { if (it.id == p.id) it.copy(nombre = n) else it })
-        if (actual.id == p.id) actual = actual.copy(nombre = n)
+    /** Nombre, imagen o clave. */
+    private fun retocar(p: Perfil, cambio: (Perfil) -> Perfil) {
+        val n = perfiles.firstOrNull { it.id == p.id } ?: return
+        val x = cambio(n).copy(cuando = Biblioteca.despues(n.cuando, System.currentTimeMillis()))
+        anotar(perfiles.map { if (it.id == p.id) x else it }); alCambiar?.invoke(x)
     }
 
-    /** Siempre queda al menos una. */
+    fun renombrar(p: Perfil, nombre: String) { val n = limpio(nombre).ifEmpty { return }; retocar(p) { it.copy(nombre = n) } }
+    fun ponerDibujo(p: Perfil, imagen: String) { retocar(p) { it.copy(imagen = imagen) }; File(carpeta, "${p.id}.jpg").delete() }
+    fun ponerFoto(p: Perfil, jpeg: ByteArray) { carpeta.mkdirs(); File(carpeta, "${p.id}.jpg").writeBytes(jpeg); retocar(p) { it.copy(imagen = "f:${System.currentTimeMillis()}") } }
+    /** [guardada] ya viene revuelta (ver [Clave]); vacía la quita. */
+    fun ponerClave(p: Perfil, guardada: String) = retocar(p) { it.copy(clave = guardada) }
+
+    /** Siempre queda al menos una. En los otros aparatos la cuenta sigue. */
     fun borrar(p: Perfil) {
         if (perfiles.size < 2) return
         val quedan = perfiles.filter { it.id != p.id }
-        anotar(quedan)
-        if (actual.id == p.id) cargar(quedan.first())
-        disco.launch { runCatching { archivo(p).delete() } }
+        anotar(quedan); memoria.remove(p.id)
+        if (actual.id == p.id) poner(quedan.first())
+        disco.launch { runCatching { archivo(p.id).delete(); File(carpeta, "${p.id}.jpg").delete() } }
     }
 
-    // ---------- Lo que guarda ----------
+    // ---------- Sincronizar ----------
 
-    fun sigue(canal: String?) = canal != null && biblioteca.canales.any { it.id == canal }
-    fun guardado(id: String?) = id != null && biblioteca.luego.any { it.id == id }
+    /** La cuenta que comparte [grupo] con ese aparato, si se confirmó con él. */
+    fun compartida(grupo: String, aparato: String) = perfiles.firstOrNull { grupo.isNotEmpty() && it.grupo == grupo && aparato in it.con }
+    fun unir(p: Perfil, grupo: String, aparato: String) = anotar(perfiles.map { if (it.id == p.id) it.copy(grupo = grupo, con = it.con + aparato) else it })
+    fun soltar(p: Perfil, aparato: String) = anotar(perfiles.map { if (it.id == p.id) (it.con - aparato).let { c -> it.copy(con = c, grupo = if (c.isEmpty()) "" else it.grupo) } else it })
+    fun olvidarAparato(aparato: String) = perfiles.filter { aparato in it.con }.forEach { soltar(it, aparato) }
+
+    /** Junta lo que mandó el otro aparato con lo de aquí. */
+    fun juntar(id: String, otra: Biblioteca, ficha: Perfil?, foto: ByteArray?) {
+        val p = perfiles.firstOrNull { it.id == id } ?: return
+        if (ficha != null && ficha.cuando > p.cuando) {
+            if (ficha.imagen.startsWith("f:")) { if (foto != null) { carpeta.mkdirs(); File(carpeta, "$id.jpg").writeBytes(foto) } } else File(carpeta, "$id.jpg").delete()
+            anotar(perfiles.map { if (it.id == id) it.copy(nombre = ficha.nombre, imagen = if (ficha.imagen.startsWith("f:") && foto == null) it.imagen else ficha.imagen, clave = ficha.clave, cuando = ficha.cuando) else it })
+        }
+        val b = de(p); val m = b.mezclar(otra)
+        if (m.huella() != b.huella()) escribir(p, m)
+    }
+
+    // ---------- Lo que guarda la cuenta puesta ----------
+
+    fun sigue(canal: String?) = canal != null && biblioteca.todosCanales.any { it.id == canal && !it.fuera }
+    fun guardado(id: String?) = id != null && biblioteca.listas.any { it.tiene(id) }
     fun seguir(c: CanalLocal, si: Boolean) = cambiar(biblioteca.seguir(c, si))
     fun guardar(v: VideoLocal, si: Boolean) = cambiar(biblioteca.guardar(v, si))
     fun vio(v: VideoLocal) = cambiar(biblioteca.ver(v))
+    fun ponerEn(lista: String, v: VideoLocal, si: Boolean) = cambiar(biblioteca.poner(lista, v, si))
+    /** Crea una lista y devuelve su id, o null si el nombre no sirve o ya hay demasiadas. */
+    fun crearLista(nombre: String): String? {
+        val n = nombre.filter { !it.isISOControl() }.trim().take(60).ifEmpty { return null }
+        val id = "local:" + nuevoId()
+        cambiar(biblioteca.crearLista(id, n)); return id.takeIf { biblioteca.lista(it) != null }
+    }
+    fun renombrarLista(id: String, nombre: String) { val n = nombre.filter { !it.isISOControl() }.trim().take(60).ifEmpty { return }; cambiar(biblioteca.renombrarLista(id, n)) }
+    fun borrarLista(id: String) = cambiar(biblioteca.borrarLista(id))
+
+    /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. */
+    fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>) {
+        val b = de(p)
+        val ya = b.vistos.mapTo(hashSetOf()) { it.id }; val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
+        var n = canales.filter { it.id !in sigo }.fold(b) { x, c -> x.seguir(c, true) }
+        listas.forEach { l ->
+            if (n.lista(l.id) == null && l.id != LUEGO) n = n.crearLista(l.id, l.nombre, Biblioteca.despues(n.todasListas.firstOrNull { it.id == l.id }?.cuando, System.currentTimeMillis()))
+            l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
+        }
+        n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
+        if (n == b) return
+        escribir(p, n); alCambiar?.invoke(p)
+    }
 
     fun historial() = Fila("", biblioteca.vistos.map { it.aVideo() }, null)
-    fun luego() = Fila("", biblioteca.luego.map { it.aVideo() }, null)
-    fun listas(): Fila? = biblioteca.luego.firstOrNull()?.let { v ->
-        Fila("", listOf(v.aVideo().copy(id = null, title = "Ver más tarde", author = "", durationMs = 0, watched = 0, badge = biblioteca.luego.size.toString(), playlistId = LUEGO, kind = Video.Kind.PLAYLIST)), null)
+    fun esLista(id: String?) = id != null && id.startsWith("local:")
+    fun abrirLista(id: String) = Fila("", biblioteca.lista(id)?.videos.orEmpty().map { it.aVideo() }, null)
+    fun listas(): Fila? = biblioteca.listas.takeIf { it.isNotEmpty() }?.let { l ->
+        Fila("", l.map { x -> val v = x.videos
+            Video(null, x.nombre, "", "", v.firstOrNull()?.let { "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }, 0, if (v.size == 1) "1 video" else "${v.size} videos", live = false, upcoming = false, shorts = false, watched = 0, channelId = null, playlistId = x.id, kind = Video.Kind.PLAYLIST, raw = null) }, null)
     }
     fun canales() = Fila("", biblioteca.canales.map { c -> Video(null, c.nombre, "", "", c.foto, 0, null, live = false, upcoming = false, shorts = false, watched = 0, channelId = c.id, playlistId = null, kind = Video.Kind.CHANNEL, raw = null) }, null)
 

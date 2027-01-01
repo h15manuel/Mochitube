@@ -279,6 +279,9 @@ fun ReproductorTele() {
     if (hoja.isNotEmpty()) Hojas(hoja, { hoja = it })
 }
 
+/** Lo que suena, como video para guardar. */
+private fun videoDe(id: String, titulo: String, autor: String, dur: Long) = com.mochi.tube.data.VideoLocal(id, titulo, autor, dur.coerceAtLeast(0)).aVideo()
+
 private fun nombreDeParte(c: String) = when (c) {
     "intro" -> "intro"; "outro" -> "cierre"; "preview" -> "avance"; "filler" -> "relleno"; "sponsor" -> "patrocinio"
     "selfpromo" -> "autopromoción"; "interaction" -> "recordatorio"; "music_offtopic" -> "parte sin música"; else -> "parte"
@@ -348,6 +351,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
                     }
                 }, activo = ficha.subscribed)
             }
+            if (Yt.conCuenta() || Yt.local) BotonRedondo(if (Yt.local && com.mochi.tube.data.Locales.guardado(id)) com.mochi.tube.ui.AppIcons.GuardadoLleno else com.mochi.tube.ui.AppIcons.Guardar, "Guardar", { com.mochi.tube.ui.Guardar.video = videoDe(id, titulo, autor, dur) })
             if (ficha?.commentsKey != null) BotonRedondo(com.mochi.tube.ui.AppIcons.Chat, "Comentarios", onComentarios)
             ficha?.channelId?.let { c -> BotonRedondo(AppIcons.Library, "Ir al canal", { onCanal(c, ficha.author) }) }
         }

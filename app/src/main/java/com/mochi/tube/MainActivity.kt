@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity() {
         com.mochi.tube.data.Red.iniciar(applicationContext)
         enableEdgeToEdge()
         // Solo la primera vez: si Android recrea la pantalla, el enlace ya se abrió (si no, se reabría el video).
-        if (savedInstanceState == null) manejar(intent)
+        if (savedInstanceState == null) { manejar(intent); scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() } }
         setContent {
             AppTheme {
                 // Con las animaciones apagadas en el sistema (accesibilidad), la app tampoco anima.
@@ -226,8 +226,11 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Enlaces de YouTube, compartir y pedidos de las capturas ----------
 
+    private var pendiente: Intent? = null
+
     private fun manejar(i: Intent?) {
         i ?: return
+        if (!Aparato.esTele && com.mochi.tube.data.Candado.cerrado) { pendiente = i; return }
         if (Aparato.esTele && Reproductor.musica && (i.getBooleanExtra(EXTRA_MUSICA, false) || i.getBooleanExtra(EXTRA_VER, false))) { EstadoTele.oyendo = true; if (!Aparato.pantallaEncendida(this)) encenderPantalla(); return }
         if (i.getBooleanExtra(EXTRA_ADELANTE, false)) { if (Aparato.esTele && !Aparato.pantallaEncendida(this)) encenderPantalla(); return }
         if (i.getBooleanExtra(EXTRA_VER, false) && Reproductor.actual != null) { videoAbierto = true; return }
@@ -415,6 +418,7 @@ class MainActivity : ComponentActivity() {
         // Volver después de un rato trae cosas nuevas, como en YouTube.
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
+        if (fuera > 30 * 60_000L && !Reproductor.reproduciendo) scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() }
         if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }; return }
         com.mochi.tube.avisos.Avisos.entregarCola()
         if (fuera > 10 * 60_000L) EstadoShorts.renovar()
@@ -528,7 +532,7 @@ class MainActivity : ComponentActivity() {
                 guardados.SaveableStateProvider(d.toString()) {
                 when (d) {
                     is Destino.Canal -> CanalScreen(d.id, d.titulo, ::abrir) { volverDe(d) }
-                    is Destino.Lista -> ListaScreen(d.video.title, { Yt.abrirLista(d.video) }, ::abrir) { volverDe(d) }
+                    is Destino.Lista -> ListaScreen(d.video.title, { Yt.abrirLista(d.video) }, ::abrir, local = d.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) }) { volverDe(d) }
                     Destino.Historial -> ListaScreen("Historial", { Yt.historial() }, ::abrir) { volverDe(d) }
                     Destino.Avisos -> ListaScreen("Tus avisos", { com.mochi.tube.avisos.Avisos.fila() }, ::abrir, vacio = "Aquí quedan los últimos videos que te avisé.") { volverDe(d) }
                     Destino.Ajustes -> AjustesScreen({ apilar(Destino.Seccion(it)) }) { volverDe(d) }
@@ -652,7 +656,12 @@ class MainActivity : ComponentActivity() {
         }
         // Menú de toque largo en un video (Reproducir a continuación, Ver más tarde, Compartir, canal).
         MenuVideo(onOpen = ::abrir, onCanal = { id, n -> apilar(Destino.Canal(id, n)); videoAbierto = false })
-        com.mochi.tube.ui.MochiTemaCelular { com.mochi.tube.ui.HojaCuentas { vincular = true } }
+        com.mochi.tube.ui.MochiTemaCelular { 
+            com.mochi.tube.ui.HojasDeListas { (pila.lastOrNull() as? Destino.Lista)?.takeIf { com.mochi.tube.data.Locales.esLista(it.video.playlistId) }?.let { volverDe(it) } }
+            com.mochi.tube.ui.VentanaCuentas({ vincular = true }) { moveTaskToBack(true) }
+        }
+        // Lo que se tocó afuera (un enlace, un aviso) espera a que se escriba la clave.
+        LaunchedEffect(com.mochi.tube.data.Candado.cerrado) { if (!com.mochi.tube.data.Candado.cerrado) pendiente?.let { pendiente = null; manejar(it) } }
         if (vincular) VincularDialog(
             onListo = {
                 vincular = false

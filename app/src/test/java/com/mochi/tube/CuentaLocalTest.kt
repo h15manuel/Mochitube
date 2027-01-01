@@ -29,9 +29,51 @@ class CuentaLocalTest {
         assertEquals(1, Biblioteca().guardar(v("a"), true).guardar(v("a"), true).luego.size); assertTrue(Biblioteca().guardar(v("a"), true).guardar(v("a"), false).luego.isEmpty())
     }
 
+    private val uc = "UC" + "a".repeat(22)
+    private fun id(n: Int) = "video%06d".format(n)
+
     @Test fun seGuardaYSeLeeIgual() {
-        val b = Biblioteca().ver(v("a", ms = 5)).seguir(CanalLocal("UC1", "Ñandú", "https://x/y"), true).guardar(v("b"), true)
-        assertEquals(b, Biblioteca.leer(JSONObject(b.aJson().toString()))); assertEquals(Biblioteca(), Biblioteca.leer(JSONObject()))
+        val b = Biblioteca().ver(v(id(1), ms = 5)).seguir(CanalLocal(uc, "Ñandú", "https://yt3.ggpht.com/y"), true).guardar(v(id(2)), true).crearLista("local:x", "Cocina").poner("local:x", v(id(3)), true)
+        assertEquals(b.huella(), Biblioteca.leer(JSONObject(b.aJson().toString())).huella()); assertEquals(b, Biblioteca.leer(JSONObject(b.aJson().toString()))); assertEquals(Biblioteca(), Biblioteca.leer(JSONObject()))
+    }
+
+    @Test fun loGuardadoAntesSigueEnSuOrden() {
+        fun x(n: Int) = """{"id":"${id(n)}","t":"T$n","a":"A","d":100000,"m":5}"""
+        val b = Biblioteca.leer(JSONObject("""{"vistos":[${x(1)},${x(2)}],"luego":[${x(3)},${x(4)}],"canales":[{"id":"$uc","n":"C","f":""}]}"""))
+        assertEquals(listOf(id(1), id(2)), b.vistos.sortedByDescending { it.cuando }.map { it.id }); assertEquals(listOf(id(3), id(4)), b.luego.map { it.id }); assertEquals(1, b.canales.size)
+        assertEquals(id(1), b.ver(v(id(1))).vistos.first().id)
+    }
+
+    @Test fun dosCopiasTerminanIguales() {
+        val base = Biblioteca().ver(v(id(1)), 100).guardar(v(id(2)), true, 100).crearLista("local:x", "Cocina", 100).poner("local:x", v(id(3)), true, 100).seguir(CanalLocal(uc, "C", null), true, 100)
+        val ahora = System.currentTimeMillis()
+        val celular = base.ver(v(id(1), ms = 9), ahora).poner("local:x", v(id(4)), true, ahora).guardar(v(id(2)), false, ahora)
+        val tele = base.ver(v(id(5)), ahora + 5).renombrarLista("local:x", "Recetas", ahora + 5).seguir(CanalLocal(uc, "C", null), false, ahora + 5)
+        val a = celular.mezclar(tele); val b = tele.mezclar(celular)
+        assertEquals(a.huella(), b.huella()); assertEquals(a.huella(), a.mezclar(b).huella())
+        assertEquals(listOf(id(5), id(1)), a.vistos.map { it.id }); assertEquals(9L, a.vistos.last().ms)
+        assertTrue(a.luego.isEmpty()); assertTrue(a.canales.isEmpty())
+        assertEquals("Recetas", a.lista("local:x")!!.nombre); assertEquals(listOf(id(3), id(4)), a.lista("local:x")!!.videos.map { it.id })
+    }
+
+    @Test fun loBorradoNoVuelveYUnRelojAdelantadoNoManda() {
+        val ahora = System.currentTimeMillis()
+        val b = Biblioteca().crearLista("local:x", "L", ahora).poner("local:x", v(id(1)), true, ahora)
+        assertTrue(b.borrarLista("local:x", ahora + 1).mezclar(b).listas.isEmpty()); assertTrue(b.mezclar(b.borrarLista("local:x", ahora + 1)).listas.isEmpty())
+        val adelantado = b.poner("local:x", v(id(2)), true, ahora + 3600_000)
+        assertTrue(adelantado.mezclar(adelantado.poner("local:x", v(id(2)), false, ahora)).lista("local:x")!!.videos.none { it.id == id(2) })
+    }
+
+    @Test fun loRaroDelOtroAparatoSeSalta() {
+        val b = Biblioteca.leer(JSONObject("""{"vistos":[{"id":"../../x","t":"a","c":1},{"id":"${id(1)}","t":"ok","c":99999999999999,"m":-5}],"canales":[{"id":"malo","n":"x"},{"id":"$uc","n":"C","f":"http://192.168.1.1/x","c":1}],"listas":[{"id":"../x","n":"L","c":1}]}"""))
+        assertEquals(listOf(id(1)), b.vistos.map { it.id }); assertEquals(0L, b.vistos[0].ms); assertTrue(b.vistos[0].cuando < System.currentTimeMillis() + 25 * 3600_000L)
+        assertEquals(1, b.canales.size); assertNull(b.canales[0].foto); assertTrue(b.todasListas.isEmpty())
+    }
+
+    @Test fun laClaveDeCuatroNumeros() {
+        val g = com.mochi.tube.data.Clave.guardar("0427"); val k = com.mochi.tube.data.Clave
+        assertTrue(k.bienFormada(g)); assertTrue(k.es("0427", g)); assertTrue(!k.es("4270", g)); assertTrue("0427" !in g); assertTrue(!k.es("0427", "")); assertTrue(!k.valida("12a4") && !k.valida("123") && k.valida("0000"))
+        assertEquals(0L, k.espera(4)); assertEquals(30_000L, k.espera(5)); assertEquals(60_000L, k.espera(6)); assertEquals(k.espera(11), k.espera(99))
     }
 
     @Test fun loMasNuevoPrimero() {

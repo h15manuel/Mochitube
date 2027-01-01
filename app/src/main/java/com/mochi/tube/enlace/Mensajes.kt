@@ -20,6 +20,8 @@ sealed interface Orden {
     data class Buscar(val texto: String) : Orden
     /** El temporizador para dormir viaja con el video: -1 al terminar, 0 apagado, o segundos. Lo cumple la tele sola. */
     data class Dormir(val seg: Int) : Orden
+    /** Una cuenta local compartida: [paso] «unir» la primera vez, «datos» para ponerse al día (ver [Sincro]). Va sola, en su propia conexión. */
+    data class Cuenta(val paso: String, val grupo: String, val huella: String, val numero: String, val nombre: String, val imagen: String) : Orden
     data object Cerrar : Orden
     /** «Sigo aquí»: mantiene viva la conexión. */
     data object Hola : Orden
@@ -65,6 +67,7 @@ object Mensajes {
         is Orden.Agregar -> video(o.video).put("c", "agregar")
         is Orden.Buscar -> JSONObject().put("c", "buscar").put("texto", o.texto)
         is Orden.Dormir -> JSONObject().put("c", "dormir").put("seg", o.seg)
+        is Orden.Cuenta -> JSONObject().put("c", "cuenta").put("p", o.paso).put("g", o.grupo).put("h", o.huella).put("num", o.numero).put("n", limpio(o.nombre, 24)).put("i", o.imagen)
         Orden.Cerrar -> JSONObject().put("c", "cerrar")
         Orden.Hola -> JSONObject().put("c", "hola")
         Orden.Chao -> JSONObject().put("c", "chao")
@@ -88,6 +91,12 @@ object Mensajes {
             "agregar" -> Orden.Agregar(leerVideo(j))
             "buscar" -> Orden.Buscar(limpio(j.optString("texto"), 100).ifEmpty { throw MensajeRaro("texto") })
             "dormir" -> Orden.Dormir(j.getInt("seg").coerceIn(-1, 6 * 3600))
+            "cuenta" -> {
+                val p = j.optString("p").takeIf { it == "unir" || it == "datos" } ?: throw MensajeRaro("paso")
+                val g = j.optString("g").takeIf { it.isEmpty() && p == "unir" || Regex("[0-9a-f-]{36}").matches(it) } ?: throw MensajeRaro("grupo")
+                val num = j.optString("num").takeIf { p == "datos" || Regex("[0-9]{6}").matches(it) } ?: throw MensajeRaro("número")
+                Orden.Cuenta(p, g, j.optString("h").take(120), num.take(6), limpio(j.optString("n"), 24).ifEmpty { if (p == "unir") throw MensajeRaro("nombre") else "" }, j.optString("i").takeIf(com.mochi.tube.ui.Dibujos::bienFormada).orEmpty())
+            }
             "cerrar" -> Orden.Cerrar
             "hola" -> Orden.Hola
             "chao" -> Orden.Chao

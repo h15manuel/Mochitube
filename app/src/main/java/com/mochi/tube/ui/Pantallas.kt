@@ -96,7 +96,7 @@ fun AvatarCuenta(onClick: () -> Unit, tam: Dp = 44.dp) {
         contentAlignment = Alignment.Center,
     ) {
         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 200)
-        else if (Yt.local && com.mochi.tube.data.Locales.perfiles.size > 1) Text(com.mochi.tube.data.Locales.actual.nombre.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        else if (Yt.local && com.mochi.tube.data.Locales.perfiles.size > 1) ImagenCuenta(com.mochi.tube.data.Locales.actual, Modifier.fillMaxSize())
         else Icon(AppIcons.User, null, Modifier.size(tam * 0.45f), tint = Pal.Muted)
     }
 }
@@ -841,10 +841,11 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                 Row(Modifier.weight(1f).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
                         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 240)
+                        else if (local != null) ImagenCuenta(local, Modifier.fillMaxSize())
                         else Icon(AppIcons.User, null, Modifier.size(34.dp), tint = Pal.Muted)
                     }
                     Column(Modifier.padding(start = 16.dp)) {
-                        Text(if (local != null) "SOLO EN ESTE CELULAR" else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                        Text(if (local != null) (if (local.con.isEmpty()) "SOLO EN ESTE CELULAR" else "EN TUS APARATOS") else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
                         Text(c?.nombre ?: local?.nombre ?: "Cargando…", fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.04).em, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         val desde = remember { java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date(Ajustes.desde)) }
@@ -916,10 +917,12 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 }
 
 @Composable
-fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen acá.", onBack: () -> Unit) {
-    val pagina = remember(titulo) { Pagina(pedir = pedir) }
+fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen acá.", local: String? = null, onBack: () -> Unit) {
+    // Una lista de la cuenta local cambia aquí mismo.
+    val suya = local?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }
+    val pagina = remember(titulo, suya) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BarraVolver(titulo, onBack)
+        BarraVolver(suya?.nombre ?: titulo, onBack, if (local != null && local != com.mochi.tube.data.Locales.LUEGO) ({ Guardar.lista = local }) else null)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).
         FeedVertical(pagina, { v -> com.mochi.tube.data.Cola.poner(titulo, pagina.items.toList()); onOpen(v) },
             vacio = { EmptyNote("Esta lista está vacía", vacio) }, modifier = Modifier.weight(1f), estilo = 1)
@@ -928,11 +931,12 @@ fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> U
 
 /** Botón atrás redondo de Mochy y el título grande al lado. */
 @Composable
-fun BarraVolver(titulo: String, onBack: () -> Unit) {
+fun BarraVolver(titulo: String, onBack: () -> Unit, onMas: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BotonAtras(onBack)
         Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 14.dp))
+            modifier = Modifier.padding(start = 14.dp).weight(1f))
+        if (onMas != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Pal.CardStrong).clickable(onClickLabel = "Opciones de la lista", onClick = onMas), contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.More, "Opciones", Modifier.size(20.dp)) }
     }
 }
 

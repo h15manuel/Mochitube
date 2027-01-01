@@ -3,6 +3,7 @@ package com.mochi.tube
 import com.mochi.tube.enlace.Canal
 import com.mochi.tube.enlace.EnCola
 import com.mochi.tube.enlace.EstadoRemoto
+import com.mochi.tube.enlace.MensajeRaro
 import com.mochi.tube.enlace.Mensajes
 import com.mochi.tube.enlace.NoEsQuienDice
 import com.mochi.tube.enlace.Orden
@@ -103,5 +104,15 @@ class EnlaceTest {
     @Test fun laColaMasLargaCabeEnUnMensaje() {
         val larga = List(Mensajes.MAX_COLA) { EnCola("dQw4w9WgXcQ", "進".repeat(200), "撃".repeat(200)) }
         assertTrue(Mensajes.escribir(Orden.Abrir(pedido, "dQw4w9WgXcQ", 0, false, true, larga)).size <= Canal.MAX_CHICO)
+    }
+
+    @Test fun laCuentaViajaConSusDatosRevisados() {
+        val o = Orden.Cuenta("unir", "", "", "042715", "Familia", "d:3:5")
+        assertEquals(o, Mensajes.orden(Mensajes.escribir(o)))
+        val g = "0".repeat(8) + "-0000-4000-8000-" + "0".repeat(12)
+        assertEquals(Orden.Cuenta("datos", g, "h", "", "", ""), Mensajes.orden(Mensajes.escribir(Orden.Cuenta("datos", g, "h", "", "", ""))))
+        for (malo in listOf("""{"c":"cuenta","p":"datos","g":""}""", """{"c":"cuenta","p":"otra"}""", """{"c":"cuenta","p":"unir","num":"12","n":"x"}""", """{"c":"cuenta","p":"unir","num":"123456","n":""}"""))
+            assertTrue(malo, runCatching { Mensajes.orden(malo.toByteArray()) }.exceptionOrNull() is MensajeRaro)
+        assertEquals("", (Mensajes.orden("""{"c":"cuenta","p":"unir","num":"123456","n":"x","i":"http://malo"}""".toByteArray()) as Orden.Cuenta).imagen)
     }
 }
