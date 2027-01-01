@@ -74,6 +74,8 @@ class EnlacesTest {
     @Test fun lineaSinRepetidos() {
         assertEquals("Lofi Girl · 12K watching", Enlaces.lineaInfo("Lofi Girl • 12K watching", "Lofi Girl · 12K watching"))
         assertEquals("Canal · 1 M de vistas · hace 2 días", Enlaces.lineaInfo("Canal", "1 M de vistas · hace 2 días"))
+        assertEquals("Erispheria · 8,8 K vistas", Enlaces.lineaInfo("Erispheria", "@Erispheria · 8,8 K vistas")); assertEquals("@solo", Enlaces.lineaInfo("", "@solo"))
+        assertEquals("E · 10 K vistas · hace 2 horas", Enlaces.lineaInfo("E", "10 K vistas · Transmitido hace 2 horas"))
         assertEquals("", Enlaces.lineaInfo("", null))
     }
 

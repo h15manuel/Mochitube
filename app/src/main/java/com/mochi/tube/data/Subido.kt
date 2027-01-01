@@ -44,6 +44,12 @@ object Subido {
         return if (m.vivo) (if (reciente) "En vivo desde las $hora" else "En vivo desde el $dia, $hora") else if (reciente) "Subido a las $hora" else "$dia, $hora"
     }
 
+    /** Lo que se muestra en el reproductor. null mientras se pregunta; vacío si no se supo. [ficha]: la fecha que trae YouTube, sin hora y en el idioma del aparato. */
+    suspend fun paraMostrar(id: String, ficha: () -> String?): String {
+        for (i in 0 until 2) { de(id)?.let { return texto(it) }; if (i == 0) kotlinx.coroutines.delay(2_000) }
+        return ficha()?.takeIf { it.isNotBlank() && Locale.getDefault().language == "es" }.orEmpty()
+    }
+
     private fun preguntar(id: String): String {
         val cliente = JSONObject().put("clientName", "MWEB").put("clientVersion", "2.20261215.01.00").put("hl", "es").put("gl", Locale.getDefault().country.ifEmpty { "US" })
         val c = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false&fields=microformat").openConnection() as HttpURLConnection

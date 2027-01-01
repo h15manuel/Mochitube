@@ -319,8 +319,8 @@ fun CuerpoVideo(
                             letterSpacing = (-0.04).em, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Reproductor.calidadActual?.takeIf { it.isNotBlank() }?.let { Insignia(it); Spacer(Modifier.width(8.dp)) }
-                            val subido by androidx.compose.runtime.produceState<String?>(null, a.videoId) { value = null; value = com.mochi.tube.data.Subido.de(a.videoId)?.let { com.mochi.tube.data.Subido.texto(it) } }
-                            val linea = listOfNotNull(f?.views, subido ?: f?.date).filter { it.isNotBlank() }.joinToString(" · ")
+                            val subido by androidx.compose.runtime.produceState<String?>(null, a.videoId) { value = null; value = com.mochi.tube.data.Subido.paraMostrar(a.videoId) { Sesion.ficha?.date } }
+                            val linea = listOfNotNull(f?.views, subido).filter { it.isNotBlank() }.joinToString(" · ")
                             if (linea.isNotBlank()) Text(linea, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }

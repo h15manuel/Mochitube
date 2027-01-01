@@ -133,10 +133,10 @@ fun AjustesScreen(onSeccion: (SeccionAjustes) -> Unit, onBack: () -> Unit) {
             return@PaginaMochy
         }
         GrupoAjustes("Recomendaciones") {
-            if (!Ajustes.sponsorBlock) Recomendado(AppIcons.Escudo, "Saltar patrocinios solo con SponsorBlock", "ajustes/sponsorblock") { onSeccion(SeccionAjustes.SPONSORBLOCK) }
-            else Recomendado(AppIcons.Grilla, "Cambiar el estilo de Inicio", "ajustes/personalización") { onSeccion(SeccionAjustes.PERSONALIZAR) }
+            if (!Ajustes.sponsorBlock) Recomendado(AppIcons.Escudo, "Saltar patrocinios solo con SponsorBlock", "En SponsorBlock") { onSeccion(SeccionAjustes.SPONSORBLOCK) }
+            else Recomendado(AppIcons.Grilla, "Cambiar el estilo de Inicio", "En Personalización") { onSeccion(SeccionAjustes.PERSONALIZAR) }
             Divisor(Modifier.padding(horizontal = 22.dp))
-            Recomendado(AppIcons.Calidad, "Elegir una calidad aparte para datos móviles", "ajustes/reproducción") { onSeccion(SeccionAjustes.REPRODUCCION) }
+            Recomendado(AppIcons.Calidad, "Elegir una calidad aparte para datos móviles", "En Reproducción") { onSeccion(SeccionAjustes.REPRODUCCION) }
         }
         SeccionAjustes.entries.groupBy { it.grupo }.forEach { (grupo, suyas) ->
             Rotulo(grupo)

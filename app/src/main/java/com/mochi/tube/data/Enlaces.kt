@@ -98,14 +98,17 @@ object Enlaces {
         return lista
     }
 
+    /** «Transmitido hace 2 h», «Se transmitió en vivo hace 2 h»: no cabía y se perdía justo el cuándo. */
+    private val CUANDO = Regex("^(Transmitido|Emitido|Se transmitió en vivo|Emitió en directo) hace ", RegexOption.IGNORE_CASE)
+
     /**
      * Línea «canal · vistas · fecha» sin repetidos: el motor a veces mete las vistas dentro del autor
      * («Lofi Girl • 12K watching») y la info vuelve a traer lo mismo.
      */
     fun lineaInfo(vararg partes: String?): String {
         val vistos = mutableListOf<String>()
-        partes.filterNotNull().flatMap { it.split("•", "·") }.map { it.trim() }.filter { it.isNotEmpty() }.forEach { p ->
-            if (vistos.none { it.equals(p, ignoreCase = true) }) vistos += p
+        partes.filterNotNull().flatMap { it.split("•", "·") }.map { CUANDO.replaceFirst(it.trim(), "hace ") }.filter { it.isNotEmpty() }.forEach { p ->
+            if (vistos.none { it.equals(p, ignoreCase = true) } && (vistos.isEmpty() || !p.startsWith("@"))) vistos += p // el @usuario repite al nombre
         }
         return vistos.joinToString(" · ")
     }

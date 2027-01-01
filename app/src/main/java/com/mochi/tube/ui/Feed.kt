@@ -166,7 +166,7 @@ private fun ListaFeed(
     ) {
         cabecera()
         when {
-            pagina.items.isEmpty() && (pagina.cargando || !pagina.listo) -> item { Cargando() }
+            pagina.items.isEmpty() && (pagina.cargando || !pagina.listo) -> item { Siluetas(estilo) }
             // Sin internet no es «no hay videos»: se avisa y se puede reintentar.
             pagina.items.isEmpty() && pagina.error -> item { SinConexion({ alcance.launch { pagina.primera(true) } }) }
             pagina.items.isEmpty() -> item { vacio() }
