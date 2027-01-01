@@ -528,7 +528,7 @@ class MainActivity : ComponentActivity() {
                 guardados.SaveableStateProvider(d.toString()) {
                 when (d) {
                     is Destino.Canal -> CanalScreen(d.id, d.titulo, ::abrir) { volverDe(d) }
-                    is Destino.Lista -> ListaScreen(d.video.title, { d.video.raw?.let { Yt.abrirGrupo(it) } }, ::abrir) { volverDe(d) }
+                    is Destino.Lista -> ListaScreen(d.video.title, { Yt.abrirLista(d.video) }, ::abrir) { volverDe(d) }
                     Destino.Historial -> ListaScreen("Historial", { Yt.historial() }, ::abrir) { volverDe(d) }
                     Destino.Avisos -> ListaScreen("Tus avisos", { com.mochi.tube.avisos.Avisos.fila() }, ::abrir, vacio = "Aquí quedan los últimos videos que te avisé.") { volverDe(d) }
                     Destino.Ajustes -> AjustesScreen({ apilar(Destino.Seccion(it)) }) { volverDe(d) }
@@ -652,6 +652,7 @@ class MainActivity : ComponentActivity() {
         }
         // Menú de toque largo en un video (Reproducir a continuación, Ver más tarde, Compartir, canal).
         MenuVideo(onOpen = ::abrir, onCanal = { id, n -> apilar(Destino.Canal(id, n)); videoAbierto = false })
+        com.mochi.tube.ui.MochiTemaCelular { com.mochi.tube.ui.HojaCuentas { vincular = true } }
         if (vincular) VincularDialog(
             onListo = {
                 vincular = false

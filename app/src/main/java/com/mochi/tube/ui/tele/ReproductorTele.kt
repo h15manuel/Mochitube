@@ -255,7 +255,7 @@ fun ReproductorTele() {
         if (controles || barraHasta != 0L || destino != null) Controles(
             titulo = Sesion.ficha?.title ?: actual.title, autor = Sesion.ficha?.author ?: actual.author, soloBarra = !controles,
             filas = filas, enFilas = enFilas, onEnFilas = { enFilas = it }, pos = destino ?: pos, dur = dur, vivo = vivo, adelantando = destino != null,
-            botonPausa = botonPausa, botonOpciones = botonOpciones, onAdelantar = ::adelantar, onOpciones = { hoja = "opciones" },
+            botonPausa = botonPausa, botonOpciones = botonOpciones, onAdelantar = ::adelantar, onOpciones = { hoja = "opciones" }, onComentarios = { hoja = "comentarios" },
             onCanal = { id, n -> salir(); EstadoTele.entrar(PaginaTele.Canal(id, n)) },
         )
 
@@ -290,7 +290,7 @@ internal fun tiempo(ms: Long): String {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Controles(
     titulo: String, autor: String, soloBarra: Boolean, filas: List<FilaTele>, enFilas: Boolean, onEnFilas: (Boolean) -> Unit, pos: Long, dur: Long, vivo: Boolean, adelantando: Boolean,
-    botonPausa: FocusRequester, botonOpciones: FocusRequester, onAdelantar: (Int) -> Unit, onOpciones: () -> Unit, onCanal: (String, String) -> Unit,
+    botonPausa: FocusRequester, botonOpciones: FocusRequester, onAdelantar: (Int) -> Unit, onOpciones: () -> Unit, onComentarios: () -> Unit, onCanal: (String, String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -299,7 +299,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
     val ficha = Sesion.ficha
     if (!soloBarra && !enFilas) Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Pal.Velo, Color.Transparent))).padding(start = Margen, end = Margen, top = 20.dp, bottom = 24.dp)) {
         Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(autor.ifBlank { null }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
+        val subido by androidx.compose.runtime.produceState<String?>(null, id) { value = null; value = com.mochi.tube.data.Subido.de(id)?.let { com.mochi.tube.data.Subido.texto(it) } }
+        Text(listOfNotNull(autor.ifBlank { null }, subido ?: ficha?.date?.takeIf { it.isNotBlank() }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
     }
     Column(
         Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Sombra).padding(top = 64.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
@@ -334,14 +335,18 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
                         else toast(ctx, "No pude guardarlo. Prueba de nuevo")
                     }
                 }, activo = megusta)
+            }
+            // Seguir un canal también se puede sin usuario: queda guardado en esta tele.
+            if ((Yt.conCuenta() || Yt.local) && ficha != null) {
                 val canal = ficha.channelId
                 if (canal != null) BotonRedondo(if (ficha.subscribed) AppIcons.Check else AppIcons.Plus, if (ficha.subscribed) "Suscrito" else "Suscribirme", {
                     scope.launch {
-                        if (intentar { Yt.suscribir(canal, !ficha.subscribed) }.isSuccess) Sesion.cambiarFicha(id) { it.copy(subscribed = !ficha.subscribed) }
+                        if (intentar { Yt.suscribir(canal, !ficha.subscribed, ficha.author, ficha.authorImage); if (Yt.local) com.mochi.tube.ui.EstadoSubs.limpiar() }.isSuccess) Sesion.cambiarFicha(id) { it.copy(subscribed = !ficha.subscribed) }
                         else toast(ctx, "No pude guardarlo. Prueba de nuevo")
                     }
                 }, activo = ficha.subscribed)
             }
+            if (ficha?.commentsKey != null) BotonRedondo(com.mochi.tube.ui.AppIcons.Chat, "Comentarios", onComentarios)
             ficha?.channelId?.let { c -> BotonRedondo(AppIcons.Library, "Ir al canal", { onCanal(c, ficha.author) }) }
         }
         if (filas.isNotEmpty()) FilasDelVideo(filas, enFilas, onEnFilas)
@@ -378,11 +383,50 @@ private fun FilasDelVideo(filas: List<FilaTele>, abiertas: Boolean, onAbiertas: 
     }
 }
 
+/** Los comentarios del video, para leer: con ↑ ↓ se recorren y OK muestra entero uno largo. Escribir se hace en el celular. */
+@Composable
+private fun ComentariosTele(id: String, clave: String, onCerrar: () -> Unit) {
+    val c = com.mochi.tube.ui.ComentariosGuardados
+    val scope = rememberCoroutineScope()
+    val lista = remember { LazyListState() }
+    LaunchedEffect(id) { c.primera(id, clave) }
+    LaunchedEffect(lista) {
+        androidx.compose.runtime.snapshotFlow { lista.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } }.collect { if (it && c.siguiente != null && !c.cargando) c.mas() }
+    }
+    com.mochi.diseno.Hoja(onDismissRequest = onCerrar, compacta = false, title = { Text("Comentarios") }, text = {
+        LazyColumn(Modifier.fillMaxWidth().height(330.dp), lista, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(c.items, key = { _, k -> k.id }) { _, k ->
+                var entero by remember { mutableStateOf(false) }
+                com.mochi.diseno.FocoSurface({ entero = !entero }, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
+                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.mochi.tube.ui.RedImagen(k.foto, Modifier.size(32.dp).clip(Forma.Completa), anchoMax = 120)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(listOfNotNull(k.autor, k.fecha, k.likes?.let { "$it me gusta" }).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(k.texto, fontSize = Letra.Texto, maxLines = if (entero) 40 else 4, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            when {
+                c.cargando -> item { Text("Cargando…", color = Pal.Muted, fontSize = Letra.Texto) }
+                c.fallo -> item { GhostButton("No cargaron. Reintentar", AppIcons.Refresh, onClick = { scope.launch { if (c.items.isEmpty()) { c.empezado = false; c.primera(id, clave) } else c.mas() } }) }
+                c.items.isEmpty() -> item { Text("Todavía no hay comentarios", color = Pal.Muted, fontSize = Letra.Texto) }
+            }
+        }
+    }, confirmButton = { com.mochi.diseno.BotonTexto(onClick = onCerrar) { Text("Cerrar") } })
+}
+
 /** Las hojas del reproductor: opciones (y cada una de ellas) y capítulos. */
 @Composable
 private fun Hojas(cual: String, ir: (String) -> Unit) {
     val r = Reproductor
     val p = r.player ?: return ir("")
+    if (cual == "comentarios") {
+        val id = r.actual?.videoId; val clave = Sesion.ficha?.commentsKey
+        if (id == null || clave == null) return ir("")
+        ComentariosTele(id, clave) { ir("") }
+        return
+    }
     if (cual == "capitulos") {
         val ahora = r.capitulos.lastOrNull { it.ms <= p.currentPosition }
         HojaMenu("Capítulos", r.capitulos.map { c -> Accion(c.titulo.ifBlank { tiempo(c.ms) }, elegida = c == ahora, detalle = tiempo(c.ms)) { p.seekTo(c.ms); ir("") } }) { ir("") }

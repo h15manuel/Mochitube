@@ -261,22 +261,22 @@ private fun Cuenta(onVincular: () -> Unit) {
                 else Icon(AppIcons.User, null, Modifier.size(32.dp), tint = Pal.Muted)
             }
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                Text("CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
-                Text(c?.nombre ?: "Sin cuenta", fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(c?.email ?: "Vincúlala para ver tu Inicio, suscripciones e historial", color = Pal.Muted, fontSize = 12.5.sp)
+                Text(if (Yt.local) "SOLO EN ESTE CELULAR" else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                Text(c?.nombre ?: if (Yt.local) com.mochi.tube.data.Locales.actual.nombre else "Cargando…", fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(c?.email ?: "Vincula tu cuenta de YouTube para comentar y dar me gusta", color = Pal.Muted, fontSize = 12.5.sp)
             }
         }
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { GhostButton("Cambiar de cuenta", AppIcons.User, { Cuentas.abierta = true }) }
         Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             if (c == null) PrimaryButton("Vincular cuenta", AppIcons.User, onVincular)
             else GhostButton("Salir de la cuenta", null, {
                 scope.launch {
-                    Yt.salir(); EstadoBiblio.cargar(true); EstadoSubs.canales = emptyList()
-                    EstadoInicio.cargar(true); toast(ctx, "Saliste de tu cuenta")
+                    Yt.salir(); toast(ctx, "Saliste de tu cuenta"); Cuentas.recargar()
                 }
             })
         }
     }
-    Nota("La cuenta se vincula con un código en yt.be/activate, igual que en SmartTube. Mochi Tube nunca ve tu contraseña y la sesión queda guardada solo en este teléfono.")
+    Nota("La cuenta se vincula con un código en yt.be/activate, igual que en SmartTube. Mochi Tube nunca ve tu contraseña y la sesión queda guardada solo en este teléfono. Una cuenta sin usuario guarda tu historial, tus canales y tus videos para después solo aquí.")
 }
 
 // ---------- Reproducción

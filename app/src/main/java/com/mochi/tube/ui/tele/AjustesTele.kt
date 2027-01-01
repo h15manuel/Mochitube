@@ -215,12 +215,14 @@ private fun Cuenta() {
     val scope = rememberCoroutineScope()
     var salir by remember { mutableStateOf(false) }
     Bloque {
+        FilaValor("Cambiar de cuenta", "Con tu usuario de YouTube o con una que vive solo en esta tele", EstadoBiblio.cuenta?.nombre ?: if (Yt.local) com.mochi.tube.data.Locales.actual.nombre else null) { com.mochi.tube.ui.Cuentas.abierta = true }
+        Raya()
         if (Yt.conCuenta()) FilaValor("Salir de tu cuenta", "Estás con ${EstadoBiblio.cuenta?.nombre ?: "tu cuenta"}") { salir = true }
         else FilaValor("Entrar con tu cuenta de YouTube", "Con un código, sin escribir tu contraseña en la tele") { EstadoTele.entrar(PaginaTele.Cuenta) }
     }
     if (salir) HojaConfirmar("¿Salir de tu cuenta?", "Tus listas e historial siguen en YouTube.", "Salir", { salir = false }) {
         salir = false
-        scope.launch { intentar { Yt.salir() }; EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas"); EstadoBiblio.cargar(true); EstadoInicio.cargar(true) }
+        scope.launch { intentar { Yt.salir() }; com.mochi.tube.ui.Cuentas.recargar() }
     }
 }
 

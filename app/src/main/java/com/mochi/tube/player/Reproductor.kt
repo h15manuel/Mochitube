@@ -940,7 +940,9 @@ object Reproductor {
         // Los Shorts que pasas de largo no cuentan: YouTube los tomaría como que te interesan.
         if (p.repeatMode == Player.REPEAT_MODE_ONE && visto < 3_000) return
         val seg = visto / 1000f
-        scope.launch { runCatching { Yt.guardarPosicion(id, seg) } }
+        val a = actual?.takeIf { it.videoId == id && !esShort }
+        val local = a?.let { com.mochi.tube.data.VideoLocal(id, it.title, it.author, p.duration, visto) }
+        scope.launch { runCatching { Yt.guardarPosicion(id, seg, local) } }
     }
 
     /** Conecta con el servicio: así el aviso con controles aparece y sigue sonando fuera de la app. */

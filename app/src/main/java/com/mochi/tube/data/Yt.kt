@@ -87,27 +87,31 @@ object Yt {
 
     fun init(context: Context) {
         app = context.applicationContext
+        prefs = app.getSharedPreferences("cuenta", Context.MODE_PRIVATE)
+        habia = prefs.getBoolean("habia", false)
         // Primera línea antes de usar el motor: guarda la cuenta y el idioma (lo hace igual SmartTube al arrancar).
         GlobalPreferences.instance(app)
         // La cuenta se carga en segundo plano: mirarla unos segundos y avisar a las pantallas cuando aparece.
         Thread {
             repeat(30) {
-                if (runCatching { sm.signInService.selectedAccount }.getOrNull() != null) { revisarCuenta(); return@Thread }
+                if (runCatching { sm.signInService.selectedAccount }.getOrNull() != null) { leida = true; revisarCuenta(); return@Thread }
                 Thread.sleep(500)
             }
-            revisarCuenta()
+            leida = true; revisarCuenta()
         }.apply { isDaemon = true; name = "mochi-cuenta" }.start()
     }
 
     // ---------- Listas ----------
 
-    suspend fun inicio(): List<Fila> = io { sm.contentService.home.orEmpty().mapNotNull { it.toFila() } }
+    suspend fun inicio(): List<Fila> = (if (local) Locales.paraTi() else null).let { mio -> listOfNotNull(mio) + inicioDeYoutube() }
 
-    suspend fun suscripciones(): Fila? = io { sm.contentService.subscriptions?.toFila() }
+    private suspend fun inicioDeYoutube(): List<Fila> = io { sm.contentService.home.orEmpty().mapNotNull { it.toFila() } }
 
-    suspend fun canalesSuscritos(): Fila? = io { sm.contentService.subscribedChannels?.toFila() }
+    suspend fun suscripciones(): Fila? = if (local) Locales.novedades() else io { sm.contentService.subscriptions?.toFila() }
 
-    suspend fun historial(): Fila? = io { sm.contentService.history?.toFila() }
+    suspend fun canalesSuscritos(): Fila? = if (local) Locales.canales() else io { sm.contentService.subscribedChannels?.toFila() }
+
+    suspend fun historial(): Fila? = if (local) Locales.historial() else io { sm.contentService.history?.toFila() }
 
     /** [info]: «234 vistas • hace 17 minutos», en el idioma de la cuenta. */
     data class Novedad(val id: String, val titulo: String, val mini: String?, val info: String)
@@ -122,7 +126,7 @@ object Yt {
     /** Si en YouTube dejaste ese canal en «Ninguna». Null si no viene el dato. */
     fun campanitaApagada(f: Ficha): Boolean? = runCatching { Puente.campanitaApagada(f.raw?.notificationStates) }.getOrNull()
 
-    suspend fun listas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
+    suspend fun listas(): Fila? = if (local) Locales.listas() else io { sm.contentService.playlistsObserve.primero()?.toFila() }
 
     suspend fun tendencias(): List<Fila> = io { sm.contentService.trendingObserve.primero().orEmpty().mapNotNull { it.toFila() } }
 
@@ -171,12 +175,15 @@ object Yt {
     /** Contenido de un elemento que no es video (lista o canal). */
     suspend fun abrirGrupo(item: MediaItem): Fila? = io { sm.contentService.getGroup(item)?.toFila() }
 
+    /** Una lista o un canal sin id: lo del motor, o «Ver más tarde» de una cuenta local. */
+    suspend fun abrirLista(v: Video): Fila? = if (v.playlistId == Locales.LUEGO) Locales.luego() else v.raw?.let { abrirGrupo(it) }
+
     /** Página siguiente de una fila. */
     suspend fun seguir(fila: Fila): Fila? = io { fila.raw?.let { sm.contentService.continueGroup(it) }?.toFila() }
 
     // ---------- Video ----------
 
-    suspend fun ficha(videoId: String): Ficha? = io { sm.mediaItemService.getMetadata(videoId)?.toFicha() }
+    suspend fun ficha(videoId: String): Ficha? = io { sm.mediaItemService.getMetadata(videoId)?.toFicha() }?.let { if (local) it.copy(subscribed = Locales.sigue(it.channelId)) else it }
 
     suspend fun formatos(videoId: String): MediaItemFormatInfo? = io { sm.mediaItemService.getFormatInfo(videoId) }
 
@@ -191,7 +198,8 @@ object Yt {
             .map { Segmento(it.startMs, it.endMs, it.category ?: "") }
     }
 
-    suspend fun guardarPosicion(videoId: String, segundos: Float) {
+    suspend fun guardarPosicion(videoId: String, segundos: Float, visto: VideoLocal? = null) {
+        if (local) { visto?.let { Locales.vio(it) }; return }
         if (!conCuenta()) return
         io { sm.mediaItemService.updateHistoryPosition(videoId, segundos) }
     }
@@ -283,7 +291,10 @@ object Yt {
         else sm.mediaItemService.removeFromPlaylist(playlistId, videoId)
     }
 
-    suspend fun suscribir(channelId: String, si: Boolean) = io {
+    /** «Ver más tarde»: en tu lista de YouTube o en la cuenta local. */
+    suspend fun guardarLuego(v: Video) { val id = v.id ?: return; if (local) Locales.guardar(VideoLocal(id, v.title, v.author, v.durationMs), true) else guardarEn("WL", id, true) }
+
+    suspend fun suscribir(channelId: String, si: Boolean, nombre: String = "", foto: String? = null) = if (local) Locales.seguir(CanalLocal(channelId, nombre, foto), si) else io {
         if (si) sm.mediaItemService.subscribe(channelId) else sm.mediaItemService.unsubscribe(channelId)
     }
 
@@ -295,6 +306,13 @@ object Yt {
      */
     private var firmado by androidx.compose.runtime.mutableStateOf(false)
 
+    /** La última vez había cuenta, y si el motor ya terminó de leerla: mientras no se sabe, no se muestra (ni se anota en) una cuenta local. */
+    private lateinit var prefs: android.content.SharedPreferences
+    private var habia by androidx.compose.runtime.mutableStateOf(false)
+    private var leida by androidx.compose.runtime.mutableStateOf(false)
+    /** Se está usando una cuenta local: sin usuario de YouTube. Ve todo, también los comentarios, pero no comenta ni da «me gusta». */
+    val local: Boolean get() = !conCuenta() && (leida || !habia)
+
     fun conCuenta(): Boolean {
         if (firmado) return true
         return runCatching { sm.signInService.isSigned }.getOrDefault(false)
@@ -304,12 +322,32 @@ object Yt {
     fun revisarCuenta() {
         val v = runCatching { sm.signInService.isSigned }.getOrDefault(false)
         if (v != firmado) firmado = v
+        if (leida && v != habia) { habia = v; prefs.edit().putBoolean("habia", v).apply() }
     }
 
     data class Cuenta(val nombre: String, val email: String?, val foto: String?)
 
     suspend fun cuenta(): Cuenta? = io {
         sm.signInService.selectedAccount?.let { Cuenta(it.name ?: "Tu cuenta", it.email, it.avatarImageUrl) }
+    }
+
+    /** Una cuenta de YouTube que ya entró en este aparato. */
+    class Youtube(val nombre: String, val email: String?, val elegida: Boolean, internal val raw: com.liskovsoft.mediaserviceinterfaces.oauth.Account)
+
+    suspend fun cuentasDeYoutube(): List<Youtube> = io { sm.signInService.accounts.orEmpty().filterNotNull().map { Youtube(it.name ?: "Tu cuenta", it.email, it.isSelected, it) } }
+
+    /** Cambia de cuenta sin salir de ninguna. Null = ninguna de YouTube: queda la local. */
+    suspend fun elegirCuenta(c: Youtube?) {
+        fun de(a: com.liskovsoft.mediaserviceinterfaces.oauth.Account) = (a.email ?: a.name).orEmpty().hashCode()
+        val otra = io {
+            // Los avisos son de la última cuenta de YouTube: pasar por una local y volver no los toca.
+            val ultima = sm.signInService.selectedAccount?.let(::de) ?: prefs.getInt("ultima", 0)
+            prefs.edit().putInt("ultima", ultima).apply()
+            sm.signInService.selectAccount(c?.raw); sm.invalidateCache()
+            c != null && de(c.raw) != ultima
+        }
+        if (otra) com.mochi.tube.avisos.Avisos.borrarTodo()
+        leida = true; revisarCuenta()
     }
 
     /**

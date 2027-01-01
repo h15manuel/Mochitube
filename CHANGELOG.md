@@ -6,6 +6,9 @@
 - Sending music to a sleeping TV now turns the screen on, the same way videos do.
 - If Mochi Tube stops being on the TV's screen for a minute, the phone lets go of it, so the next video you open plays on the phone.
 - The TV button only shows up once you have connected a TV.
+- Accounts without a YouTube user, on the phone and on the TV: each one keeps its own history, channels and «Ver más tarde» on that device only, and Home learns from what it watches. They can read comments and see likes; commenting and liking need a YouTube account. Switch between them and your YouTube account from «Tú», without signing out.
+- The player shows when the video was uploaded, with the time; if it was in the last 24 hours, just the time. Live streams show when they started.
+- Comments can now be read on the TV too.
 
 ## 3.1.0 (in progress)
 - On the TV: Mochi Tube can now receive music from Mochy Music on your phone, so you don't need Mochy Music installed on the TV. The TV shows up as a device in your phone's Mochy Music: send songs, play next, queue, shuffle, repeat, volume, sleep timer and files from the phone. If you ask for the video there, the TV finds the official music video and plays it muted over the song, with the lyrics on top. What you hear is always the album version, and the video follows it, even when it has an intro or a scene in the middle.

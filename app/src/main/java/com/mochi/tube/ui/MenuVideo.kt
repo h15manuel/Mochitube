@@ -84,11 +84,9 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
             }
             if (rem.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO && v.id != null && !v.shorts) FilaMenuVideo(AppIcons.Play, "Ver en este celular") { cerrar(); rem.soltarEnPausa(); onOpen(v) }
             FilaMenuVideo(AppIcons.Reloj, "Guardar en Ver más tarde") {
-                val id = v.id ?: return@FilaMenuVideo
                 cerrar()
-                if (!Yt.conCuenta()) { toast(ctx, "Vincula tu cuenta para guardar videos"); return@FilaMenuVideo }
                 scope.launch {
-                    runCatching { Yt.guardarEn("WL", id, true) }
+                    com.mochi.tube.data.intentar { Yt.guardarLuego(v) }
                         .onSuccess { toast(ctx, "Guardado en «Ver más tarde»") }
                         .onFailure { toast(ctx, "No pude guardarlo. Prueba de nuevo.") }
                 }
