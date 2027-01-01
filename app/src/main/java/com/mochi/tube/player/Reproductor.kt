@@ -582,7 +582,10 @@ object Reproductor {
                 info = otra
             }
             val usaSabr = info?.let { sirveSabr(videoId, it) } == true
-            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr) } }
+            // Un directo sin su lista de video: se pide aparte.
+            val hls = if (info?.isLive == true && !info.isUnplayable && !info.containsHlsUrl() && !info.containsDashUrl()) DirectoHls.pedir(videoId) else null
+            ensureActive()
+            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr, hls) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente: ${Fallas.causa(e)}") }.getOrNull() }
             ensureActive()
             if (fuente == null && usaSabr) { sinSabr = videoId; Yt.probarOtroCliente(); cargar(videoId, inicioMs); return@launch }
@@ -856,7 +859,7 @@ object Reproductor {
     var cuadrosPerdidos by mutableStateOf(0); private set
 
     /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController). */
-    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false): MediaSource? {
+    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false, hls: String? = null): MediaSource? {
         val datos = fuenteDatos(info)
         val a = actual
         val item = MediaItem.Builder()
@@ -882,6 +885,8 @@ object Reproductor {
                     .setSubtitleParserFactory(androidx.media3.exoplayer.source.SubtituloAparte.LECTORES)
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())
             }
+            hls != null -> HlsMediaSource.Factory(DefaultHttpDataSource.Factory().setUserAgent(DirectoHls.AGENTE).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000))
+                .createMediaSource(item.setUri(hls).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsHlsUrl() ->
                 HlsMediaSource.Factory(datos).createMediaSource(item.setUri(info.hlsManifestUrl).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsDashUrl() ->

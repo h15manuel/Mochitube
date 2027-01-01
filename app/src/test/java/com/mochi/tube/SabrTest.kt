@@ -49,4 +49,11 @@ class SabrTest {
         assertEquals(listOf("https://malo.com/a"), r.orden("https://malo.com/a"))
         assertTrue(r.noContesta(IOException(java.net.SocketTimeoutException()))); assertFalse(r.noContesta(IOException("403")))
     }
+
+    @Test fun laListaDeUnDirectoTieneQueSerDeYoutube() {
+        fun de(u: String) = com.mochi.tube.player.DirectoHls.leer(org.json.JSONObject().put("streamingData", org.json.JSONObject().put("hlsManifestUrl", u)))
+        assertEquals("https://manifest.googlevideo.com/api/manifest/x", de("https://manifest.googlevideo.com/api/manifest/x"))
+        for (u in listOf("", "http://manifest.googlevideo.com/x", "https://malo.com/x", "https://manifest.googlevideo.com.malo.com/x", "https://a@manifest.googlevideo.com/x")) assertEquals(null, de(u))
+        assertEquals(null, com.mochi.tube.player.DirectoHls.leer(org.json.JSONObject()))
+    }
 }
