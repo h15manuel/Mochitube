@@ -76,6 +76,7 @@ class EnlacesTest {
         assertEquals("Canal · 1 M de vistas · hace 2 días", Enlaces.lineaInfo("Canal", "1 M de vistas · hace 2 días"))
         assertEquals("Erispheria · 8,8 K vistas", Enlaces.lineaInfo("Erispheria", "@Erispheria · 8,8 K vistas")); assertEquals("@solo", Enlaces.lineaInfo("", "@solo"))
         assertEquals("E · 10 K vistas · hace 2 horas", Enlaces.lineaInfo("E", "10 K vistas · Transmitido hace 2 horas"))
+        assertEquals("5 K vistas · hace 1 día", Enlaces.lineaInfo("4K", "4K · 5 K vistas · hace 1 día")); assertEquals("4K Travel · 2 K vistas", Enlaces.lineaInfo("4K Travel", "2 K vistas"))
         assertEquals("", Enlaces.lineaInfo("", null))
     }
 

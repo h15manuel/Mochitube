@@ -98,6 +98,10 @@ object Enlaces {
         return lista
     }
 
+    /** YouTube a veces pone «4K» o «Subtítulos» donde va el canal. */
+    fun esEtiqueta(p: String) = ETIQUETA.matches(p.trim())
+    private val ETIQUETA = Regex("(4K|5K|8K|HD|HDR|CC|360°|VR180|Subtítulos|Nuevo|New)", RegexOption.IGNORE_CASE)
+
     /** «Transmitido hace 2 h», «Se transmitió en vivo hace 2 h»: no cabía y se perdía justo el cuándo. */
     private val CUANDO = Regex("^(Transmitido|Emitido|Se transmitió en vivo|Emitió en directo) hace ", RegexOption.IGNORE_CASE)
 
@@ -108,7 +112,7 @@ object Enlaces {
     fun lineaInfo(vararg partes: String?): String {
         val vistos = mutableListOf<String>()
         partes.filterNotNull().flatMap { it.split("•", "·") }.map { CUANDO.replaceFirst(it.trim(), "hace ") }.filter { it.isNotEmpty() }.forEach { p ->
-            if (vistos.none { it.equals(p, ignoreCase = true) } && (vistos.isEmpty() || !p.startsWith("@"))) vistos += p // el @usuario repite al nombre
+            if (!esEtiqueta(p) && vistos.none { it.equals(p, ignoreCase = true) } && (vistos.isEmpty() || !p.startsWith("@"))) vistos += p // el @usuario repite al nombre
         }
         return vistos.joinToString(" · ")
     }
