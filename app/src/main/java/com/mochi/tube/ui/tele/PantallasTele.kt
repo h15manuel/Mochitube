@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -284,9 +285,10 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
     val fecha = remember { java.text.SimpleDateFormat("EEEE d 'de' MMMM", java.util.Locale("es", "CL")).format(cal.time).replaceFirstChar { it.uppercase() } }
     Box(Modifier.fillMaxWidth().height(392.dp)) {
         if (v != null) Miniatura(v, Modifier.align(Alignment.TopEnd).height(372.dp).aspectRatio(16f / 9f)
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }
             .drawWithContent {
-                drawContent()
+                // Muchas imágenes traen su propia franja negra arriba y abajo: un poco más grande, queda fuera.
+                scale(1.06f) { this@drawWithContent.drawContent() }
                 drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.06f), 0.62f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }, grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) }
