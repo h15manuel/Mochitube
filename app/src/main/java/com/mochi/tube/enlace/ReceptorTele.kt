@@ -80,6 +80,7 @@ object ReceptorTele {
     private fun ponerAdelante(sonando: Boolean) {
         Reproductor.sonar(false)
         EstadoTele.esperaPantalla = if (sonando) android.os.SystemClock.elapsedRealtime() + 60_000L else 0L
+        Musica.despertar() // también saca el protector de pantalla
         runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_ADELANTE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
@@ -105,7 +106,7 @@ object ReceptorTele {
                 r.sonar(o.sonando)
             }
             is Orden.Cancelar -> cancelar(o.pedido)
-            is Orden.Sonar -> r.sonar(o.si)
+            is Orden.Sonar -> { if (!o.si) EstadoTele.esperaPantalla = 0L; r.sonar(o.si) } // pausar también frena lo que iba a partir solo
             is Orden.Ir -> r.player?.takeIf { it.duration > 0 && !it.isCurrentMediaItemLive }?.let { it.seekTo(o.ms.coerceAtMost(it.duration)) }
             is Orden.Siguiente -> Sesion.pasarAlSiguiente(o.desde)
             is Orden.Volumen -> audio().let { a -> a.setStreamVolume(AudioManager.STREAM_MUSIC, o.nivel * a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 100, AudioManager.FLAG_SHOW_UI) }

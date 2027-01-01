@@ -155,19 +155,27 @@ object EstadoInicio {
     suspend fun cargar(forzar: Boolean = false, conservar: Boolean = false) {
         if (cargando || (cargado && !forzar)) return
         cargando = true
+        val g = generacion
         try {
             cargadoSinCuenta = !Yt.conCuenta()
             // intentar (no runCatching): si cambias de pestaña a medio cargar, Inicio no queda vacío y «cargado».
             val f = intentar { Yt.inicio() }.getOrDefault(emptyList())
+            if (g != generacion) return // cambiaste de cuenta a medio cargar
             // Al refrescar sin internet se queda lo que ya había.
             if (f.isEmpty() && conservar && filas.isNotEmpty()) return
             // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
-            filas = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            val l = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            if (g != generacion) return
+            filas = l
             paginas.clear(); elegida = 0; usoFilas = false
             cargado = true
-        } finally { cargando = false }
+        } finally { if (g == generacion) cargando = false }
         cargarShorts(forzar)
     }
+
+    /** Sube al cambiar de cuenta: lo que se pidió con la anterior se bota al llegar. */
+    private var generacion = 0
+    fun vaciar() { generacion++; cargando = false; cargado = false; filas = emptyList(); paginas.clear(); elegida = 0; shorts = emptyList(); filaShorts = null; pidiendoShorts = false; finShorts = false }
 
     private var usoFilas = false
 
@@ -192,20 +200,24 @@ object EstadoInicio {
     suspend fun cargarShorts(forzar: Boolean = false) {
         if (pidiendoShorts || (filaShorts != null && !forzar)) return
         pidiendoShorts = true
+        val g = generacion
         try {
             val f = EstadoShorts.tanda(null)
+            if (g != generacion) return
             if (f != null || forzar) { filaShorts = f; shorts = nuevosShorts(emptyList(), f?.items.orEmpty(), Ajustes.shortsVistos); finShorts = f?.sigue == null }
-        } finally { pidiendoShorts = false }
+        } finally { if (g == generacion) pidiendoShorts = false }
     }
 
     suspend fun masShorts() {
         val f = filaShorts ?: return cargarShorts()
         if (pidiendoShorts || finShorts) return
         pidiendoShorts = true
+        val g = generacion
         try {
             val n = EstadoShorts.tanda(f.sigue)
+            if (g != generacion) return
             if (n != null) { filaShorts = n; shorts = shorts + nuevosShorts(shorts, n.items, Ajustes.shortsVistos); finShorts = n.sigue == null }
-        } finally { pidiendoShorts = false }
+        } finally { if (g == generacion) pidiendoShorts = false }
     }
 
     /** Los chips: las filas que arma YouTube para tu cuenta y, después, las secciones generales (como la app de YouTube). */

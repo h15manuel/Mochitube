@@ -6,6 +6,7 @@
 - Sending music to a sleeping TV now turns the screen on, the same way videos do.
 - If Mochi Tube stops being on the TV's screen for a minute, the phone lets go of it, so the next video you open plays on the phone.
 - The TV button only shows up once you have connected a TV.
+- Update the phone and the TV together: an older phone app doesn't know that the TV can now answer while it sleeps.
 - Accounts without a YouTube user, on the phone and on the TV: each one keeps its own history, channels and «Ver más tarde» on that device only, and Home learns from what it watches. They can read comments and see likes; commenting and liking need a YouTube account. Switch between them and your YouTube account from «Tú», without signing out.
 - The player shows when the video was uploaded, with the time; if it was in the last 24 hours, just the time. Live streams show when they started.
 - Comments can now be read on the TV too.

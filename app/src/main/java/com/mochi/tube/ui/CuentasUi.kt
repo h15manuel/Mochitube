@@ -43,7 +43,7 @@ object Cuentas {
     /** Nada de la cuenta anterior queda a la vista: todo se pide de nuevo. */
     suspend fun recargar() {
         EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas"); EstadoTele.olvidar("lista:" + Locales.LUEGO)
-        EstadoSubs.limpiar(); EstadoShorts.renovar(); EstadoBiblio.vaciar()
+        EstadoSubs.limpiar(); EstadoShorts.renovar(); EstadoBiblio.vaciar(); EstadoInicio.vaciar()
         EstadoBiblio.cargar(true); EstadoInicio.cargar(true)
     }
 }
@@ -59,6 +59,8 @@ fun HojaCuentas(onVincular: () -> Unit) {
     LaunchedEffect(Cuentas.abierta) { if (Cuentas.abierta) youtube = intentar { Yt.cuentasDeYoutube() }.getOrDefault(emptyList()) }
     fun usar(nombre: String, cambio: suspend () -> Unit) {
         Cuentas.abierta = false
+        // Lo que se está viendo se anota en la cuenta que lo estaba viendo.
+        if (Aparato.esTele) EstadoTele.cerrarVideo() else com.mochi.tube.player.Reproductor.cerrar()
         scope.launch { if (intentar { cambio() }.isSuccess) { toast(ctx, "Ahora estás con $nombre"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo") }
     }
     if (Cuentas.abierta) HojaMenu("Cuentas", buildList {

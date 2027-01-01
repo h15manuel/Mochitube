@@ -278,7 +278,7 @@ object Dispositivos {
             val de = c.inetAddress.hostAddress.orEmpty()
             // Topes: solo la red de la casa, 8 conexiones, 4 sin identificar en total y 2 por dirección (así siempre
             // queda lugar para un celular ya conectado).
-            if (!Cercanos.deLaCasa(c.inetAddress) || abiertas.size >= 8 || sinIdentificar.values.sum() >= 4 || (sinIdentificar[de] ?: 0) >= 2) { runCatching { c.close() }; continue }
+            if (!Cercanos.deLaCasa(c.inetAddress) || abiertas.size >= 8 || (sinIdentificar.values.sum() >= 4 && vinculados.none { it.host == de }) || (sinIdentificar[de] ?: 0) >= 2) { runCatching { c.close() }; continue }
             abiertas[c] = ""; sinIdentificar.merge(de, 1, Int::plus)
             alcance.launch {
                 var identificado = false
