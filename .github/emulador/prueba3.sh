@@ -15,9 +15,16 @@ busca(){ for i in $(seq 9); do s input keyevent 127; s input keyevent 19; sleep 
 ver $V 11; busca Suscribirme && { cap controles; t ver > "$O/textos-reproductor.txt"; di "me gusta como botón: $(grep -cE '  (Me gusta|Te gusta)$' "$O/textos-reproductor.txt"), línea: $(grep -E 'me gusta' "$O/textos-reproductor.txt" | head -1 | cut -c20-)"; t toca Suscribirme; sleep 2; cap suscrito; }
 busca Comentarios && { t toca Comentarios; sleep 7; cap comentarios; t ver > "$O/textos-comentarios.txt"; di "comentarios: $(wc -l < "$O/textos-comentarios.txt")"; k 20 20 20; sleep 1; cap comentarios-baja; k 23; sleep 1; cap comentario-abierto; }
 k 4 4 4; sleep 2
-ver M7lc1UVf-VE 6; k 4 4 4; sleep 2; s am force-stop $P; s am start -n $P/.MainActivity >/dev/null; sleep 12; cap inicio-aprende
-t toca Suscripciones; sleep 10; cap subs-local; t toca Tú; sleep 4; cap tu-local; t toca "Cambiar de cuenta"; sleep 2.5; cap cuentas; t ver > "$O/textos-cuentas.txt"
-t toca "Crear una cuenta sin usuario"; sleep 2; cap nombre; t toca Nombre; sleep 1; s input text Familia; sleep 1; k 4; sleep 1; cap nombre-escrito; t ver > "$O/textos-nombre.txt"; t toca Crear; sleep 8; cap cuenta-nueva; t ver > "$O/textos-nueva.txt"
-t toca Tú; sleep 3; cap tu-nueva; t toca "Cambiar de cuenta"; sleep 2.5; cap dos-cuentas; t toca Invitado; sleep 7; t toca Tú; sleep 3; cap de-vuelta
-t toca "Cambiar de cuenta"; sleep 2.5; t toca Familia; sleep 5; t toca Tú; sleep 2; t toca "Cambiar de cuenta"; sleep 2; t toca "Borrar"; sleep 2; cap borrar; di "$([ -n "$(s pidof $P)" ] && echo viva || echo CAÍDA)"
+inicio(){ k 4 4 4; s am start -n $P/.MainActivity >/dev/null; sleep 3; }
+inicio; t toca Suscripciones; sleep 8; cap subs-local; t toca Tú; sleep 4; cap tu-local; t ver > "$O/textos-tu.txt"
+t toca "Cambiar de cuenta"; sleep 3; cap ventana; t ver > "$O/textos-ventana.txt"; t toca "Añadir una cuenta"; sleep 2.5; cap nueva; t toca Zorro; sleep 0.7; t toca Morado; sleep 0.7; cap nueva-zorro
+t toca Nombre; sleep 1; s input text Familia; sleep 1; k 4; sleep 1; cap nueva-escrita; t toca Crear; sleep 7; t toca Tú; sleep 3; cap familia; t toca "Cambiar de cuenta"; sleep 3; cap ventana-dos
+t toca "Administrar cuentas"; sleep 1.5; cap administrar; t toca "Familia"; sleep 2; cap opciones; t ver > "$O/textos-opciones.txt"; t toca "Poner una clave"; sleep 2; cap clave-nueva; k 8 11 9 14; sleep 2; cap clave-repite; k 8 11 9 14; sleep 2.5; cap clave-puesta
+t toca Listo; sleep 1; t toca Invitado; sleep 8; t toca Tú; sleep 2; t toca "Cambiar de cuenta"; sleep 2.5; cap con-candado; t toca Familia; sleep 2; cap pide-clave; k 7 7 7 7; sleep 2; cap clave-mala; di "con clave mala: $(t hay 'Esa no es' >/dev/null && echo 'no entra' || echo REVISAR)"
+k 7 7 7 7; sleep 1.5; k 7 7 7 7; sleep 1.5; k 7 7 7 7; sleep 1.5; cap olvide; k 7 7 7 7; sleep 2; cap muchos; di "tras 5: $(t ver | grep -i espera | cut -c20-)"; sleep 31; k 8 11 9 14; sleep 8; t toca Tú; sleep 2; cap entro; di "con la buena: $(t hay Familia >/dev/null && echo entra || echo REVISAR)"
+s am force-stop $P; s am start -n $P/.MainActivity >/dev/null; sleep 9; cap al-abrir-con-clave; di "al abrir: $(t hay 'Quién va a ver' >/dev/null && echo pregunta || echo REVISAR)"; k 4; sleep 2; di "Atrás con clave: $(s dumpsys window | grep mCurrentFocus | grep -q $P && echo REVISAR || echo 'sale de la app')"
+s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Familia; sleep 2; k 8 11 9 14; sleep 8; cap adentro
+ver $V 11; busca Guardar && { t toca Guardar; sleep 2; cap guardar; t toca "Crear una lista"; sleep 2; t toca Nombre; sleep 1; s input text Favoritas; sleep 1; k 4; sleep 1; t toca Crear; sleep 2; busca Guardar; t toca Guardar; sleep 2; cap guardado; k 4; }; k 4 4 4; sleep 2
+inicio; t toca Tú; sleep 4; cap listas; t ver > "$O/textos-listas.txt"; t toca Favoritas; sleep 4; cap lista-abierta; t toca Opciones; sleep 2; cap lista-opciones; k 4; sleep 1
+di "$([ -n "$(s pidof $P)" ] && echo viva || echo CAÍDA)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -600 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"

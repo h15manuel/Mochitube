@@ -52,6 +52,20 @@ if q=='vincular':
 elif q=='extrano':
     try: c=llamar(secrets.token_bytes(32)); c.mandar({'c':'sonar','si':True}); c.recibir(); print('ENTRÓ')
     except Exception as x: print('rechazado',type(x).__name__)
+elif q=='cuenta-unir':
+    c=llamar(); c.mandar({'c':'cuenta','p':'unir','g':'','num':a[1],'n':a[2],'i':'d:5:1'}); r=json.loads(c.recibir()); print(r,flush=True)
+    if r['r']=='mira':
+        c.mandar({'si':len(a)<4}); r=json.loads(c.recibir()); print(r,flush=True)
+        if r.get('si'): e['grupo']=r['g']; json.dump(e,open(F,'w'))
+elif q in('cuenta-datos','cuenta-ajena'):
+    ya=int(time.time()*1000); c=llamar(); c.mandar({'c':'cuenta','p':'datos','g':e['grupo'] if q=='cuenta-datos' else '0'*8+'-0000-4000-8000-'+'0'*12,'h':'x'}); r=json.loads(c.recibir())
+    if r['r']=='datos':
+        d=r['d']; b=d['b']; print('tele tiene:',d['n'],'| vistos',[v['t'][:30] for v in b['vistos'] if not v['x']],'| canales',[x['n'] for x in b['canales'] if not x['x']],'| listas',{l['n']:len([v for v in l['i'] if not v['x']]) for l in b['listas'] if not l['x']},'| clave',bool(d['k']))
+        if len(a)>1:
+            b['listas'].append({'id':'local:cel','n':'Desde el celular','c':ya,'x':False,'i':[{'id':'M7lc1UVf-VE','t':'Video del celular','a':'Prueba','d':60000,'m':0,'c':ya,'x':False}]})
+            b['vistos'].insert(0,{'id':'9bZkp7q19f0','t':'PSY - GANGNAM STYLE','a':'officialpsy','d':252000,'m':90000,'c':ya,'x':False}); d['i']='d:9:6'; d['n']='Nacho de prueba'; d['c']=ya
+        c.mandar(d); print(json.loads(c.recibir()))
+    else: print(r)
 else:
     o={'c':'abrir','pedido':secrets.token_hex(8),'id':a[1],'ms':int(a[2]) if len(a)>2 else 0,'short':'short' in a,'sonando':True,'cola':[]} if q=='abrir' else {'c':'hola'} if q=='estado' else json.loads(a[1])
     t=time.time(); c=llamar(); c.mandar(o); u=''
