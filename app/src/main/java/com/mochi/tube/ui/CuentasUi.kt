@@ -165,6 +165,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
     val scope = rememberCoroutineScope()
     var editando by remember { mutableStateOf<Cuentas.Una?>(null) }
     var borrar by remember { mutableStateOf<Cuentas.Una?>(null) }
+    var olvide by remember { mutableStateOf<Cuentas.Una?>(null) }
     var traer by remember { mutableStateOf<Perfil?>(null) }
     var nueva by remember { mutableStateOf(false) }
     var nombrar by remember { mutableStateOf<Perfil?>(null) }
@@ -197,7 +198,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         Flotante(::atras, Candado.cerrado) {
             when (val p = paso) {
                 is Paso.Pedir -> key(p) {
-                    PedirClave(p.u, { p.al() }, { paso = Paso.Elegir }) { borrar = p.u }
+                    PedirClave(p.u, { p.al() }, { paso = Paso.Elegir }) { if (p.u.local == null || Candado.faltaBorrar(p.u.llave) == 0L) borrar = p.u else olvide = p.u }
                 }
                 is Paso.Nueva -> NuevaClave(p.u.nombre, { paso = Paso.Elegir }) { n -> scope.launch { Candado.poner(p.u.llave, n); paso = Paso.Elegir; toast(ctx, "Listo: ${p.u.nombre} ahora pide su clave") } }
                 Paso.Elegir -> Elegir(todas, administrar,
@@ -224,6 +225,12 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                 } else add(Accion("Salir de esta cuenta", Iconos.Borrar, peligro = true) { editando = null; borrar = u })
             }) { editando = null }
         }
+        // Sin la clave, borrar una cuenta toma un día: así nadie la borra de pasada, y quien la usa alcanza a escribir su clave y cancelarlo.
+        olvide?.let { u ->
+            val falta = Candado.faltaBorrar(u.llave)
+            if (falta == null) HojaConfirmar("¿Olvidaste la clave?", "La clave no se puede recuperar. Puedes pedir que la cuenta se borre, y mañana a esta hora vuelves aquí a confirmarlo. Si antes alguien entra con la clave, el pedido se cancela.", "Pedir borrarla", { olvide = null }) { Candado.pedirBorrar(u.llave); olvide = null; toast(ctx, "Listo: mañana a esta hora podrás borrarla") }
+            else Hoja(onDismissRequest = { olvide = null }, compacta = true, title = { Text("Todavía no se puede borrar") }, text = { Text("Falta${cuantoFalta(falta)}. Si alguien entra con la clave, el pedido se cancela.", color = Pal.Muted) }, confirmButton = { BotonTexto(onClick = { olvide = null }) { Text("Entendido") } })
+        }
         borrar?.let { u ->
             fun hecho() { borrar = null; paso = Paso.Elegir }
             if (u.local != null) HojaConfirmar("¿Borrar «${u.nombre}»?", if (u.local.con.isEmpty()) "Se borra lo que vio, sus canales y sus listas. No se puede recuperar." else "Se borra de ${Cuentas.aqui}. En los otros aparatos donde la sincronizaste, sigue.", "Borrar", { borrar = null }) {
@@ -231,7 +238,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     val era = u.puesta
                     if (era) Cuentas.soltarVideo()
                     if (Locales.perfiles.size < 2) Locales.crear(Locales.INVITADO)
-                    Locales.borrar(u.local); Yt.revisarCuenta()
+                    Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); Yt.revisarCuenta()
                     if (era) { Candado.abrir(); Candado.cerrar(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
             } else HojaConfirmar("¿Salir de «${u.nombre}»?", "Tus listas e historial siguen en YouTube. Para volver hay que entrar de nuevo con el código.", "Salir", { borrar = null }) {
@@ -263,15 +270,15 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
 private fun Flotante(onAtras: () -> Unit, tapa: Boolean = false, contenido: @Composable () -> Unit) = Dialog(onAtras, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val ventana = (LocalView.current.parent as? DialogWindowProvider)?.window
     val quieta = LocalMotion.current.reduce
-    val ctx = LocalContext.current
-    val borrosa = remember { Build.VERSION.SDK_INT >= 31 && !Aparato.esTele && ctx.getSystemService(android.view.WindowManager::class.java)?.isCrossWindowBlurEnabled == true }
-    SideEffect {
-        ventana?.setDimAmount(0f); ventana?.setWindowAnimations(0)
-        if (borrosa && Build.VERSION.SDK_INT >= 31) ventana?.let { v -> v.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND); v.attributes = v.attributes.apply { blurBehindRadius = 70 } }
-    }
+    val borrosa = Build.VERSION.SDK_INT >= 31 && !Aparato.esTele
+    if (borrosa) com.mochi.diseno.DesenfocarFondo()
+    SideEffect { ventana?.setDimAmount(0f); ventana?.setWindowAnimations(0) }
+    // Sin desenfoque, lo de atrás se tapa del todo: a medias, sus textos se cruzan con los de aquí. Queda un color suave arriba.
+    val tinte = if (Aparato.esTele) EstadoTele.tinte else Color(0xFF2A2A30)
     val p = remember { Animatable(if (quieta) 1f else 0f) }
     LaunchedEffect(Unit) { p.animateTo(1f, spring(0.86f, 420f)) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (tapa) 0.98f else if (borrosa) 0.62f else 0.95f) * p.value.coerceIn(0f, 1f))), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (borrosa && !tapa) 0.66f else 1f) * p.value.coerceIn(0f, 1f)))
+        .then(if (borrosa) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to tinte.copy(alpha = 0.38f * p.value.coerceIn(0f, 1f)), 0.6f to Color.Transparent))), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().systemBarsPadding().graphicsLayer { val s = 0.92f + 0.08f * p.value; scaleX = s; scaleY = s; alpha = p.value.coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) { contenido() }
     }
 }
@@ -335,6 +342,8 @@ private fun Burbuja(nombre: String, voz: String, lugar: Int, tam: androidx.compo
 }
 
 // ------------------------------------------------------------ La clave
+
+private fun cuantoFalta(ms: Long): String { val h = (ms + 3_599_999) / 3_600_000; val m = (ms + 59_999) / 60_000; return if (m <= 1) " 1 minuto" else if (m < 60) "n $m minutos" else if (h == 1L) " 1 hora" else "n $h horas" }
 
 @Composable
 private fun PedirClave(u: Cuentas.Una, onBien: () -> Unit, onVolver: () -> Unit, onOlvide: (() -> Unit)?) {
@@ -419,12 +428,16 @@ private fun Numeros(titulo: String, sub: String, puede: Boolean, imagen: Cuentas
 @Composable
 internal fun HojaNombre(antes: String, titulo: String, boton: String, max: Int, onCerrar: () -> Unit, onListo: (String) -> Unit) {
     var texto by remember { mutableStateOf(antes) }
-    Hoja(onDismissRequest = onCerrar, escribe = true, title = { Text(titulo) }, text = { CampoNombre(texto, max) { texto = it } },
+    val foco = remember { FocusRequester() }
+    Hoja(onDismissRequest = onCerrar, escribe = true, title = { Text(titulo) }, text = {
+        CampoNombre(texto, max, Modifier.focusRequester(foco)) { texto = it }
+        LaunchedEffect(Unit) { delay(300); runCatching { foco.requestFocus() } }
+    },
         confirmButton = { BotonTexto(onClick = { texto.trim().takeIf { it.isNotEmpty() }?.let(onListo) }) { Text(boton) } }, dismissButton = { BotonTexto(onClick = onCerrar) { Text("Cancelar") } })
 }
 
 @Composable
-private fun CampoNombre(texto: String, max: Int, onTexto: (String) -> Unit) = TextField(texto, { onTexto(it.replace('\n', ' ').take(max)) }, Modifier.fillMaxWidth().tecladoConOk(), singleLine = true, placeholder = { Text("Nombre") },
+private fun CampoNombre(texto: String, max: Int, modifier: Modifier = Modifier, onTexto: (String) -> Unit) = TextField(texto, { onTexto(it.replace('\n', ' ').take(max)) }, modifier.fillMaxWidth().tecladoConOk(), singleLine = true, placeholder = { Text("Nombre") },
     keyboardOptions = tecladoOpciones(ImeAction.Done), colors = coloresCampo(), shape = Forma.Portada)
 
 @Composable

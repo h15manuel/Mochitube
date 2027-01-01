@@ -62,6 +62,7 @@ import com.mochi.tube.ui.paginaDeAtras
 import com.mochi.tube.ui.paginaQueCrece
 import com.mochi.tube.ui.pestanaQueCorre
 import com.mochi.tube.ui.sinToques
+import com.mochi.diseno.borrosoDetras
 import com.mochi.diseno.detrasDeHojas
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -500,7 +501,7 @@ class MainActivity : ComponentActivity() {
         val seguro = WindowInsets.displayCutout.union(WindowInsets.navigationBars).asPaddingValues()
         val izqSeguro = seguro.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
         val derSeguro = seguro.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-        Box(Modifier.fillMaxSize().background(Pal.Bg)) {
+        Box(Modifier.fillMaxSize().borrosoDetras(LocalMotion.current.reduce).background(Pal.Bg)) {
             val destino = pila.lastOrNull()
             // Las páginas (canal, lista, ajustes) crecen desde la tarjeta que tocaste, con la de atrás achicada y oscura; volver con el dedo las
             // devuelve a su tarjeta. Entre pestañas se deslizan 1/8 de pantalla.

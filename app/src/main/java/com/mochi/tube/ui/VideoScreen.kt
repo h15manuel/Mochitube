@@ -674,7 +674,7 @@ fun VincularDialog(onListo: () -> Unit, onCerrar: () -> Unit) {
                     error -> Text("YouTube no dio un código ahora. Prueba de nuevo en un ratito.", color = Pal.Muted, textAlign = TextAlign.Center, fontSize = 14.sp)
                     codigo == null -> CircularProgressIndicator(color = Pal.Sakura, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
                     else -> {
-                        Text("1. Toca «Copiar y abrir».\n2. En la página, elige tu cuenta y pega el código.\n3. Vuelve acá: entra sola.",
+                        Text("1. Toca «Copiar y abrir».\n2. En la página, elige tu cuenta y pega el código.\n3. Vuelve aquí: entra sola.",
                             color = Pal.Muted, fontSize = 13.5.sp, lineHeight = 20.sp)
                         Text(codigo!!, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Pal.Sakura, letterSpacing = 3.sp,
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Pal.CardStrong).padding(horizontal = 18.dp, vertical = 10.dp))

@@ -280,7 +280,7 @@ fun InicioScreen(onOpen: (Video) -> Unit, onBuscar: () -> Unit, onCuenta: () -> 
                 val conBarra by remember(estilo) { derivedStateOf { estado.firstVisibleItemIndex > 0 || (estilo != 0 && estado.firstVisibleItemScrollOffset > 120) } }
                 androidx.compose.runtime.key(e.elegida, estilo) {
                     FeedVertical(
-                        pagina, onOpen, vacio = { EmptyNote("Nada por acá", "Prueba con otra fila.") }, modifier = Modifier.fillMaxSize(),
+                        pagina, onOpen, vacio = { EmptyNote("Nada por aquí", "Prueba con otra fila.") }, modifier = Modifier.fillMaxSize(),
                         // Solo «Recomendados» (la fila larga) salta los de la portada; en las filas cortas se veían
                         // los 5 en la portada y la lista quedaba vacía.
                         estilo = estilo, saltar = if (estilo == 0 && e.elegida == 0) minOf(EnPortada, pagina.items.size) else 0, arriba = 0.dp,
@@ -458,7 +458,7 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         FeedVertical(
             EstadoSubs.pagina, onOpen,
-            vacio = { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece acá.") },
+            vacio = { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece aquí.") },
             modifier = Modifier.fillMaxSize(),
             alRefrescar = { EstadoSubs.pagina.primera(true) },
             estilo = Ajustes.estiloInicio, arriba = 0.dp,
@@ -714,6 +714,11 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
     // En horizontal el contenido queda centrado con un ancho cómodo (como Mochy en pantallas anchas).
     val lado = ((LocalConfiguration.current.screenWidthDp - 760) / 2).coerceAtLeast(0).dp
+    // Todas tus listas de una vez, sin deslizar de lado.
+    var verListas by remember { mutableStateOf(false) }
+    if (verListas) MochiTemaCelular { com.mochi.diseno.HojaMenu("Tus listas",
+        (if (Yt.local) listOf(com.mochi.diseno.Accion("Crear una lista", com.mochi.diseno.AppIcons.Plus) { verListas = false; Guardar.crear = true }) else emptyList()) +
+            e.listas.distinctBy { it.playlistId ?: it.title }.map { l -> com.mochi.diseno.Accion(l.title, AppIcons.Lista, detalle = l.badge) { verListas = false; onOpen(l) } }) { verListas = false } }
     LazyColumn(
         Modifier.fillMaxSize(), state = estado,
         contentPadding = PaddingValues(start = lado, end = lado, bottom = 190.dp),
@@ -728,7 +733,7 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
         item(key = "tiempo") {
             // Tarjeta «Tiempo total» de Mochy: números gigantes y la etiqueta monoespaciada a la derecha.
             TarjetaMochy(Modifier.fillMaxWidth().padding(horizontal = 20.dp), radio = 30.dp, color = Color(0xFF141416)) {
-                val s = Ajustes.segundosVistos
+                val s = Ajustes.segundosDeLaCuenta
                 Row(Modifier.padding(start = 24.dp, end = 22.dp, top = 22.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     NumeroGigante((s / 3600).toString(), "h")
                     Box(Modifier.padding(horizontal = 14.dp).width(2.dp).height(50.dp).background(Color.White.copy(alpha = 0.5f)))
@@ -751,11 +756,12 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
         if (e.cuenta != null || Yt.local) item(key = "contadores") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TarjetaContador("Historial", e.historial.size.toString(), e.historial.take(2).mapNotNull { it.thumb }, Modifier.weight(1f), onHistorial)
-                TarjetaContador("Tus listas", e.listas.size.toString(), e.listas.take(2).mapNotNull { it.thumb }, Modifier.weight(1f), null)
+                TarjetaContador("Tus listas", e.listas.size.toString(), e.listas.take(2).mapNotNull { it.thumb }, Modifier.weight(1f)) { verListas = true }
             }
         }
+        if (Yt.local) item(key = "listas-crear") { Box(Modifier.padding(horizontal = 20.dp)) { GhostButton("Crear una lista", com.mochi.diseno.AppIcons.Plus, { Guardar.crear = true }) } }
         if (e.listas.isNotEmpty()) {
-            item(key = "listas-t") { TituloSeccion("Tus listas", Modifier.padding(horizontal = 22.dp)) }
+            item(key = "listas-t") { TituloSeccion("Tus listas", Modifier.padding(horizontal = 22.dp)) { verListas = true } }
             item(key = "listas") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(15.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
                     items(e.listas.distinctBy { it.playlistId ?: it.title }, key = { it.playlistId ?: it.title }) { TarjetaChica(it, onOpen, 200.dp) }
@@ -850,9 +856,10 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                         Text(c?.nombre ?: local?.nombre ?: "Cargando…", fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.04).em, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         val desde = remember { java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date(Ajustes.desde)) }
-                        Text("desde el $desde", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 2.dp))
+                        // La fecha es de cuando se instaló la app: no dice nada de una cuenta sin usuario.
+                        if (local == null) Text("desde el $desde", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 2.dp))
                         Text("Cambiar de cuenta", color = Pal.Sakura, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                        if (local != null) Box(Modifier.padding(top = 10.dp)) { PrimaryButton("Vincular", AppIcons.User, onVincular) }
+                        if (local != null) Box(Modifier.padding(top = 10.dp)) { PrimaryButton("Entrar con YouTube", AppIcons.User, onVincular) }
                     }
                 }
                 // El lomo vertical «TARJETA».
@@ -909,7 +916,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
                     // Una lista (ID «VL…», como llegan las listas de Buscar) sigue en orden con la reproducción automática.
                     val esLista = channelId.startsWith("VL")
                     FeedVertical(p, { v -> if (esLista) com.mochi.tube.data.Cola.poner(titulo, p.items.toList()); onOpen(v) },
-                        vacio = { EmptyNote("Nada por acá", "Este canal no tiene videos en esta sección.") }, modifier = Modifier.weight(1f),
+                        vacio = { EmptyNote("Nada por aquí", "Este canal no tiene videos en esta sección.") }, modifier = Modifier.weight(1f),
                         estilo = Ajustes.estiloInicio)
                 }
             }
@@ -918,8 +925,9 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 }
 
 @Composable
-fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen acá.", local: String? = null, onBack: () -> Unit) {
+fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen aquí.", local: String? = null, onBack: () -> Unit) {
     // Una lista de la cuenta local cambia aquí mismo.
+    MenuSabeDeLista(local)
     val suya = local?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }
     val pagina = remember(titulo, suya) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

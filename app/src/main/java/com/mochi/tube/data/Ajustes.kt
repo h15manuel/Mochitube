@@ -121,6 +121,7 @@ object Ajustes {
         ia = p.getBoolean("ia", false)
         apodo = p.getString("apodo", "").orEmpty()
         segundosVistos = p.getLong("seg_vistos", 0L)
+        vistosLocales = p.all.mapNotNull { (k, v) -> if (k.startsWith("seg_vistos ") && v is Long) k.removePrefix("seg_vistos ") to v else null }.toMap()
         desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
         shortsVistos = p.getString("shorts_vistos", "").orEmpty().split(' ').filter { it.isNotBlank() }.toSet()
         busquedas = p.getString("busquedas", "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -168,8 +169,17 @@ object Ajustes {
     fun cambiarEstiloInicio(v: Int) { estiloInicio = v; p.edit().putInt("estilo_inicio", v).apply() }
     fun cambiarEsquinas(v: Int) { esquinas = v; p.edit().putInt("esquinas", v).apply() }
     fun cambiarVelAnim(v: Float) { velAnim = v; p.edit().putFloat("vel_anim", v).apply() }
+    /** Lo que ha visto cada cuenta sin usuario, en segundos. Lo de [segundosVistos] es de la cuenta de YouTube. */
+    private var vistosLocales by mutableStateOf<Map<String, Long>>(emptyMap())
+    val segundosDeLaCuenta get() = if (Yt.local) vistosLocales[Locales.actual.id] ?: 0L else segundosVistos
+    fun olvidarVisto(cuenta: String) { vistosLocales = vistosLocales - cuenta; p.edit().remove("seg_vistos $cuenta").apply() }
+
     fun sumarVisto(ms: Long) {
         if (ms <= 0 || ms > 6 * 3600_000L || !::p.isInitialized) return
+        if (Yt.local) {
+            val id = Locales.actual.id; val n = (vistosLocales[id] ?: 0L) + ms / 1000
+            vistosLocales = vistosLocales + (id to n); p.edit().putLong("seg_vistos $id", n).apply(); return
+        }
         segundosVistos += ms / 1000; p.edit().putLong("seg_vistos", segundosVistos).apply()
     }
     fun cambiarCache(v: Int) { cacheMb = v; p.edit().putInt("cache_mb", v).apply() }
