@@ -34,7 +34,7 @@ object Importar {
             val fin = intentar { traer(de, a, q) { marcha = Marcha(a.id, it) } }.fold({ r ->
                 fun n(c: Int, uno: String, varios: String) = "$c ${if (c == 1) uno else varios}"
                 listOfNotNull(if (q.canales) n(r.canales, "canal", "canales") else null, if (q.listas) n(r.listas, "lista", "listas") else null, if (q.historial) n(r.vistos, "video del historial", "videos del historial") else null).joinToString(", ", "Traje ", ".") +
-                    if (r.faltaron.isEmpty()) "" else " Faltó ${r.faltaron.joinToString(" y ")}: YouTube no contestó, o ya no existen. Si traes de nuevo más tarde, no se repite nada."
+                    if (r.faltaron.isEmpty()) "" else " Quedaron fuera ${r.faltaron.joinToString(" y ")}: no tienen videos, ya no existen o YouTube no contestó. Si traes de nuevo, no se repite nada."
             }, { "No pude leer tu cuenta de YouTube. Revisa el internet y prueba de nuevo." })
             marcha = Marcha(a.id, fin, lista = true)
             despues()
@@ -58,26 +58,49 @@ object Importar {
         return Traido(canales.size, listas.size, vistos.size, faltaron)
     }
 
-    /** YouTube da los canales con su nombre y su foto, pero sin su id: se saca de su primer video. */
+    /**
+     * YouTube da los canales con su nombre y su foto, pero sin su id. Viene escondido en la llave con que se pide cada uno (ver [canalEn]); a los
+     * que no, se les busca en los videos nuevos de las suscripciones y, al final, preguntando. Nunca cientos: después de eso YouTube deja de
+     * contestar bien por un rato, también en la cuenta de siempre.
+     */
     private suspend fun canales(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<CanalLocal> {
         val l = Yt.crudoCanales()?.items.orEmpty()
-        val van = AtomicInteger(); val ids = java.util.concurrent.ConcurrentHashMap<Int, String>()
-        suspend fun vuelta(cuales: List<Int>, aLaVez: Int) = coroutineScope {
-            val turno = Semaphore(aLaVez)
-            cuales.map { i -> async { turno.withPermit {
-                val c = l[i]
-                (c.channelId ?: c.raw?.let { r ->
-                    val v = intentar { Yt.abrirGrupo(r) }.getOrNull()?.items.orEmpty()
-                    v.firstNotNullOfOrNull { it.channelId } ?: v.firstNotNullOfOrNull { it.id }?.let { x -> intentar { Yt.ficha(x) }.getOrNull()?.channelId }
-                })?.let { ids[i] = it; val n = van.incrementAndGet(); if (n % 5 == 0) avance("Canales: $n de ${l.size}") }
+        val ids = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        l.forEachIndexed { i, c -> (c.channelId ?: c.raw?.reloadPageKey?.let(::canalEn))?.let { ids[i] = it } }
+        android.util.Log.i("MochiTube", "Traer: ${l.size} canales, ${ids.size} con su id a la vista")
+        fun faltan() = l.indices.filter { !ids.containsKey(it) }
+        if (faltan().isNotEmpty()) {
+            val deQuien = HashMap<String, String>(); var f = Yt.crudoNovedades()
+            for (n in 0 until 8) { f?.items?.forEach { v -> v.channelId?.let { deQuien[v.author.lowercase()] = it } } ?: break; f = intentar { Yt.seguir(f!!) }.getOrNull() }
+            faltan().forEach { i -> deQuien[l[i].title.lowercase()]?.let { ids[i] = it } }
+        }
+        val van = AtomicInteger(); val porPreguntar = faltan().take(PREGUNTAS)
+        if (porPreguntar.isNotEmpty()) coroutineScope {
+            val turno = Semaphore(2)
+            porPreguntar.map { i -> async { turno.withPermit {
+                l[i].raw?.let { r -> intentar { Yt.abrirGrupo(r) }.getOrNull()?.items.orEmpty().firstNotNullOfOrNull { it.channelId } }?.let { ids[i] = it }
+                avance("Canales: ${van.incrementAndGet()} de ${porPreguntar.size}"); delay(250)
             } } }.awaitAll()
         }
-        vuelta(l.indices.toList(), 4)
-        // Los que no contestaron, otra vez y con calma.
-        val faltan = l.indices.filter { !ids.containsKey(it) }
-        if (faltan.isNotEmpty()) { avance("Faltan ${faltan.size} canales: los pido de nuevo"); delay(4_000); vuelta(faltan, 2) }
-        sinLeer(l.indices.count { !ids.containsKey(it) })
+        sinLeer(faltan().size)
         return l.indices.mapNotNull { i -> ids[i]?.let { CanalLocal(it, l[i].title, l[i].thumb) } }.distinctBy { it.id }
+    }
+
+    private const val PREGUNTAS = 60
+    private val CANAL = Regex("UC[A-Za-z0-9_-]{22}")
+    private val CODIGO = Regex("[A-Za-z0-9_%=+/-]{20,}")
+
+    /** El id de un canal dentro de una llave de YouTube: son datos en base 64, a veces uno dentro de otro. Null si no hay uno solo. */
+    internal fun canalEn(llave: String, vueltas: Int = 4): String? {
+        if (vueltas == 0 || llave.length > 20_000) return null
+        val t = runCatching { java.net.URLDecoder.decode(llave.replace("+", "%2B"), "UTF-8") }.getOrDefault(llave).trimEnd('=').replace('+', '-').replace('/', '_')
+        val dentro = runCatching { String(java.util.Base64.getUrlDecoder().decode(t), Charsets.ISO_8859_1) }.getOrNull() ?: return null
+        val vistos = CANAL.findAll(dentro).map { it.value }.toSet()
+        if (vistos.isNotEmpty()) return vistos.singleOrNull()
+        return CODIGO.findAll(dentro).mapNotNull { m ->
+            // El largo que va delante de un texto puede parecer parte de él: se prueba también sin las primeras letras.
+            (0..2).firstNotNullOfOrNull { n -> canalEn(m.value.drop(n), vueltas - 1) }
+        }.toSet().singleOrNull()
     }
 
     private suspend fun listas(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {

@@ -93,6 +93,15 @@ class CuentaLocalTest {
         assertEquals(Long.MAX_VALUE, h("1,2 M de vistas"))
     }
 
+    @Test fun elCanalEscondidoEnSuLlave() {
+        fun b64(b: ByteArray) = java.util.Base64.getUrlEncoder().encodeToString(b)
+        fun campo(n: Int, t: String) = byteArrayOf((n shl 3 or 2).toByte(), t.length.toByte()) + t.toByteArray()
+        val canal = "UC_x5XG1OV2P6uZZ5FSM9Ttw"; val k = com.mochi.tube.data.Importar
+        val adentro = b64(campo(2, canal)); val llave = b64(campo(1, "FEsubscriptions") + campo(3, adentro))
+        assertEquals(canal, k.canalEn(llave)); assertEquals(canal, k.canalEn(java.net.URLEncoder.encode(llave, "UTF-8"))); assertEquals(canal, k.canalEn(adentro))
+        assertNull(k.canalEn(b64(campo(1, "FEsubscriptions")))); assertNull(k.canalEn("no es nada")); assertNull(k.canalEn(b64(campo(1, canal) + campo(2, "UC" + "b".repeat(22)))))
+    }
+
     private val zona = ZoneId.of("America/Santiago")
     private fun datos(x: String) = JSONObject("""{"microformat":{"playerMicroformatRenderer":{$x}}}""")
 

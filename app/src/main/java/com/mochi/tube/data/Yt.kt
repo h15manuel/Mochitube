@@ -372,6 +372,7 @@ object Yt {
 
     /** Lo de la cuenta de YouTube tal cual, aunque la cuenta puesta sea una local. */
     internal suspend fun crudoCanales(): Fila? = io { sm.contentService.subscribedChannels?.toFila() }
+    internal suspend fun crudoNovedades(): Fila? = io { sm.contentService.subscriptions?.toFila() }
     internal suspend fun crudoListas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
     internal suspend fun crudoHistorial(): Fila? = io { sm.contentService.history?.toFila() }
 
