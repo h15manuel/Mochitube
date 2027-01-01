@@ -420,7 +420,7 @@ private fun CabeceraBrillo(miniaturas: List<String>, onCuenta: () -> Unit, modif
 
 object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
-    private fun nueva() = Pagina(renovar = { if (Yt.local) com.mochi.tube.data.Locales.masNovedades() else null }) { Yt.suscripciones() }
+    private fun nueva(): Pagina { val n = com.mochi.tube.data.Locales.Novedades(); return Pagina(renovar = { if (Yt.local) n.mas() else null }) { if (Yt.local) n.primera() else Yt.suscripciones() } }
     var pagina by mutableStateOf(nueva()); private set
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0

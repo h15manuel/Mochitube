@@ -184,7 +184,7 @@ object Sincro {
             vigia.cancel(); suya.cancel()
             if (quedo) withContext(Dispatchers.Main) {
                 val p = if (elegida != null) Locales.perfiles.firstOrNull { it.id == elegida.id } else Locales.crear(o.nombre, o.imagen.takeIf { it.startsWith("d:") }.orEmpty(), cuando = 0) // nace «vieja»: el nombre, la imagen y la clave mandan desde el celular
-                if (p != null) Locales.unir(p, grupo, de)
+                if (p != null) Locales.unir(p, grupo, de, cede = true)
             }
         } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { llegada = null; suyaEnTele = null } }
     }

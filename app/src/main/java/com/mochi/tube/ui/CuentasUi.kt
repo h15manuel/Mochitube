@@ -170,7 +170,6 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
             fun listo() { Candado.abrir(); Cuentas.abierta = false }
             // La de YouTube tarda unos segundos en leerse al abrir: su llave ya se sabe.
             if (u.puesta) return listo()
-            if (Importar.marcha?.lista == false) return toast(ctx, "Espera a que termine de traer tus cosas de YouTube")
             scope.launch {
                 if (intentar { Cuentas.poner(u) }.isSuccess) { listo(); toast(ctx, "Ahora estás con ${u.nombre}"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo")
             }
@@ -192,7 +191,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                 }
                 is Paso.Nueva -> NuevaClave(p.u.nombre, { paso = Paso.Elegir }) { n -> scope.launch { Candado.poner(p.u.llave, n); paso = Paso.Elegir; toast(ctx, "Listo: ${p.u.nombre} ahora pide su clave") } }
                 Paso.Elegir -> Elegir(todas, administrar,
-                    onCuenta = { u -> conClave(u) { if (administrar) editando = u else entrar(u) } },
+                    onCuenta = { u -> if (Importar.marcha?.lista == false && !(administrar && u.local != null && u.puesta)) toast(ctx, "Espera a que termine de traer tus cosas de YouTube") else conClave(u) { if (administrar) editando = u else entrar(u) } },
                     onNueva = { nueva = true }, onAdministrar = { administrar = !administrar },
                     onYoutube = { if (Candado.cerrado) toast(ctx, "Primero entra a una cuenta") else { Cuentas.abierta = false; onVincular() } }, onCerrar = ::atras)
             }
