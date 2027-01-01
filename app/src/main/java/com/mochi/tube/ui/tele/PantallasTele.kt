@@ -161,7 +161,10 @@ fun TeleApp() {
             }.focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
                 when (pagina) {
                     is PaginaTele.Canal -> CanalTele(pagina)
-                    is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina, pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }) { e.pagina("lista:" + clave(pagina.video)) { Yt.abrirLista(pagina.video) } }, deLista = true, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
+                    is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina, pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }) {
+                        // Una lista local cambia mientras se mira: con otro contenido es otra página.
+                        e.pagina("lista:" + clave(pagina.video) + (pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }?.let { ":" + it.hashCode() } ?: "")) { Yt.abrirLista(pagina.video) }
+                    }, deLista = true, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
                     is PaginaTele.Seccion -> ListaDeVideos(pagina.s.nombre, e.seccion(pagina.s).pagina, deLista = false)
                     PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
                     PaginaTele.Ajustes -> AjustesPortada()

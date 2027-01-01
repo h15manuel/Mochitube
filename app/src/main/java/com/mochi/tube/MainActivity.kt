@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
         com.mochi.tube.data.Red.iniciar(applicationContext)
         enableEdgeToEdge()
         // Solo la primera vez: si Android recrea la pantalla, el enlace ya se abrió (si no, se reabría el video).
+        com.mochi.tube.data.Candado.mirar(Reproductor.reproduciendo)
         if (savedInstanceState == null) { manejar(intent); scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() } }
         setContent {
             AppTheme {
@@ -221,6 +222,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        com.mochi.tube.data.Candado.mirar(Reproductor.reproduciendo)
         manejar(intent)
     }
 
@@ -409,7 +411,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) Reproductor.player?.pause()
     }
 
-    private var salio = 0L
+    private var salio by com.mochi.tube.data.Candado::salio
 
     override fun onStart() {
         super.onStart()
@@ -418,7 +420,7 @@ class MainActivity : ComponentActivity() {
         // Volver después de un rato trae cosas nuevas, como en YouTube.
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
-        if (fuera > 30 * 60_000L && !Reproductor.reproduciendo) scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() }
+        if (fuera > com.mochi.tube.data.Candado.RATO && !Reproductor.reproduciendo) scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() }
         if (com.mochi.tube.data.Aparato.esTele) { if (fuera > 30 * 60_000L && Reproductor.actual == null && EstadoInicio.cargado) scopeUi.launch { EstadoInicio.cargar(true, conservar = true) }; return }
         com.mochi.tube.avisos.Avisos.entregarCola()
         if (fuera > 10 * 60_000L) EstadoShorts.renovar()

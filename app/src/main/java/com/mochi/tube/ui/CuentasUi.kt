@@ -116,7 +116,7 @@ object Cuentas {
     suspend fun poner(u: Una) {
         soltarVideo()
         if (u.local != null) { Locales.elegir(u.local); if (!Yt.local) Yt.elegirCuenta(null) } else Yt.elegirCuenta(u.youtube)
-        Yt.revisarCuenta()
+        Yt.revisarCuenta(); Candado.anotarActiva(u.llave)
     }
 
     /** Nada de la cuenta anterior queda a la vista: todo se pide de nuevo. */
@@ -167,6 +167,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
             fun listo() { Candado.abrir(); Cuentas.abierta = false }
             // La de YouTube tarda unos segundos en leerse al abrir: su llave ya se sabe.
             if (u.puesta) return listo()
+            if (Importar.marcha?.lista == false) return toast(ctx, "Espera a que termine de traer tus cosas de YouTube")
             scope.launch {
                 if (intentar { Cuentas.poner(u) }.isSuccess) { listo(); toast(ctx, "Ahora estás con ${u.nombre}"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo")
             }
@@ -274,7 +275,7 @@ private fun Elegir(todas: List<Cuentas.Una>, administrar: Boolean, onCuenta: (Cu
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (ancha) 24.dp else 34.dp)) {
         Text(if (administrar) "Administrar cuentas" else "¿Quién va a ver?", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         val puesta = todas.indexOfFirst { it.puesta }.coerceAtLeast(0)
-        val lugares: List<Cuentas.Una?> = todas + if (Locales.caben) listOf(null) else emptyList()
+        val lugares: List<Cuentas.Una?> = todas + if (Locales.caben && !Candado.cerrado) listOf(null) else emptyList()
         lugares.chunked(cols).forEachIndexed { f, fila ->
             Row(horizontalArrangement = Arrangement.spacedBy(if (tele) 30.dp else if (ancha) 22.dp else 38.dp), verticalAlignment = Alignment.Top) {
                 fila.forEachIndexed { c, u ->
@@ -323,7 +324,7 @@ private fun Burbuja(nombre: String, voz: String, lugar: Int, tam: androidx.compo
 // ------------------------------------------------------------ La clave
 
 @Composable
-private fun PedirClave(u: Cuentas.Una, onBien: () -> Unit, onVolver: () -> Unit, onOlvide: () -> Unit) {
+private fun PedirClave(u: Cuentas.Una, onBien: () -> Unit, onVolver: () -> Unit, onOlvide: (() -> Unit)?) {
     var falta by remember { mutableLongStateOf(Candado.falta(u.llave)) }
     var fallos by remember { mutableIntStateOf(Candado.fallos(u.llave)) }
     LaunchedEffect(falta > 0) { while (falta > 0) { delay(500); falta = Candado.falta(u.llave) } }
@@ -462,17 +463,22 @@ private fun HojaImagen(p: Perfil, onCerrar: () -> Unit) {
 
 @Composable
 private fun HojaTraer(p: Perfil, onEntrar: () -> Unit, onCerrar: () -> Unit) {
-    val scope = rememberCoroutineScope()
     var de by remember { mutableStateOf<List<Yt.Youtube>?>(null) }; var cual by remember { mutableIntStateOf(0) }
     var q by remember { mutableStateOf(Importar.Pedido()) }
-    var va by remember { mutableStateOf<String?>(null) }; var listo by remember { mutableStateOf<String?>(null) }
+    val m = Importar.marcha?.takeIf { it.para == p.id || !it.lista }
+    val va = m?.takeIf { !it.lista }?.texto; val listo = m?.takeIf { it.lista }?.texto
+    fun cerrar() { Importar.visto(); onCerrar() }
     LaunchedEffect(Unit) { de = intentar { Yt.cuentasDeYoutube() }.getOrDefault(emptyList()) }
     val l = de
-    Hoja(onDismissRequest = { if (va == null) onCerrar() }, escribe = va != null, title = { Text(if (listo != null) "¡Listo!" else "Traer a ${p.nombre}") }, text = {
+    val ctx = LocalContext.current
+    // Si esa cuenta de YouTube tiene clave, hay que saberla: si no, se podría mirar entera copiándola a otra.
+    var clave by remember { mutableStateOf<Cuentas.Una?>(null) }; var abiertas by remember { mutableStateOf(emptySet<String>()) }
+    clave?.let { u -> Flotante({ clave = null }) { PedirClave(u, { abiertas = abiertas + u.llave; clave = null }, { clave = null }, null) }; return }
+    Hoja(onDismissRequest = ::cerrar, title = { Text(if (listo != null) "¡Listo!" else "Traer a ${p.nombre}") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
-                listo != null -> Text(listo!!, color = Pal.Muted, fontSize = Letra.Texto)
-                va != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { CircularProgressIndicator(Modifier.size(24.dp), color = Pal.Text, strokeWidth = 3.dp); Column { Text(va!!, fontSize = Letra.Texto); Text("No cierres la app", color = Pal.Muted, fontSize = Letra.Detalle) } }
+                listo != null -> Text(listo, color = Pal.Muted, fontSize = Letra.Texto)
+                va != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { CircularProgressIndicator(Modifier.size(24.dp), color = Pal.Text, strokeWidth = 3.dp); Column { Text(va, fontSize = Letra.Texto); Text("Tarda un poco. No cierres la app", color = Pal.Muted, fontSize = Letra.Detalle) } }
                 l == null -> Text("Mirando tus cuentas…", color = Pal.Muted, fontSize = Letra.Texto)
                 l.isEmpty() -> Text("Primero entra con tu cuenta de YouTube en ${Cuentas.aqui}. Después vuelve aquí y trae lo que quieras.", color = Pal.Muted, fontSize = Letra.Texto)
                 else -> {
@@ -487,19 +493,15 @@ private fun HojaTraer(p: Perfil, onEntrar: () -> Unit, onCerrar: () -> Unit) {
         }
     }, confirmButton = {
         when {
-            listo != null -> BotonTexto(onClick = onCerrar) { Text("Listo") }
-            va != null || l == null -> {}
+            listo != null -> BotonTexto(onClick = ::cerrar) { Text("Listo") }
+            va != null -> BotonTexto(onClick = ::cerrar) { Text("Seguir") }
+            l == null -> {}
             l.orEmpty().isEmpty() -> BotonTexto(onClick = onEntrar) { Text("Entrar con YouTube") }
-            else -> BotonTexto(onClick = { if (q.algo) scope.launch {
-                va = "Empezando…"
-                // Con un video andando, su avance podría anotarse en la cuenta que se está leyendo.
-                Cuentas.soltarVideo()
-                listo = intentar { Importar.traer(l!![cual], p, q) { va = it } }.fold({ r ->
-                    listOfNotNull("${r.canales} canales".takeIf { q.canales && r.canales != 1 } ?: "1 canal".takeIf { q.canales }, "${r.listas} listas".takeIf { q.listas && r.listas != 1 } ?: "1 lista".takeIf { q.listas }, "${r.vistos} videos del historial".takeIf { q.historial }).joinToString(", ", "Traje ", ".") +
-                        if (r.faltaron.isEmpty()) "" else " YouTube no dejó leer ${r.faltaron.joinToString(" ni ")}: prueba de nuevo más tarde."
-                }, { "No pude leer tu cuenta de YouTube. Revisa el internet y prueba de nuevo." })
-                va = null; if (Yt.local && p.id == Locales.actual.id) Cuentas.recargar()
-            } }) { Text("Traer") }
+            else -> BotonTexto(onClick = { val u = l!![cual].let { Cuentas.Una(it.nombre, Candado.llave(it), youtube = it) }
+                if (Candado.tiene(u.llave) && u.llave !in abiertas && (Candado.cerrado || !u.puesta)) clave = u else if (q.algo) Importar.empezar(l[cual], p, q,
+                    // Con un video andando, su avance podría anotarse en la cuenta que se está leyendo.
+                    antes = { Cuentas.soltarVideo() }, despues = { toast(ctx, "Terminé de traer tus cosas a ${p.nombre}"); Cuentas.recargar() })
+            }) { Text("Traer") }
         }
     }, dismissButton = if (listo == null && va == null) ({ BotonTexto(onClick = onCerrar) { Text("Cancelar") } }) else null)
 }
@@ -536,7 +538,7 @@ private fun HojaLlegada(l: Sincro.Llegada) {
     var mismo by remember(l) { mutableStateOf(false) }
     var clave by remember(l) { mutableStateOf<Perfil?>(null) }
     val k = clave
-    if (k != null) { Flotante({ clave = null }) { PedirClave(Cuentas.Una(k.nombre, Candado.llave(k), local = k), { Sincro.contestar(true, k) }, { clave = null }, { clave = null }) }; return }
+    if (k != null) { Flotante({ clave = null }) { PedirClave(Cuentas.Una(k.nombre, Candado.llave(k), local = k), { Sincro.contestar(true, k) }, { clave = null }, null) }; return }
     if (mismo) {
         HojaMenu("¿Cuál es «${l.nombre}» en esta tele?", buildList {
             Sincro.candidatas(l).forEach { p -> add(Accion("Es la misma que ${p.nombre}", AppIcons.User, detalle = "Se juntan") { if (Candado.tiene(Candado.llave(p))) clave = p else Sincro.contestar(true, p) }) }

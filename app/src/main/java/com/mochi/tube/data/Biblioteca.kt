@@ -88,8 +88,8 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
         const val LUEGO = "local:luego"
         const val NOMBRE_LUEGO = "Ver más tarde"
         const val TOPE_VISTOS = 300
-        const val TOPE_LISTAS = 50
-        const val TOPE_EN_LISTA = 500
+        const val TOPE_LISTAS = 30
+        const val TOPE_EN_LISTA = 300
         private const val TOPE_CANALES = 1_000
         /** Cuánto se recuerda que algo se sacó, para que un aparato que estuvo apagado no lo traiga de vuelta. */
         private const val MEMORIA = 180L * 24 * 3600_000
@@ -106,7 +106,9 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
         private val VIDEO = Regex("[A-Za-z0-9_-]{11}")
         private val CANAL = Regex("UC[A-Za-z0-9_-]{22}")
         private val LISTA = Regex("local:[A-Za-z0-9_-]{1,64}")
-        private fun limpio(s: String, max: Int) = s.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(max)
+        private fun limpio(s: String, max: Int) = s.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(max).trim()
+        /** Igual en los dos aparatos: si uno guardara un espacio de más, se lo mandarían para siempre. */
+        fun nombreDeLista(s: String) = limpio(s, 60)
         /** Las fotos de los canales vienen solo de Google: una dirección de otra parte no se pide. */
         private fun foto(u: String) = u.takeIf { runCatching { java.net.URI(it).let { x -> x.scheme == "https" && x.userInfo == null && FOTOS.any { h -> x.host.orEmpty().endsWith(h) } } }.getOrDefault(false) }
         private val FOTOS = listOf(".ggpht.com", ".googleusercontent.com", ".ytimg.com")
@@ -120,7 +122,7 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
             }.toList().distinctBy { it.id }
             val viejo = videos(o.optJSONArray("luego"), TOPE_EN_LISTA)
             val listas = objetos(o.optJSONArray("listas")).filter { LISTA.matches(it.optString("id")) }.take(TOPE_LISTAS * 2).mapIndexed { i, j ->
-                ListaLocal(j.optString("id"), limpio(j.optString("n"), 60).ifEmpty { "Lista" }, hora(j, i), j.optBoolean("x") && j.optString("id") != LUEGO, videos(j.optJSONArray("i"), TOPE_EN_LISTA * 2))
+                ListaLocal(j.optString("id"), nombreDeLista(j.optString("n")).ifEmpty { "Lista" }, hora(j, i), j.optBoolean("x") && j.optString("id") != LUEGO, videos(j.optJSONArray("i"), TOPE_EN_LISTA * 2))
             }.distinctBy { it.id }
             return Biblioteca(videos(o.optJSONArray("vistos"), TOPE_VISTOS),
                 objetos(o.optJSONArray("canales")).filter { CANAL.matches(it.optString("id")) }.take(TOPE_CANALES).mapIndexed { i, j -> CanalLocal(j.optString("id"), limpio(j.optString("n"), 80), foto(j.optString("f")), hora(j, i), j.optBoolean("x")) }.distinctBy { it.id },

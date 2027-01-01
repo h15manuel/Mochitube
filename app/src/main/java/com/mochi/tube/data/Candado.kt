@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
  * Una cuenta se nombra con su [llave]: «l:id» si es local o «y:resumen» si es de YouTube.
  */
 object Candado {
+    @android.annotation.SuppressLint("StaticFieldLeak") private lateinit var app: Context
     private lateinit var p: android.content.SharedPreferences
     /** La cuenta puesta tiene clave y todavía nadie la escribió: la app espera detrás de la ventana de cuentas. */
     var cerrado by mutableStateOf(false); private set
@@ -20,7 +21,7 @@ object Candado {
     private var vuelta by mutableStateOf(0)
 
     fun init(c: Context) {
-        p = c.getSharedPreferences("candado", Context.MODE_PRIVATE)
+        app = c.applicationContext; p = c.getSharedPreferences("candado", Context.MODE_PRIVATE)
         preguntar = p.getBoolean("preguntar", Aparato.esTele)
         cerrar()
     }
@@ -46,20 +47,32 @@ object Candado {
     }
 
     /** Milisegundos que faltan para poder probar de nuevo. */
-    fun falta(llave: String): Long = (p.getLong("hasta $llave", 0) - System.currentTimeMillis()).coerceIn(0, 32 * 60_000L)
+    fun falta(llave: String): Long {
+        // Con el reloj del encendido, para que adelantar la hora no sirva. Después de reiniciar solo queda la hora.
+        val mismo = p.getInt("vez $llave", -1) == encendido()
+        return (if (mismo) p.getLong("quieto $llave", 0) - android.os.SystemClock.elapsedRealtime() else p.getLong("hasta $llave", 0) - System.currentTimeMillis()).coerceIn(0, 32 * 60_000L)
+    }
+    private fun encendido() = runCatching { android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrDefault(0)
     fun fallos(llave: String) = p.getInt("fallos $llave", 0)
-    private fun perdonar(llave: String) = p.edit().remove("fallos $llave").remove("hasta $llave").apply()
+    private fun perdonar(llave: String) = p.edit().remove("fallos $llave").remove("hasta $llave").remove("quieto $llave").remove("vez $llave").apply()
 
     suspend fun probar(llave: String, numeros: String): Boolean {
         if (falta(llave) > 0) return false
         val g = clave(llave)
         if (withContext(Dispatchers.Default) { Clave.es(numeros, g) }) { perdonar(llave); return true }
         val n = fallos(llave) + 1
-        p.edit().putInt("fallos $llave", n).putLong("hasta $llave", System.currentTimeMillis() + Clave.espera(n)).commit()
+        p.edit().putInt("fallos $llave", n).putLong("hasta $llave", System.currentTimeMillis() + Clave.espera(n))
+            .putLong("quieto $llave", android.os.SystemClock.elapsedRealtime() + Clave.espera(n)).putInt("vez $llave", encendido()).commit()
         return false
     }
 
     /** Se abrió la app, o volviste después de un buen rato. */
     fun cerrar() { if (tiene(activa)) cerrado = true }
     fun abrir() { cerrado = false }
+
+    /** Cuándo se dejó de ver la app (0 = se ve, o recién abre). Vive aquí porque Android puede rehacer la pantalla mientras tanto. */
+    @Volatile var salio = 0L
+    /** Antes de atender cualquier cosa de afuera: pasó un buen rato y nadie estaba escuchando. */
+    fun mirar(sonando: Boolean) { if (salio != 0L && android.os.SystemClock.elapsedRealtime() - salio > RATO && !sonando) cerrar() }
+    const val RATO = 30 * 60_000L
 }

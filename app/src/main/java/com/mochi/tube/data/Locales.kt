@@ -92,10 +92,10 @@ object Locales {
     fun limpio(n: String) = n.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.trim().take(24)
 
     /** Crea una cuenta, sin ponerla. Null si el nombre no sirve o ya no caben más. */
-    fun crear(nombre: String, imagen: String = ""): Perfil? {
+    fun crear(nombre: String, imagen: String = "", cuando: Long = System.currentTimeMillis()): Perfil? {
         val n = limpio(nombre)
         if (n.isEmpty() || !caben) return null
-        return Perfil(nuevoId(), n, imagen, cuando = System.currentTimeMillis()).also { anotar(perfiles + it) }
+        return Perfil(nuevoId(), n, imagen, cuando = cuando).also { anotar(perfiles + it) }
     }
 
     fun elegir(p: Perfil) { perfiles.firstOrNull { it.id == p.id }?.let { if (it.id != actual.id) poner(it) } }
@@ -126,17 +126,22 @@ object Locales {
 
     /** La cuenta que comparte [grupo] con ese aparato, si se confirmó con él. */
     fun compartida(grupo: String, aparato: String) = perfiles.firstOrNull { grupo.isNotEmpty() && it.grupo == grupo && aparato in it.con }
-    fun unir(p: Perfil, grupo: String, aparato: String) = anotar(perfiles.map { if (it.id == p.id) it.copy(grupo = grupo, con = it.con + aparato) else it })
+    /** Recién unidas: al juntarse por primera vez, si solo una tenía clave, la clave queda. */
+    private val recien = hashSetOf<String>()
+    fun unir(p: Perfil, grupo: String, aparato: String) { recien += p.id; anotar(perfiles.map { if (it.id == p.id) it.copy(grupo = grupo, con = it.con + aparato) else it }) }
     fun soltar(p: Perfil, aparato: String) = anotar(perfiles.map { if (it.id == p.id) (it.con - aparato).let { c -> it.copy(con = c, grupo = if (c.isEmpty()) "" else it.grupo) } else it })
     fun olvidarAparato(aparato: String) = perfiles.filter { aparato in it.con }.forEach { soltar(it, aparato) }
 
     /** Junta lo que mandó el otro aparato con lo de aquí. */
     fun juntar(id: String, otra: Biblioteca, ficha: Perfil?, foto: ByteArray?) {
         val p = perfiles.firstOrNull { it.id == id } ?: return
+        val nuevas = recien.remove(id)
+        val suya = if (nuevas) ficha?.clave.orEmpty() else ""
         if (ficha != null && ficha.cuando > p.cuando) {
+            val clave = if (nuevas) ficha.clave.ifEmpty { p.clave } else ficha.clave
             if (ficha.imagen.startsWith("f:")) { if (foto != null) { carpeta.mkdirs(); File(carpeta, "$id.jpg").writeBytes(foto) } } else File(carpeta, "$id.jpg").delete()
-            anotar(perfiles.map { if (it.id == id) it.copy(nombre = ficha.nombre, imagen = if (ficha.imagen.startsWith("f:") && foto == null) it.imagen else ficha.imagen, clave = ficha.clave, cuando = ficha.cuando) else it })
-        }
+            anotar(perfiles.map { if (it.id == id) it.copy(nombre = ficha.nombre, imagen = if (ficha.imagen.startsWith("f:") && foto == null) it.imagen else ficha.imagen, clave = clave, cuando = if (clave == ficha.clave) ficha.cuando else ficha.cuando + 1) else it })
+        } else if (suya.isNotEmpty() && p.clave.isEmpty()) anotar(perfiles.map { if (it.id == id) it.copy(clave = suya, cuando = p.cuando + 1) else it })
         val b = de(p); val m = b.mezclar(otra)
         if (m.huella() != b.huella()) escribir(p, m)
     }
@@ -151,11 +156,11 @@ object Locales {
     fun ponerEn(lista: String, v: VideoLocal, si: Boolean) = cambiar(biblioteca.poner(lista, v, si))
     /** Crea una lista y devuelve su id, o null si el nombre no sirve o ya hay demasiadas. */
     fun crearLista(nombre: String): String? {
-        val n = nombre.filter { !it.isISOControl() }.trim().take(60).ifEmpty { return null }
+        val n = Biblioteca.nombreDeLista(nombre).ifEmpty { return null }
         val id = "local:" + nuevoId()
         cambiar(biblioteca.crearLista(id, n)); return id.takeIf { biblioteca.lista(it) != null }
     }
-    fun renombrarLista(id: String, nombre: String) { val n = nombre.filter { !it.isISOControl() }.trim().take(60).ifEmpty { return }; cambiar(biblioteca.renombrarLista(id, n)) }
+    fun renombrarLista(id: String, nombre: String) { val n = Biblioteca.nombreDeLista(nombre).ifEmpty { return }; cambiar(biblioteca.renombrarLista(id, n)) }
     fun borrarLista(id: String) = cambiar(biblioteca.borrarLista(id))
 
     /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. */
