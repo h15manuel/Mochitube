@@ -73,6 +73,11 @@ object Candado {
     /** Cuándo se dejó de ver la app (0 = se ve, o recién abre). Vive aquí porque Android puede rehacer la pantalla mientras tanto. */
     @Volatile var salio = 0L
     /** Antes de atender cualquier cosa de afuera: pasó un buen rato y nadie estaba escuchando. */
-    fun mirar(sonando: Boolean) { if (salio != 0L && android.os.SystemClock.elapsedRealtime() - salio > RATO && !sonando) cerrar() }
+    fun mirar(sonando: Boolean) { if (salio != 0L && android.os.SystemClock.elapsedRealtime() - salio > CON_CLAVE && !sonando) cerrar() }
+    /** Salir un momento y volver no pide la clave de nuevo. */
+    private const val CON_CLAVE = 5 * 60_000L
+    /** Después de esto, se pregunta otra vez quién ve. */
     const val RATO = 30 * 60_000L
+    /** La app recién parte, o pasó un buen rato desde que se dejó de ver. */
+    fun tocaPreguntar() = salio == 0L || android.os.SystemClock.elapsedRealtime() - salio > RATO
 }

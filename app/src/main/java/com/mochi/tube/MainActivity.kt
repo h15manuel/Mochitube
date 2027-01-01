@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Solo la primera vez: si Android recrea la pantalla, el enlace ya se abrió (si no, se reabría el video).
         com.mochi.tube.data.Candado.mirar(Reproductor.reproduciendo)
-        if (savedInstanceState == null) { manejar(intent); scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() } }
+        if (savedInstanceState == null) { manejar(intent); if (com.mochi.tube.data.Candado.tocaPreguntar()) scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() } }
         setContent {
             AppTheme {
                 // Con las animaciones apagadas en el sistema (accesibilidad), la app tampoco anima.
@@ -418,6 +418,7 @@ class MainActivity : ComponentActivity() {
         com.mochi.tube.enlace.Dispositivos.visible(true)
         com.mochi.tube.musica.EnlaceMochy.visible(true)
         // Volver después de un rato trae cosas nuevas, como en YouTube.
+        com.mochi.tube.data.Candado.mirar(Reproductor.reproduciendo)
         val fuera = if (salio == 0L) 0L else android.os.SystemClock.elapsedRealtime() - salio
         salio = 0L
         if (fuera > com.mochi.tube.data.Candado.RATO && !Reproductor.reproduciendo) scopeUi.launch { com.mochi.tube.ui.Cuentas.alVolver() }
