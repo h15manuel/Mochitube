@@ -1,6 +1,7 @@
 package com.mochi.tube.ui.tele
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -188,12 +190,13 @@ fun TeleApp() {
     com.mochi.tube.ui.VentanaCuentas({ EstadoTele.entrar(PaginaTele.Cuenta) }) { (ctx as? android.app.Activity)?.moveTaskToBack(true) }
 }
 
-/** El nombre a la izquierda, las secciones en una cápsula al centro y Ajustes a la derecha: la barra de Mochi Play. */
+/** El nombre a la izquierda, las secciones en una cápsula al centro (solo su ícono; la elegida, con su nombre) y Ajustes a la derecha. */
 @Composable
 private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, onBajar: () -> Unit) {
     val fondo by animateFloatAsState(if (oscura) 1f else 0f, label = "barra")
     val capsula = lerp(Pal.Bar.copy(alpha = 0.82f), Pal.Bar, fondo)
     val abierta = lerp(Pal.ElegidoSobreImagen, Pal.Alta, fondo)
+    val quieta = LocalMotion.current.reduce
     Box(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.60f + 0.35f * fondo), 0.7f to Color.Black.copy(alpha = 0.35f + 0.5f * fondo), 1f to Color.Transparent))
             // El contenido pasa por debajo de la barra y Android no lo veía «más abajo»: ↓ se lleva el foco a mano.
@@ -208,11 +211,11 @@ private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, on
                 val source = remember { MutableInteractionSource() }
                 Surface(
                     onClick = { EstadoTele.irA(t) }, shape = Forma.Portada, color = if (elegida) abierta else Color.Transparent, contentColor = Pal.Text, interactionSource = source,
-                    modifier = Modifier.height(44.dp).then(if (elegida) Modifier.focusRequester(menu) else Modifier).elegirAlEnfocar(elegida) { EstadoTele.irA(t) }.focusRing(source, Forma.Portada),
+                    modifier = Modifier.height(44.dp).then(if (elegida) Modifier.focusRequester(menu) else Modifier).elegirAlEnfocar(elegida) { EstadoTele.irA(t) }.focusRing(source, Forma.Portada).semantics { contentDescription = t.nombre },
                 ) {
-                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.then(if (quieta) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.spring(1f, 900f))).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(t.icono, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(t.nombre, fontSize = Letra.Texto, fontWeight = if (elegida) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        if (elegida) Text(t.nombre, fontSize = Letra.Texto, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics { })
                     }
                 }
             }
@@ -428,7 +431,7 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
         val resto = p.items.drop(1).chunked(2)
         itemsIndexed(resto, key = { _, par -> clave(par.first()) }) { i, par ->
             if (i >= resto.size - 2) LaunchedEffect(p.items.size) { p.mas() }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Margen - 10.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 par.forEach { v -> VideoEnLista(v, Modifier.weight(1f)) { abrir(v) } }
                 if (par.size == 1) Box(Modifier.weight(1f))
             }
