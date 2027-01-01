@@ -16,6 +16,9 @@ ver $V 11; busca Suscribirme && { cap controles; t ver > "$O/textos-reproductor.
 busca Comentarios && { t toca Comentarios; sleep 7; cap comentarios; t ver > "$O/textos-comentarios.txt"; di "comentarios: $(wc -l < "$O/textos-comentarios.txt")"; k 20 20 20; sleep 1; cap comentarios-baja; k 23; sleep 1; cap comentario-abierto; }
 k 4 4 4; sleep 2
 inicio(){ k 4 4 4; s am start -n $P/.MainActivity >/dev/null; sleep 3; }
+inicio; sleep 3; k 19 19; cap portada-barra; k 20; sleep 1; cap portada-ver; k 22; sleep 1; cap portada-mas; t ver > "$O/textos-portada1.txt"; k 22; sleep 2; cap portada-idea2; k 22; sleep 2; cap portada-idea3; t ver > "$O/textos-portada3.txt"; k 21 21; sleep 2; cap portada-atras; di "pasar ideas: $(cmp -s "$O/textos-portada1.txt" "$O/textos-portada3.txt" && echo REVISAR || echo cambia)"
+k 20; sleep 2; cap fila-1; k 22; sleep 1; cap fila-2; k 20; sleep 2; cap fila-otra; k 20; sleep 2; cap fila-tercera
+inicio; t toca Ajustes; sleep 3; k 20; sleep 1; cap ajustes-portada; k 20 23; sleep 2; k 20; sleep 1; cap ajustes-dentro; inicio; t toca Buscar; sleep 5; k 20; sleep 1; cap buscar-campo; k 20; sleep 1; cap buscar-abajo
 inicio; t toca Suscripciones; sleep 8; cap subs-local; t toca Tú; sleep 4; cap tu-local; t ver > "$O/textos-tu.txt"
 t toca "Cambiar de cuenta"; sleep 3; cap ventana; t ver > "$O/textos-ventana.txt"; t toca "Añadir una cuenta"; sleep 2.5; cap nueva; t toca Zorro; sleep 0.7; t toca Morado; sleep 0.7; cap nueva-zorro
 t toca Nombre; sleep 1; s input text Familia; sleep 1; k 4; sleep 1; cap nueva-escrita; t toca Crear; sleep 7; t toca Tú; sleep 3; cap familia; t toca "Cambiar de cuenta"; sleep 3; cap ventana-dos
