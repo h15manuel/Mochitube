@@ -271,7 +271,7 @@ private fun Cuenta(onVincular: () -> Unit) {
             if (c == null) PrimaryButton("Vincular cuenta", AppIcons.User, onVincular)
             else GhostButton("Salir de la cuenta", null, {
                 scope.launch {
-                    Yt.salir(); toast(ctx, "Saliste de tu cuenta"); Cuentas.recargar()
+                    Cuentas.soltarVideo(); Yt.salir(); toast(ctx, "Saliste de tu cuenta"); Cuentas.recargar()
                 }
             })
         }

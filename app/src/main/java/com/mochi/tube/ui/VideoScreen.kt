@@ -711,6 +711,7 @@ fun VincularDialog(onListo: () -> Unit, onCerrar: () -> Unit) {
     var codigo by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        Cuentas.soltarVideo()
         runCatching {
             Yt.vincular().collect { c -> if (c == null) { onListo(); return@collect } else codigo = c }
         }.onFailure { error = true }

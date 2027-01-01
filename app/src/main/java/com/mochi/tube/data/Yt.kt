@@ -418,7 +418,7 @@ object Yt {
         return Video(
             id = videoId,
             title = title ?: "",
-            author = author ?: "",
+            author = author?.takeUnless(Enlaces::esEtiqueta) ?: "",
             info = secondTitle?.toString()?.let { limpiar(it, author) } ?: "",
             thumb = cardImageUrl ?: backgroundImageUrl,
             durationMs = durationMs,

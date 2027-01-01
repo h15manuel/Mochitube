@@ -585,6 +585,7 @@ private fun CuentaTele(onListo: () -> Unit) {
     var intento by remember { mutableStateOf(0) }
     LaunchedEffect(intento) {
         codigo = null; error = false
+        com.mochi.tube.ui.Cuentas.soltarVideo()
         intentar {
             Yt.vincular().collect { c ->
                 if (c != null) { codigo = c; return@collect }

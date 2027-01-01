@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -56,7 +57,8 @@ fun Modifier.nacePagina(): Modifier = composed {
     this.onPlaced { lugar[0] = it }.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            lugar[0]?.takeIf { it.isAttached }?.let { Expandir.tocar(it.boundsInWindow()) }
+            // Solo un toque de verdad: al desplazar la lista también se apoya el dedo en una tarjeta.
+            if (waitForUpOrCancellation(PointerEventPass.Initial) != null) lugar[0]?.takeIf { it.isAttached }?.let { Expandir.tocar(it.boundsInWindow()) }
         }
     }
 }

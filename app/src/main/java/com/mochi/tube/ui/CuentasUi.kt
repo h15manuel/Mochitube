@@ -40,6 +40,12 @@ object Cuentas {
     val aqui get() = if (Aparato.esTele) "En esta tele" else "En este celular"
     const val SIN_USUARIO = "Para dar me gusta, entra con tu cuenta de YouTube"
 
+    /** Antes de cambiar de cuenta, de salir o de entrar: lo que se está viendo se cierra y se anota en la cuenta que lo estaba viendo. */
+    suspend fun soltarVideo() {
+        if (Aparato.esTele) EstadoTele.cerrarVideo() else com.mochi.tube.player.Reproductor.cerrar()
+        com.mochi.tube.player.Reproductor.esperarGuardado()
+    }
+
     /** Nada de la cuenta anterior queda a la vista: todo se pide de nuevo. */
     suspend fun recargar() {
         EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas"); EstadoTele.olvidar("lista:" + Locales.LUEGO)
@@ -60,9 +66,7 @@ fun HojaCuentas(onVincular: () -> Unit) {
     LaunchedEffect(Cuentas.abierta) { if (Cuentas.abierta) youtube = intentar { Yt.cuentasDeYoutube() }.getOrDefault(emptyList()) }
     fun usar(nombre: String, cambio: suspend () -> Unit) {
         Cuentas.abierta = false
-        // Lo que se está viendo se anota en la cuenta que lo estaba viendo.
-        if (Aparato.esTele) EstadoTele.cerrarVideo() else com.mochi.tube.player.Reproductor.cerrar()
-        scope.launch { if (intentar { cambio() }.isSuccess) { toast(ctx, "Ahora estás con $nombre"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo") }
+        scope.launch { if (intentar { Cuentas.soltarVideo(); cambio() }.isSuccess) { toast(ctx, "Ahora estás con $nombre"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo") }
     }
     if (Cuentas.abierta) HojaMenu("Cuentas", buildList {
         youtube.forEach { y -> add(Accion(y.nombre, AppIcons.User, elegida = !Yt.local && y.elegida, detalle = "YouTube") { if (Yt.local || !y.elegida) usar(y.nombre) { Yt.elegirCuenta(y) } else Cuentas.abierta = false }) }
@@ -82,7 +86,7 @@ fun HojaCuentas(onVincular: () -> Unit) {
         else usar(n) { checkNotNull(Locales.crear(n)); if (!Yt.local) Yt.elegirCuenta(null) }
     } }
     borrar?.let { p -> HojaConfirmar("¿Borrar «${p.nombre}»?", "Se borra lo que vio, sus canales y lo que guardó. No se puede recuperar.", "Borrar", { borrar = null }) {
-        borrar = null; Locales.borrar(p); scope.launch { Cuentas.recargar() }
+        borrar = null; scope.launch { Cuentas.soltarVideo(); Locales.borrar(p); Cuentas.recargar() }
     } }
 }
 

@@ -929,6 +929,10 @@ object Reproductor {
     /** El Short que ya se vio entero al menos una vez (se repiten solos). */
     private var shortEntero: String? = null
 
+    private var guardando: Job? = null
+    /** Espera a que lo visto quede anotado: antes de cambiar de cuenta, para que no caiga en la otra. */
+    suspend fun esperarGuardado() { kotlinx.coroutines.withTimeoutOrNull(4_000) { guardando?.join() } }
+
     private fun guardarPosicion() {
         val p = player ?: return
         if (musica) return
@@ -942,7 +946,7 @@ object Reproductor {
         val seg = visto / 1000f
         val a = actual?.takeIf { it.videoId == id && !esShort }
         val local = a?.let { com.mochi.tube.data.VideoLocal(id, it.title, it.author, p.duration, visto) }
-        scope.launch { runCatching { Yt.guardarPosicion(id, seg, local) } }
+        guardando = scope.launch { runCatching { Yt.guardarPosicion(id, seg, local) } }
     }
 
     /** Conecta con el servicio: así el aviso con controles aparece y sigue sonando fuera de la app. */
