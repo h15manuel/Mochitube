@@ -56,7 +56,7 @@ elif q=='cuenta-unir':
     c=llamar(); c.mandar({'c':'cuenta','p':'unir','g':'','num':a[1],'n':a[2],'i':'d:5:1'}); r=json.loads(c.recibir()); print(r,flush=True)
     if r['r']=='mira':
         c.mandar({'si':len(a)<4}); r=json.loads(c.recibir()); print(r,flush=True)
-        if r.get('si'): e['grupo']=r['g']; json.dump(e,open(F,'w'))
+        if r.get('si') and 'sinfin' not in a: c.mandar({'fin':True}); time.sleep(1); e['grupo']=r['g']; json.dump(e,open(F,'w'))
 elif q in('cuenta-datos','cuenta-ajena'):
     ya=int(time.time()*1000); c=llamar(); c.mandar({'c':'cuenta','p':'datos','g':e['grupo'] if q=='cuenta-datos' else '0'*8+'-0000-4000-8000-'+'0'*12,'h':'x'}); r=json.loads(c.recibir())
     if r['r']=='datos':
