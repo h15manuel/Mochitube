@@ -443,7 +443,7 @@ internal fun MochyEnLaTele() {
             ToggleRow("Dejar que la maneje", "Mandar canciones, pausar y cambiar el volumen", e.permitido, onChange = e::cambiarPermitido)
             if (e.permitido) ToggleRow("Escuchar con la app cerrada", "Mandas una canción y suena, aunque Mochi Tube no esté abierta", e.cerrada, onChange = e::cambiarCerrada)
             // Con un celular de Mochi Tube conectado, el permiso ya se ofrece arriba.
-            if (e.permitido && e.cerrada && com.mochi.tube.enlace.Dispositivos.vinculados.isEmpty()) com.mochi.tube.ui.aparatos.PermisoAdelante()
+            if (e.permitido && e.cerrada && !com.mochi.tube.enlace.Dispositivos.deFondo) com.mochi.tube.ui.aparatos.PermisoAdelante()
         }
     }
     if (vinculando) HojaVinculo { vinculando = false }

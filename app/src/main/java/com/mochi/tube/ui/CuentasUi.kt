@@ -43,8 +43,9 @@ object Cuentas {
     /** Nada de la cuenta anterior queda a la vista: todo se pide de nuevo. */
     suspend fun recargar() {
         EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas"); EstadoTele.olvidar("lista:" + Locales.LUEGO)
-        EstadoSubs.limpiar(); EstadoShorts.renovar(); EstadoBiblio.vaciar(); EstadoInicio.vaciar()
+        EstadoSubs.limpiar(); EstadoShorts.vaciar(); EstadoBiblio.vaciar(); EstadoInicio.vaciar()
         EstadoBiblio.cargar(true); EstadoInicio.cargar(true)
+        com.mochi.tube.player.Sesion.reintentarFicha() // «Me gusta» y «Suscrito» del video abierto
     }
 }
 

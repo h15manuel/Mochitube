@@ -131,6 +131,9 @@ object EstadoShorts {
         renovar()
     }
 
+    /** Cambió la cuenta: los recomendados y los corazones eran de la otra. */
+    fun vaciar() { items = emptyList(); sigue = null; gustados.clear(); conservar = false; pagina = 0; generacion++ }
+
     fun renovar() {
         val vistos = com.mochi.tube.data.Ajustes.shortsVistos
         items = items.filter { it.id !in vistos }
@@ -176,7 +179,7 @@ fun ShortsScreen(onCanal: (String, String) -> Unit) {
                 SinConexion({ alcance.launch { e.cargar(true) } })
             }
             e.items.isEmpty() -> Box(Modifier.align(Alignment.Center).padding(24.dp)) {
-                EmptyNote("No hay Shorts ahora", if (Yt.conCuenta()) "Prueba de nuevo en un ratito." else "Vincula tu cuenta para ver los Shorts que te recomienda YouTube.")
+                EmptyNote("No hay Shorts ahora", if (Yt.conCuenta()) "Prueba de nuevo en un ratito." else "Prueba de nuevo en un ratito, o entra con tu cuenta de YouTube para ver los que te recomienda.")
             }
             else -> androidx.compose.runtime.key(e.generacion) {
                 val pager = rememberPagerState(initialPage = e.pagina.coerceIn(0, e.items.lastIndex)) { e.items.size }
@@ -223,8 +226,11 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
             delay(100)
         }
     }
+    /** Una cuenta sin usuario ve los números, pero no opina. */
+    fun puedeOpinar(): Boolean { val si = Yt.conCuenta(); if (!si) toast(ctx, Cuentas.SIN_USUARIO); return si }
     fun darGusto() {
         val id = v.id ?: return
+        if (!puedeOpinar()) return
         if (!gustado) {
             gustado = true; EstadoShorts.gustados += id
             scope.launch { runCatching { Yt.meGusta(id, true) }.onFailure { gustado = false; EstadoShorts.gustados -= id; toast(ctx, "No pude guardarlo. Prueba de nuevo.") } }
@@ -238,7 +244,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
                     Reproductor.alternar()
                     pausaVisible = true
                 },
-                onDoubleTap = { o -> corazon = o; corazonMarca++; darGusto(); vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
+                onDoubleTap = { o -> if (Yt.conCuenta()) { corazon = o; corazonMarca++ }; darGusto(); vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
                 onLongPress = { Reproductor.player?.setPlaybackSpeed(2f); rapido = true; vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
                 onPress = { tryAwaitRelease(); if (rapido) { Reproductor.player?.setPlaybackSpeed(1f); rapido = false } },
             )
@@ -315,6 +321,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
             BotonShort(AppIcons.NoMeGusta, vt?.let { com.mochi.tube.data.Dislikes.corto(it.dislikes + if (noGusta) 1 else 0) } ?: "No me gusta",
                 if (noGusta) Color(0xFFB0B0B4) else Color.White) {
                 val id = v.id ?: return@BotonShort
+                if (!puedeOpinar()) return@BotonShort
                 noGusta = !noGusta
                 if (noGusta && gustado) { gustado = false; EstadoShorts.gustados -= id }
                 val si = noGusta
@@ -323,7 +330,7 @@ private fun PaginaShort(v: Video, actual: Boolean, onCanal: (String, String) -> 
             // Comentarios: la clave sale de la ficha del Short (las listas de Shorts no la traen); se pide al tocar.
             var hojaComentarios by remember(v.id) { mutableStateOf<String?>(null) }
             var pidiendoClave by remember(v.id) { mutableStateOf(false) }
-            BotonShort(AppIcons.Chat, "Comentar", Color.White) {
+            BotonShort(AppIcons.Chat, "Comentarios", Color.White) {
                 val id = v.id ?: return@BotonShort
                 if (pidiendoClave) return@BotonShort
                 pidiendoClave = true

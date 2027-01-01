@@ -265,7 +265,7 @@ fun InicioScreen(onOpen: (Video) -> Unit, onBuscar: () -> Unit, onCuenta: () -> 
             }
             pagina == null -> Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
                 Encabezado("Inicio") { AvatarCuenta(onCuenta) }
-                if (!Yt.conCuenta()) EmptyNote("Tu Inicio aparece al vincular la cuenta", "Sin cuenta, YouTube no arma recomendaciones. Mientras tanto puedes buscar lo que quieras.") {
+                if (!Yt.conCuenta()) EmptyNote("Busca algo para empezar", "Inicio aprende de lo que ves en este celular. Con tu cuenta de YouTube aparece también lo que ya te recomienda.") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Buscar", AppIcons.Search, onBuscar)
                         GhostButton("Reintentar", AppIcons.Refresh, { scope.launch { e.cargar(true) } })
