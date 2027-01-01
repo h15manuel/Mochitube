@@ -11,7 +11,7 @@ ve(){ echo "$(s dumpsys window | grep -m1 mCurrentFocus | grep -q $P && echo ADE
 adb install -r "$APK" | tail -1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 s am start -W -n $P/.MainActivity | grep TotalTime; sleep 12; cap inicio
 adb emu redir add tcp:47821:47821; for x in 47802 47803; do adb emu redir add tcp:$x:$x; done
-ajustes(){ k 3; s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Ajustes; sleep 2.5; t ultimo "Conectar un celular"; sleep 2.5; }
+ajustes(){ k 4 4 4 3; s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Ajustes; sleep 2.5; t ultimo "Conectar un celular"; sleep 2.5; }
 ajustes; t ultimo "Conectar un celular"; sleep 3; cap conectar; (python3 $D/tubo.py vincular > "$O/vincular.txt" 2>&1 &); sleep 5; cap numero; t toca "Sí, es el mismo"; sleep 3; di "vincular: $(tail -1 "$O/vincular.txt")"; cap vinculado; k 4; sleep 2; cap dispositivos; t ver > "$O/textos-dispositivos.txt"
 di "un extraño: $(m extrano)"
 s appops set $P SYSTEM_ALERT_WINDOW deny; k 3; sleep 7; di "sin permiso, desde la casa: $(m abrir $V) | $(ve)"
@@ -25,5 +25,6 @@ t toca "Conectar Mochy Music"; sleep 3; COD=$(t codigo); di "Mochy: $(timeout 40
 (timeout 300 python3 $D/celular.py hola 280 > "$O/saludos.txt" 2>&1 &); k 3; sleep 7; k 223; sleep 4; di "dormida: $(ve)"; timeout 40 python3 $D/celular.py play 0 2>&1 | tail -1; sleep 8; di "música a la tele dormida: $(ve)"; cap dormida-musica
 # recién prendida, sin abrir la app
 k 3; sleep 2; adb reboot; sleep 15; adb wait-for-device; for i in $(seq 40); do [ "$(s getprop sys.boot_completed)" = 1 ] && break; sleep 3; done; sleep 40
-adb emu redir add tcp:47821:47821; di "recién prendida: $(L=1 m estado) | $(ve)"; di "video recién prendida: $(m abrir $V) | $(ve)"; cap tras-reiniciar; di "$(s dumpsys meminfo $P | grep -m1 TOTAL)"
+di "recién prendida, proceso: $(s pidof $P) servicio: $(s dumpsys activity services $P | grep -c 'isForeground=true') escucha: $(s 'cat /proc/net/tcp /proc/net/tcp6' | grep -ciE ':BACD .* 0A ') ip: $(s ip -4 addr | grep -oE 'inet 10[0-9.]+' | tr '\n' ' ')"
+adb emu redir del tcp:47821; adb emu redir add tcp:47821:47821; di "recién prendida: $(L=1 m estado) | $(ve)"; di "video recién prendida: $(m abrir $V) | $(ve)"; cap tras-reiniciar; di "$(s dumpsys meminfo $P | grep -m1 TOTAL)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -600 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
