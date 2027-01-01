@@ -193,7 +193,7 @@ fun Siluetas(estilo: Int = 1, modifier: Modifier = Modifier) {
     @Composable fun Bloque(m: Modifier, radio: Dp) { Box(m.clip(RoundedCornerShape(radio)).background(Color(0xFF232326))) }
     Column(modifier.fillMaxWidth().graphicsLayer { alpha = brillo?.value ?: 1f }.clearAndSetSemantics { contentDescription = "Cargando" }, verticalArrangement = Arrangement.spacedBy(if (estilo == 1) 16.dp else 20.dp)) {
         if (estilo == 1) repeat(6) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 98.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Bloque(Modifier.width(150.dp).aspectRatio(16f / 9f), esquinaFila)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { Bloque(Modifier.fillMaxWidth().height(13.dp), 7.dp); Bloque(Modifier.fillMaxWidth(0.7f).height(13.dp), 7.dp); Bloque(Modifier.fillMaxWidth(0.4f).height(10.dp), 5.dp) }
             }
