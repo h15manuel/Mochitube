@@ -29,7 +29,8 @@ jobs:
         run: |
           export MOCHI_KS=$RUNNER_TEMP/p.keystore
           keytool -genkeypair -keystore "$MOCHI_KS" -alias p -keyalg RSA -keysize 2048 -validity 30 -storepass android -keypass android -dname "CN=Prueba" >/dev/null 2>&1
-          gradle --no-daemon assembleRelease 2>&1 | tail -30
+          set -o pipefail
+          for i in 1 2 3; do gradle --no-daemon assembleRelease 2>&1 | tail -30 && exit 0; sleep 20; done; exit 1
       - name: Habilitar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
