@@ -105,7 +105,7 @@ object Enlaces {
     fun lineaInfo(vararg partes: String?): String {
         val vistos = mutableListOf<String>()
         partes.filterNotNull().flatMap { it.split("•", "·") }.map { it.trim() }.filter { it.isNotEmpty() }.forEach { p ->
-            if (vistos.none { it.equals(p, ignoreCase = true) }) vistos += p
+            if (vistos.none { it.equals(p, ignoreCase = true) } && (vistos.isEmpty() || !p.startsWith("@"))) vistos += p // el @usuario repite al nombre
         }
         return vistos.joinToString(" · ")
     }

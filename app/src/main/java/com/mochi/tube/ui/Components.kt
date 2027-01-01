@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -20,12 +21,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,8 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -176,6 +181,23 @@ fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action
 fun Cargando(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = Color.White, trackColor = Color.White.copy(alpha = 0.12f), strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+    }
+}
+
+/** Mientras llegan los videos: su silueta, en el lugar donde van a quedar. [estilo] es el de Inicio (1: filas; los demás, tarjetas). */
+@Composable
+fun Siluetas(estilo: Int = 1, modifier: Modifier = Modifier) {
+    val quieta = LocalMotion.current.reduce
+    val brillo = if (quieta) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "siluetas")
+        .animateFloat(0.55f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse), label = "brillo")
+    @Composable fun Bloque(m: Modifier, radio: Dp) { Box(m.clip(RoundedCornerShape(radio)).background(Color(0xFF232326))) }
+    Column(modifier.fillMaxWidth().graphicsLayer { alpha = brillo?.value ?: 1f }.clearAndSetSemantics { contentDescription = "Cargando" }, verticalArrangement = Arrangement.spacedBy(if (estilo == 1) 16.dp else 20.dp)) {
+        if (estilo == 1) repeat(6) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Bloque(Modifier.width(150.dp).aspectRatio(16f / 9f), esquinaFila)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { Bloque(Modifier.fillMaxWidth().height(13.dp), 7.dp); Bloque(Modifier.fillMaxWidth(0.7f).height(13.dp), 7.dp); Bloque(Modifier.fillMaxWidth(0.4f).height(10.dp), 5.dp) }
+            }
+        } else repeat(3) { Bloque(Modifier.fillMaxWidth().aspectRatio(16f / 9f), esquinaMiniatura) }
     }
 }
 

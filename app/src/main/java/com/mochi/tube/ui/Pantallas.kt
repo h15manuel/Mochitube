@@ -887,7 +887,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
         BarraVolver(titulo, onBack)
         val f = filas
         when {
-            f == null -> Cargando()
+            f == null -> Siluetas(Ajustes.estiloInicio, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Prueba de nuevo en un ratito.") }
             else -> {
                 if (f.size > 1) BandejaChips(f.map { it.title.ifBlank { "Videos" } }, elegida, { elegida = it }, padding = PaddingValues(horizontal = 20.dp, vertical = 6.dp))

@@ -235,7 +235,8 @@ fun ReproductorTele() {
         Box(Modifier.fillMaxSize().focusRequester(raiz).focusable(enabled = dueno == "video").semantics { contentDescription = "Video: ${actual.title}" })
         if (r.cargando) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pal.Text)
 
-        r.error?.let { msg ->
+        // Recorriendo las filas de abajo, el aviso no se les encima.
+        r.error?.takeIf { !enFilas }?.let { msg ->
             Column(Modifier.align(Alignment.Center).widthIn(max = 480.dp).clip(Forma.Tarjeta).background(Pal.HojaFondo).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(msg, style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,8 +301,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
     val ficha = Sesion.ficha
     if (!soloBarra && !enFilas) Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Pal.Velo, Color.Transparent))).padding(start = Margen, end = Margen, top = 20.dp, bottom = 24.dp)) {
         Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val subido by androidx.compose.runtime.produceState<String?>(null, id) { value = null; value = com.mochi.tube.data.Subido.de(id)?.let { com.mochi.tube.data.Subido.texto(it) } }
-        Text(listOfNotNull(autor.ifBlank { null }, subido ?: ficha?.date?.takeIf { it.isNotBlank() }, ficha?.likes?.takeIf { l -> l.any { it.isDigit() } }?.let { "$it me gusta" }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
+        val subido by androidx.compose.runtime.produceState<String?>(null, id) { value = null; value = com.mochi.tube.data.Subido.paraMostrar(id) { Sesion.ficha?.date } }
+        Text(listOfNotNull(autor.ifBlank { null }, subido?.ifEmpty { null }, ficha?.likes?.takeIf { l -> l.any { it.isDigit() } }?.let { "$it me gusta" }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
     }
     Column(
         Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Sombra).padding(top = 64.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
