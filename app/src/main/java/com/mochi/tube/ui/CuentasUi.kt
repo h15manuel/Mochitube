@@ -132,6 +132,17 @@ object Cuentas {
         Yt.revisarCuenta(); Candado.anotarActiva(u.llave)
     }
 
+    /** Sale de la cuenta de YouTube. Queda puesta una sin usuario: si tiene clave, se pide. */
+    suspend fun salir(): Boolean {
+        soltarVideo()
+        val bien = intentar { Yt.salir() }.isSuccess
+        if (bien) pedirSiHace()
+        recargar(); return bien
+    }
+
+    /** La cuenta que quedó puesta sin que nadie la eligiera: con clave, no se abre sola. */
+    fun pedirSiHace() { if (Yt.local) Candado.anotarActiva(Candado.llave(Locales.actual)); Candado.abrir(); Candado.cerrar(); if (Candado.cerrado) abierta = true }
+
     /** Nada de la cuenta anterior queda a la vista: todo se pide de nuevo. */
     suspend fun recargar() {
         EstadoTele.olvidar("historial"); EstadoTele.olvidar("listas"); EstadoTele.olvidarListasLocales()
@@ -176,6 +187,8 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         var todas by remember { mutableStateOf<List<Cuentas.Una>>(emptyList()) }
         var paso by remember { mutableStateOf<Paso>(Paso.Elegir) }
         var administrar by remember { mutableStateOf(false) }
+        // Al cerrarse con clave, lo que había quedado abierto de una cuenta ya no vale.
+        LaunchedEffect(Candado.cerrado) { if (Candado.cerrado) { editando = null; borrar = null; olvide = null; nombrar = null; imagen = null; traer = null; unir = null; nueva = false; paso = Paso.Elegir; administrar = false } }
         LaunchedEffect(Locales.perfiles, Yt.conCuenta(), Yt.local) { todas = Cuentas.todas() }
         fun entrar(u: Cuentas.Una) {
             fun listo() { Candado.abrir(); Cuentas.abierta = false }
@@ -185,8 +198,8 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                 if (intentar { Cuentas.poner(u) }.isSuccess) { listo(); toast(ctx, "Ahora estás con ${u.nombre}"); Cuentas.recargar() } else toast(ctx, "No pude cambiar de cuenta. Prueba de nuevo")
             }
         }
-        /** Con clave, primero se escribe. La que ya está abierta no la vuelve a pedir. */
-        fun conClave(u: Cuentas.Una, que: () -> Unit) { if (Candado.tiene(u.llave) && (Candado.cerrado || !u.puesta)) paso = Paso.Pedir(u) { paso = Paso.Elegir; que() } else que() }
+        /** Con clave, primero se escribe. La que ya está abierta no la vuelve a pedir, salvo para cambiarla o borrarla. */
+        fun conClave(u: Cuentas.Una, que: () -> Unit) { if (Candado.tiene(u.llave) && (Candado.cerrado || administrar || !u.puesta)) paso = Paso.Pedir(u) { paso = Paso.Elegir; que() } else que() }
         fun atras() {
             when {
                 paso != Paso.Elegir -> paso = Paso.Elegir
@@ -239,7 +252,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     if (era) Cuentas.soltarVideo()
                     if (Locales.perfiles.size < 2) Locales.crear(Locales.INVITADO)
                     Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); Yt.revisarCuenta()
-                    if (era) { Candado.abrir(); Candado.cerrar(); Cuentas.recargar(); Cuentas.abierta = true }
+                    if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
             } else HojaConfirmar("¿Salir de «${u.nombre}»?", "Tus listas e historial siguen en YouTube. Para volver hay que entrar de nuevo con el código.", "Salir", { borrar = null }) {
                 hecho(); scope.launch {
@@ -247,7 +260,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     if (era) Cuentas.soltarVideo()
                     intentar { Yt.sacar(u.youtube!!); Candado.poner(u.llave, null) }.onFailure { toast(ctx, "No pude salir. Prueba de nuevo") }
                     todas = Cuentas.todas()
-                    if (era) { Candado.abrir(); Candado.cerrar(); Cuentas.recargar(); Cuentas.abierta = true }
+                    if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
             }
         }
@@ -349,9 +362,10 @@ private fun cuantoFalta(ms: Long): String { val h = (ms + 3_599_999) / 3_600_000
 private fun PedirClave(u: Cuentas.Una, onBien: () -> Unit, onVolver: () -> Unit, onOlvide: (() -> Unit)?) {
     var falta by remember { mutableLongStateOf(Candado.falta(u.llave)) }
     var fallos by remember { mutableIntStateOf(Candado.fallos(u.llave)) }
+    val pedido = remember { Candado.faltaBorrar(u.llave) != null }
     LaunchedEffect(falta > 0) { while (falta > 0) { delay(500); falta = Candado.falta(u.llave) } }
     Numeros("La clave de ${u.nombre}",
-        if (falta > 0) "Muchos intentos. Espera ${if (falta > 60_000) "${(falta + 59_999) / 60_000} min" else "${(falta + 999) / 1000} s"}" else if (fallos > 0) "Esa no es. Prueba de nuevo" else "Escribe tus 4 números",
+        if (falta > 0) "Muchos intentos. Espera ${if (falta > 60_000) "${(falta + 59_999) / 60_000} min" else "${(falta + 999) / 1000} s"}" else if (fallos > 0) "Esa no es. Prueba de nuevo" else if (pedido) "Alguien pidió borrar esta cuenta. Con tu clave se cancela" else "Escribe tus 4 números",
         puede = falta <= 0, imagen = u, onVolver = onVolver, olvido = if (fallos >= 3) onOlvide else null) { n ->
         val si = Candado.probar(u.llave, n)
         if (si) onBien() else { fallos = Candado.fallos(u.llave); falta = Candado.falta(u.llave) }
@@ -499,7 +513,7 @@ private fun HojaTraer(p: Perfil, onEntrar: () -> Unit, onCerrar: () -> Unit) {
     val ctx = LocalContext.current
     // Si esa cuenta de YouTube tiene clave, hay que saberla: si no, se podría mirar entera copiándola a otra.
     var clave by remember { mutableStateOf<Cuentas.Una?>(null) }; var abiertas by remember { mutableStateOf(emptySet<String>()) }
-    clave?.let { u -> Flotante({ clave = null }) { PedirClave(u, { abiertas = abiertas + u.llave; clave = null }, { clave = null }, null) }; return }
+    clave?.let { u -> Flotante({ clave = null }, tapa = true) { PedirClave(u, { abiertas = abiertas + u.llave; clave = null }, { clave = null }, null) }; return }
     Hoja(onDismissRequest = ::cerrar, title = { Text(if (listo != null) "¡Listo!" else "Traer a ${p.nombre}") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
@@ -564,7 +578,7 @@ private fun HojaLlegada(l: Sincro.Llegada) {
     var mismo by remember(l) { mutableStateOf(false) }
     var clave by remember(l) { mutableStateOf<Perfil?>(null) }
     val k = clave
-    if (k != null) { Flotante({ clave = null }) { PedirClave(Cuentas.Una(k.nombre, Candado.llave(k), local = k), { Sincro.contestar(true, k) }, { clave = null }, null) }; return }
+    if (k != null) { Flotante({ clave = null }, tapa = true) { PedirClave(Cuentas.Una(k.nombre, Candado.llave(k), local = k), { Sincro.contestar(true, k) }, { clave = null }, null) }; return }
     if (mismo) {
         HojaMenu("¿Cuál es «${l.nombre}» en esta tele?", buildList {
             Sincro.candidatas(l).forEach { p -> add(Accion("Es la misma que ${p.nombre}", AppIcons.User, detalle = "Se juntan") { if (Candado.tiene(Candado.llave(p))) clave = p else Sincro.contestar(true, p) }) }

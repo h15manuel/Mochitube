@@ -168,8 +168,8 @@ object Locales {
     fun renombrarLista(id: String, nombre: String) { val n = Biblioteca.nombreDeLista(nombre).ifEmpty { return }; cambiar(biblioteca.renombrarLista(id, n)) }
     fun borrarLista(id: String) = cambiar(biblioteca.borrarLista(id))
 
-    /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. */
-    fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>) {
+    /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. Devuelve cuántas listas no cupieron. */
+    fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>): Int {
         val b = de(p)
         val ya = b.vistos.mapTo(hashSetOf()) { it.id }; val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
         var n = canales.filter { it.id !in sigo }.fold(b) { x, c -> x.seguir(c, true) }
@@ -178,8 +178,8 @@ object Locales {
             l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
         }
         n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
-        if (n == b) return
-        escribir(p, n); alCambiar?.invoke(p)
+        if (n != b) { escribir(p, n); alCambiar?.invoke(p) }
+        return listas.count { n.lista(it.id) == null }
     }
 
     fun historial() = Fila("", biblioteca.vistos.map { it.aVideo() }, null)

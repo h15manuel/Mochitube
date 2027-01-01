@@ -653,7 +653,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         com.mochi.tube.ui.MochiTemaCelular {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().borrosoDetras(LocalMotion.current.reduce)) {
                 com.mochi.tube.ui.aparatos.BarraRemota(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                     .padding(start = 24.dp, end = 24.dp, bottom = if (Reproductor.actual != null && !Reproductor.esShort) AltoBarra + AltoBarra + 32.dp else AltoBarra + 20.dp))
             }

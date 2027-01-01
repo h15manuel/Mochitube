@@ -56,14 +56,15 @@ object Candado {
     fun fallos(llave: String) = p.getInt("fallos $llave", 0)
     private const val UN_DIA = 24 * 3600_000L
     /** Alguien olvidó la clave de [llave]: se podrá borrar en un día, si nadie entra antes con ella. */
-    fun pedirBorrar(llave: String) { if (faltaBorrar(llave) == null) p.edit().putLong("olvido hasta $llave", System.currentTimeMillis() + UN_DIA).putLong("olvido quieto $llave", android.os.SystemClock.elapsedRealtime() + UN_DIA).putInt("olvido vez $llave", encendido()).commit() }
-    /** Lo que falta para poder borrarla sin la clave; null si nadie lo ha pedido. */
+    fun pedirBorrar(llave: String) { if (faltaBorrar(llave) == null) p.edit().putLong("olvido hasta $llave", System.currentTimeMillis() + UN_DIA).putLong("olvido quieto $llave", android.os.SystemClock.elapsedRealtime() + UN_DIA).putInt("olvido vez $llave", encendido()).putString("olvido clave $llave", clave(llave)).commit() }
+    /** Lo que falta para poder borrarla sin la clave; null si nadie lo ha pedido, si el pedido ya es viejo o si la clave cambió desde entonces. */
     fun faltaBorrar(llave: String): Long? {
-        if (!p.contains("olvido hasta $llave")) return null
+        if (!p.contains("olvido hasta $llave") || p.getString("olvido clave $llave", "") != clave(llave)) return null
         val mismo = p.getInt("olvido vez $llave", -1) == encendido()
-        return (if (mismo) p.getLong("olvido quieto $llave", 0) - android.os.SystemClock.elapsedRealtime() else p.getLong("olvido hasta $llave", 0) - System.currentTimeMillis()).coerceIn(0, UN_DIA)
+        val f = if (mismo) p.getLong("olvido quieto $llave", 0) - android.os.SystemClock.elapsedRealtime() else p.getLong("olvido hasta $llave", 0) - System.currentTimeMillis()
+        return if (f < -2 * UN_DIA) null else f.coerceIn(0, UN_DIA)
     }
-    private fun perdonar(llave: String) = p.edit().remove("olvido hasta $llave").remove("olvido quieto $llave").remove("olvido vez $llave").remove("fallos $llave").remove("hasta $llave").remove("quieto $llave").remove("vez $llave").apply()
+    private fun perdonar(llave: String) = p.edit().remove("olvido hasta $llave").remove("olvido quieto $llave").remove("olvido vez $llave").remove("olvido clave $llave").remove("fallos $llave").remove("hasta $llave").remove("quieto $llave").remove("vez $llave").apply()
 
     suspend fun probar(llave: String, numeros: String): Boolean {
         if (falta(llave) > 0) return false
