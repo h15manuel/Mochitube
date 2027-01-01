@@ -422,8 +422,13 @@ object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
     var pagina by mutableStateOf(Pagina { Yt.suscripciones() }); private set
     /** Cambió la cuenta o lo que sigue una cuenta local. */
-    fun limpiar() { canales = emptyList(); pagina = Pagina { Yt.suscripciones() } }
-    suspend fun cargarCanales() { if (canales.isEmpty()) canales = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty() }
+    private var generacion = 0
+    fun limpiar() { generacion++; canales = emptyList(); pagina = Pagina { Yt.suscripciones() } }
+    suspend fun cargarCanales() {
+        if (canales.isNotEmpty()) return
+        val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
+        if (g == generacion) canales = l
+    }
 }
 
 @Composable
@@ -664,7 +669,9 @@ object EstadoBiblio {
     var fallo by mutableStateOf(false); private set
     /** La última carga fue sin cuenta: si la cuenta aparece después (arranque en frío), se recarga. */
     var sinCuenta = false
-    fun vaciar() { cuenta = null; historial = emptyList(); listas = emptyList() }
+    /** Sube al cambiar de cuenta: lo que llegue de la anterior se bota. */
+    private var generacion = 0
+    fun vaciar() { generacion++; cuenta = null; historial = emptyList(); listas = emptyList() }
     suspend fun cargar(forzar: Boolean = false) {
         if (cargado && !forzar) return
         cargado = true; fallo = false
@@ -674,10 +681,14 @@ object EstadoBiblio {
             return
         }
         sinCuenta = false
+        val g = generacion
         try {
-            cuenta = intentar { Yt.cuenta() }.getOrNull()
+            val c = intentar { Yt.cuenta() }.getOrNull()
+            if (g != generacion) return
+            cuenta = c
             val h = intentar { Yt.historial()?.items }
             val l = intentar { Yt.listas()?.items }
+            if (g != generacion) return
             historial = h.getOrNull().orEmpty()
             listas = l.getOrNull().orEmpty()
             fallo = h.isFailure && l.isFailure

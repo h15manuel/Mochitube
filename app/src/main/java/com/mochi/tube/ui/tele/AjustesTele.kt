@@ -222,7 +222,7 @@ private fun Cuenta() {
     }
     if (salir) HojaConfirmar("¿Salir de tu cuenta?", "Tus listas e historial siguen en YouTube.", "Salir", { salir = false }) {
         salir = false
-        scope.launch { intentar { Yt.salir() }; com.mochi.tube.ui.Cuentas.recargar() }
+        scope.launch { com.mochi.tube.ui.Cuentas.soltarVideo(); intentar { Yt.salir() }; com.mochi.tube.ui.Cuentas.recargar() }
     }
 }
 
