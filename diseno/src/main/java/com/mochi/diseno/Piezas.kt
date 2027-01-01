@@ -85,8 +85,8 @@ val LocalEsTele = androidx.compose.runtime.staticCompositionLocalOf { false }
 fun anchoTele(): Boolean = LocalEsTele.current
 
 /**
- * Borde claro cuando el control remoto (o un teclado) está encima: en la tele es la única forma de saber dónde estás.
- * Con el dedo no hay foco, así que en el teléfono no se ve.
+ * Lo que tiene el control encima: en la tele se agranda y brilla (ver [Foco]). En un teléfono con teclado, un borde claro; con el dedo no hay
+ * foco, así que no se ve.
  */
 @Composable
 fun Modifier.focusRing(
@@ -94,15 +94,11 @@ fun Modifier.focusRing(
     shape: androidx.compose.ui.graphics.Shape,
     color: Color = Pal.Text,
 ): Modifier {
+    if (LocalEsTele.current) return creceFoco(source).brilloFoco(source, shape)
     val focused by source.collectIsFocusedAsState()
-    return if (focused) this.aro(color, shape) else this
+    return if (focused) this.border(3.dp, color, shape) else this
 }
 
-/** Grosor del aro del foco. */
-private val Aro = 1.dp
-
-/** El aro fino, con un borde oscuro por dentro: sobre una portada clara, la línea sola no se vería. */
-private fun Modifier.aro(color: Color, shape: androidx.compose.ui.graphics.Shape) = border(Aro, color, shape).border(Aro + 2.dp, Color.Black.copy(alpha = 0.85f), shape)
 
 /**
  * `clickable` con foco visible para el control remoto: recorta con [shape], muestra el borde al tener el foco y
@@ -115,7 +111,8 @@ fun Modifier.clickFoco(
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
-    return this.focusRing(source, shape).clip(shape)
+    val encima = LocalEsTele.current && source.collectIsFocusedAsState().value
+    return this.focusRing(source, shape).clip(shape).background(colorFoco(if (encima) Pal.Alta else Color.Transparent))
         .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
 }
 
@@ -140,11 +137,17 @@ fun FocoSurface(
     color: Color = Color.Transparent,
     contentColor: Color = Pal.Text,
     border: androidx.compose.foundation.BorderStroke? = null,
+    /** Con el control encima se vuelve claro con letra negra, como los botones. Solo si su contenido usa el color que le toca. */
+    invierte: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
+    val encima = LocalEsTele.current && source.collectIsFocusedAsState().value
+    val gris = color == Color.Transparent || color == Pal.Card || color == Pal.CardStrong || color == Pal.SobreImagen
+    val fondo = colorFoco(if (encima && invierte) Pal.Text else if (encima && gris) Pal.Alta else color)
+    val letra = colorFoco(if (encima && invierte) Pal.Bg else contentColor)
     Surface(
-        onClick = onClick, enabled = enabled, shape = shape, color = color, contentColor = contentColor, border = border,
+        onClick = onClick, enabled = enabled, shape = shape, color = fondo, contentColor = letra, border = border,
         interactionSource = source, modifier = modifier.focusRing(source, shape), content = content,
     )
 }
@@ -183,8 +186,11 @@ fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier
     Boton(text, icon, onClick, modifier, Pal.CardStrong, Pal.Text, Pal.Text, label)
 
 @Composable
-private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, fondo: Color, letra: Color, aro: Color, label: String?) {
+private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, quieto: Color, tinta: Color, aro: Color, label: String?) {
     val source = remember { MutableInteractionSource() }
+    // En la tele, el que tiene el control encima se aclara; el principal, que ya es blanco, pasa a rosa.
+    val encima = LocalEsTele.current && source.collectIsFocusedAsState().value
+    val fondo = colorFoco(if (encima) aro else quieto); val letra = colorFoco(if (encima) Pal.Bg else tinta)
     Surface(
         onClick = onClick, shape = Forma.Completa, color = fondo, contentColor = letra, interactionSource = source,
         modifier = modifier.heightIn(min = 48.dp).pressScale(source).focusRing(source, Forma.Completa, aro).semantics { if (label != null) contentDescription = label },
@@ -203,7 +209,7 @@ private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifi
 
 @Composable
 fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Pal.SobreImagen, modifier: Modifier = Modifier) {
-    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
+    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, invierte = true, modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
     }
 }
@@ -219,8 +225,9 @@ fun BotonTexto(
 ) {
     val source = remember { MutableInteractionSource() }
     val principal = LocalPrincipal.current && !peligro
-    val fondo = if (peligro) Pal.PeligroFondo else if (principal) Pal.Text else Pal.Alta
-    val letra = if (peligro) Pal.Peligro else if (principal) Pal.Bg else Pal.Text
+    val encima = LocalEsTele.current && source.collectIsFocusedAsState().value
+    val fondo = colorFoco(if (peligro) (if (encima) Pal.Peligro else Pal.PeligroFondo) else if (principal) (if (encima) Pal.Sakura else Pal.Text) else if (encima) Pal.Text else Pal.Alta)
+    val letra = colorFoco(if (encima) Pal.Bg else if (peligro) Pal.Peligro else if (principal) Pal.Bg else Pal.Text)
     androidx.compose.material3.TextButton(
         onClick = onClick, enabled = enabled, interactionSource = source, shape = Forma.Completa,
         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
@@ -282,12 +289,13 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         shape = Forma.Completa,
         color = fondo,
         contentColor = letra,
+        invierte = true,
         modifier = (if (alEnfocar) modifier.elegirAlEnfocar(selected, onClick) else modifier).height(40.dp).semantics { this.selected = selected },
     ) {
         Row(Modifier.padding(horizontal = 16.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             if (icono != null) Icon(icono, contentDescription = null, modifier = Modifier.padding(end = 7.dp).size(16.dp))
             Text(text, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (count != null) Text("$count", fontSize = Letra.Detalle, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), color = letra.copy(alpha = 0.65f))
+            if (count != null) Text("$count", fontSize = Letra.Detalle, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.65f))
             // Abre un menú en vez de elegirse.
             if (abre) Icon(AppIcons.Chevron, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
         }
@@ -457,15 +465,13 @@ fun Modifier.tarjetaClic(
 ): Modifier =
     (if (anchoTele()) this else this.pressScale(source)).clickable(interactionSource = source, indication = null, onClick = onClick)
 
-/** Aro y leve agrandado de una portada cuando su tarjeta tiene el foco (tele). El texto de abajo no queda tapado. */
+/** El brillo de una portada cuando su tarjeta tiene el foco (tele). La que se agranda es la tarjeta entera: ver [creceFoco]. */
 @Composable
 fun Modifier.anilloPortada(
     source: androidx.compose.foundation.interaction.InteractionSource,
     shape: androidx.compose.ui.graphics.Shape,
 ): Modifier {
-    val focused by source.collectIsFocusedAsState()
-    val escala by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "portada")
-    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.aro(Pal.Text, shape) else it }
+    return brilloFoco(source, shape)
 }
 
 /** OK del control sobre un campo de texto (tele): abre el teclado. Va junto con [tecladoOpciones]. */

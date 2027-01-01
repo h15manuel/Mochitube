@@ -77,14 +77,14 @@ enum class GrupoAjustes(val seccion: String, val titulo: String, val icono: Imag
     val lugares get() = if (ancha) 2 else 1
 }
 
-private val Ancho = 900.dp
+private val Ancho = 1000.dp
 
 @Composable
 private fun Rotulo(t: String) = Text(t, color = Pal.Muted, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
 
 /** Centrado y con ancho de lectura, como en Mochi Play: nada estirado de lado a lado. */
 @Composable
-private fun Centro(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.TopCenter) {
+private fun Centro(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = Margen), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = Ancho).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 

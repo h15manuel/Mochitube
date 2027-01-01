@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -327,7 +326,7 @@ private fun Elegir(todas: List<Cuentas.Una>, administrar: Boolean, onCuenta: (Cu
             if (administrar) Box(Modifier.fillMaxWidth().clip(Forma.Portada).background(Pal.Card).padding(horizontal = 14.dp, vertical = 6.dp)) {
                 ToggleRow("Preguntar quién ve al abrir", "Si hay más de una cuenta", Candado.preguntar, onChange = Candado::cambiarPreguntar)
             }
-            FocoSurface(onAdministrar, Modifier.fillMaxWidth(), shape = Forma.Completa, color = Pal.CardStrong) {
+            FocoSurface(onAdministrar, Modifier.fillMaxWidth(), shape = Forma.Completa, color = Pal.CardStrong, invierte = true) {
                 Text(if (administrar) "Listo" else "Administrar cuentas", Modifier.heightIn(min = 48.dp).padding(vertical = 14.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
             }
             if (!administrar) BotonTexto(onClick = onYoutube) { Text(if (todas.any { it.youtube != null }) "Entrar con otra cuenta de YouTube" else "Entrar con tu cuenta de YouTube") }
@@ -344,7 +343,7 @@ private fun Burbuja(nombre: String, voz: String, lugar: Int, tam: androidx.compo
     LaunchedEffect(Unit) { delay(45L * lugar.coerceAtMost(8)); p.animateTo(1f, spring(0.68f, 380f)) }
     Column(Modifier.width(tam + 12.dp).graphicsLayer { val s = 0.7f + 0.3f * p.value; scaleX = s; scaleY = s; alpha = p.value.coerceIn(0f, 1f) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box {
-            FocoSurface(onClick, modifier.size(tam).then(if (elegida) Modifier.border(3.dp, Pal.Text, CircleShape) else Modifier).semantics { contentDescription = voz; selected = elegida }, shape = CircleShape, color = Pal.CardStrong) {
+            FocoSurface(onClick, modifier.size(tam).semantics { contentDescription = voz; selected = elegida }, border = if (elegida) androidx.compose.foundation.BorderStroke(3.dp, Pal.Text) else null, shape = CircleShape, color = Pal.CardStrong) {
                 Box(Modifier.fillMaxSize().padding(if (elegida) 6.dp else 0.dp).clip(CircleShape)) { dentro() }
             }
             if (sello != null) Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(tam * 0.27f).clip(CircleShape).background(Pal.Text), contentAlignment = Alignment.Center) { Icon(sello, null, Modifier.size(tam * 0.14f), tint = Color.Black) }
@@ -408,7 +407,7 @@ private fun Numeros(titulo: String, sub: String, puede: Boolean, imagen: Cuentas
     }
     @Composable fun Tecla(voz: String, m: Modifier = Modifier, onClick: () -> Unit, c: @Composable () -> Unit) {
         val t = if (ancha) 52.dp else 72.dp
-        FocoSurface(onClick, m.size(t).semantics { contentDescription = voz }, enabled = puede || voz == "Volver", shape = CircleShape, color = Pal.CardStrong) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { c() } }
+        FocoSurface(onClick, m.size(t).semantics { contentDescription = voz }, enabled = puede || voz == "Volver", shape = CircleShape, color = Pal.CardStrong, invierte = true) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { c() } }
     }
     val arriba: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -473,11 +472,11 @@ private fun ElegirDibujo(cual: Int, tono: Int, onCual: (Int) -> Unit, onTono: (I
         val cols = if (Aparato.esTele) 6 else 4
         Dibujos.nombres.indices.chunked(cols).forEach { l ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                l.forEach { i -> FocoSurface({ onCual(i) }, Modifier.size(64.dp).then(if (i == cual) Modifier.border(3.dp, Pal.Text, CircleShape) else Modifier).semantics { contentDescription = Dibujos.nombres[i]; selected = i == cual }, shape = CircleShape) { Dibujo(i, tono, Modifier.fillMaxSize().padding(if (i == cual) 5.dp else 0.dp)) } }
+                l.forEach { i -> FocoSurface({ onCual(i) }, Modifier.size(64.dp).semantics { contentDescription = Dibujos.nombres[i]; selected = i == cual }, border = if (i == cual) androidx.compose.foundation.BorderStroke(3.dp, Pal.Text) else null, shape = CircleShape) { Dibujo(i, tono, Modifier.fillMaxSize().padding(if (i == cual) 5.dp else 0.dp)) } }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            Dibujos.tonos.forEachIndexed { i, h -> FocoSurface({ onTono(i) }, Modifier.size(32.dp).then(if (i == tono) Modifier.border(3.dp, Pal.Text, CircleShape) else Modifier).semantics { contentDescription = Dibujos.nombresTonos[i]; selected = i == tono }, shape = CircleShape, color = Color(com.mochi.diseno.deHsl(h, 0.55f, 0.43f))) { Box(Modifier.fillMaxSize()) } }
+            Dibujos.tonos.forEachIndexed { i, h -> FocoSurface({ onTono(i) }, Modifier.size(32.dp).semantics { contentDescription = Dibujos.nombresTonos[i]; selected = i == tono }, border = if (i == tono) androidx.compose.foundation.BorderStroke(3.dp, Pal.Text) else null, shape = CircleShape, color = Color(com.mochi.diseno.deHsl(h, 0.55f, 0.43f))) { Box(Modifier.fillMaxSize()) } }
         }
     }
 }
