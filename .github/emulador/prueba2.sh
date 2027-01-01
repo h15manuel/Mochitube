@@ -11,7 +11,7 @@ ve(){ echo "$(s dumpsys window | grep -m1 mCurrentFocus | grep -q $P && echo ADE
 adb install -r "$APK" | tail -1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 s am start -W -n $P/.MainActivity | grep TotalTime; sleep 12; cap inicio
 adb emu redir add tcp:47821:47821; for x in 47802 47803; do adb emu redir add tcp:$x:$x; done
-ajustes(){ k 4 4 4 3; s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Ajustes; sleep 2.5; t ultimo "Conectar un celular"; sleep 2.5; }
+ajustes(){ s am start -n $P/.MainActivity >/dev/null; sleep 3; k 4 4 4; sleep 1; s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Ajustes; sleep 2.5; t ultimo "Conectar un celular"; sleep 2.5; }
 ajustes; t ultimo "Conectar un celular"; sleep 3; cap conectar; (python3 $D/tubo.py vincular > "$O/vincular.txt" 2>&1 &); sleep 5; cap numero; t toca "Sí, es el mismo"; sleep 3; di "vincular: $(tail -1 "$O/vincular.txt")"; cap vinculado; k 4; sleep 2; cap dispositivos; t ver > "$O/textos-dispositivos.txt"
 di "un extraño: $(m extrano)"
 s appops set $P SYSTEM_ALERT_WINDOW deny; k 3; sleep 7; di "sin permiso, desde la casa: $(m abrir $V) | $(ve)"
