@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -80,6 +82,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -507,43 +510,48 @@ fun PaginaMochy(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val d = LocalDensity.current
-    val umbral = with(d) { 64.dp.toPx() }
+    val umbral = with(d) { 18.dp.toPx() } // lo que hay entre el botón Atrás y el título: nunca se le sube encima
     val encogido by remember { derivedStateOf { scroll.value > umbral } }
-    val p by animateFloatAsState(if (encogido) 1f else 0f, tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.57f, 0.53f, 0f, 1f)), label = "encoger")
+    val quieta = LocalMotion.current.reduce
+    var lineas by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    val p by animateFloatAsState(if (encogido) 1f else 0f, if (quieta) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.95f, stiffness = 520f), label = "encoger")
+    val grande = androidx.compose.material3.MaterialTheme.typography.headlineLarge
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         // El tono de la página arriba, que baja a negro y se va al bajar.
-        if (tono != null) Box(Modifier.fillMaxWidth().height(300.dp).graphicsLayer { alpha = 1f - p }
+        if (tono != null) Box(Modifier.fillMaxWidth().height(300.dp).graphicsLayer { alpha = (1f - p).coerceIn(0f, 1f) }
             .background(Brush.verticalGradient(listOf(tono.copy(alpha = 0.6f), Color.Transparent))))
         // En horizontal el contenido queda centrado con un ancho cómodo de lectura.
         Column(Modifier.fillMaxHeight().widthIn(max = 760.dp).fillMaxWidth().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) BotonAtras(onBack) else Spacer(Modifier.height(40.dp))
-                Spacer(Modifier.weight(1f))
-                accion?.invoke()
-            }
-            Text(
-                titulo, style = androidx.compose.material3.MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.padding(top = 18.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - p },
-            )
+            Spacer(Modifier.height(16.dp + AltoCabecera))
+            // Guarda el lugar del título; el que se ve es el de arriba, que viaja.
+            Text(titulo, style = grande, maxLines = 2, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp).graphicsLayer { alpha = 0f }.clearAndSetSemantics { })
             content()
             Spacer(Modifier.height(190.dp))
         }
-        // Encabezado chico: aparece al bajar, con el título al lado del botón atrás.
-        if (p > 0.01f) Box(
-            Modifier.fillMaxWidth().graphicsLayer { alpha = p }
-                .background(Brush.verticalGradient(0f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.92f), 1f to Color.Transparent))
-                .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 22.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) { BotonAtras(onBack); Spacer(Modifier.width(14.dp)) }
-                Text(titulo, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).graphicsLayer { translationX = (1f - p) * 30f })
+        Box(Modifier.fillMaxWidth().height(with(d) { WindowInsets.statusBars.getTop(d).toDp() } + 16.dp + AltoCabecera + if (lineas > 1) 42.dp else 22.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f) }
+            .background(Brush.verticalGradient(0f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.92f), 1f to Color.Transparent)))
+        Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+            // Un solo título: al bajar viaja hasta quedar chico al lado del botón Atrás.
+            Text(titulo, style = grande, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { lineas = it.lineCount }, modifier = Modifier.graphicsLayer {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                val s = 1f - 0.36f * p; scaleX = s; scaleY = s
+                val arriba = (AltoCabecera + 18.dp).toPx() - scroll.value.coerceAtMost(umbral.toInt())
+                val chico = ((AltoCabecera.toPx() - size.height * 0.64f) / 2f).coerceAtLeast(-4.dp.toPx())
+                translationY = arriba + (chico - arriba) * p
+                // Primero se corre al lado y después sube: así rodea al botón.
+                val x = 1f - (1f - p) * (1f - p) * (1f - p)
+                translationX = if (onBack != null) (AltoCabecera + 14.dp).toPx() * x else 0f
+            })
+            Row(Modifier.fillMaxWidth().height(AltoCabecera), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) BotonAtras(onBack)
+                Spacer(Modifier.weight(1f))
                 accion?.invoke()
             }
         }
     }
 }
+
+private val AltoCabecera = 44.dp
 
 /** Botón píldora gris de Mochy («Ver →», «Acerca de»). */
 @Composable
