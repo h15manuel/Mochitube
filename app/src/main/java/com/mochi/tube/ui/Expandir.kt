@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,6 +90,14 @@ fun Modifier.paginaQueCrece(desde: Rect?, p: () -> Float): Modifier = composed {
         shape = Recorte(lerp(desde.height, size.height, q) / s, lerp(28.dp.toPx(), 0f, t) / s)
         clip = true
         alpha = (t * 5f).coerceAtMost(1f) // al principio se ve la tarjeta, no una página diminuta
+    }.drawWithContent {
+        drawContent()
+        // Negro sobre negro no se distingue: mientras crece lleva un borde, que se apaga al llegar.
+        val q = p()
+        if (desde == null || q >= 0.999f || size.width <= 0f) return@drawWithContent
+        val t = q.coerceIn(0f, 1f); val s = (lerp(desde.width, size.width, q) / size.width).coerceAtLeast(0.05f)
+        drawRoundRect(Color.White, size = Size(size.width, lerp(desde.height, size.height, q) / s), cornerRadius = CornerRadius(lerp(28.dp.toPx(), 0f, t) / s),
+            alpha = 0.22f * (1f - t), style = Stroke(3.dp.toPx() / s))
     }
 }
 
