@@ -36,7 +36,8 @@ data class Vinculo(val numero: String, val nombre: String, val yaDijeSi: Boolean
 
 /**
  * Tus aparatos con Mochi Tube, directo por el Wi-Fi de la casa: sin cuentas, sin servidores y sin ninguna otra app. La tele
- * escucha solo mientras Mochi Tube se ve y hay aparatos conectados (o se está conectando uno); el celular solo llama.
+ * escucha a los aparatos conectados, también con la app cerrada si así lo quieres (ver [cerrada]); conectar uno nuevo solo se puede con
+ * Mochi Tube a la vista. El celular solo llama.
  */
 @SuppressLint("StaticFieldLeak") // solo guarda el contexto de la aplicación
 object Dispositivos {
@@ -64,6 +65,11 @@ object Dispositivos {
     /** Se acaba de conectar con este nombre. */
     var recien by mutableStateOf<String?>(null); private set
 
+    /** «Recibir videos con la app cerrada» (solo en la tele). */
+    var cerrada by mutableStateOf(true); private set
+    /** La tele escucha aunque Mochi Tube no se vea: necesita el servicio que la mantiene despierta. */
+    val deFondo get() = Aparato.esTele && cerrada && vinculados.isNotEmpty()
+
     @Volatile private var servidor: ServerSocket? = null
     @Volatile internal var aLaVista = false; private set
     @Volatile private var respuesta: CompletableDeferred<Boolean>? = null
@@ -79,6 +85,7 @@ object Dispositivos {
         app = context.applicationContext
         prefs = app.getSharedPreferences("dispositivos", Context.MODE_PRIVATE)
         caja = Caja(app)
+        cerrada = prefs.getBoolean("cerrada", true)
         control = ControlRemoto(app)
         yo = prefs.getString("yo", null)?.takeIf(Saludo::idValido) ?: Saludo.idNuevo().also { prefs.edit().putString("yo", it).apply() }
         nombre = prefs.getString("nombre", null) ?: Cercanos.limpio(
@@ -115,13 +122,20 @@ object Dispositivos {
         }
     }
 
-    private fun revisar() {
+    fun cambiarCerrada(si: Boolean) { cerrada = si; prefs.edit().putBoolean("cerrada", si).apply(); alcance.launch { turno.withLock { revisar() } } }
+
+    /** El servicio volvió a prender la app: se escucha de nuevo (sin volver a pedir el servicio, que ya está). */
+    fun volver() { if (Aparato.esTele) alcance.launch { turno.withLock { escuchar() } } }
+
+    private fun revisar() { escuchar(); com.mochi.tube.musica.EnlaceMochy.acompanar() }
+
+    private fun escuchar() {
         // La tele escucha; el celular solo busca, y solo mientras hace falta.
-        val escuchar = Aparato.esTele && aLaVista && (anadiendo || vinculados.isNotEmpty())
-        if (escuchar) {
+        val abierta = Aparato.esTele && (deFondo || aLaVista && (anadiendo || vinculados.isNotEmpty()))
+        if (abierta) {
             if (servidor == null) servidor = (runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PUERTO)) } }.getOrNull()
                 ?: runCatching { ServerSocket(0) }.getOrNull())?.also { s -> alcance.launch { atender(s) } }
-            servidor?.let { cerca.anunciar(it.localPort, if (anadiendo) nombre else null, true) }
+            servidor?.let { cerca.anunciar(it.localPort, if (anadiendo && aLaVista) nombre else null, true) }
         } else {
             servidor?.let { servidor = null; runCatching { it.close() } }
             abiertas.keys.forEach { runCatching { it.close() } }
@@ -228,6 +242,7 @@ object Dispositivos {
             if (!caja.poner(id, a.clave)) { aviso = "Este aparato no pudo guardar la clave. Prueba de nuevo"; return }
             guardar(Vinculado(id, suNombre, esTele, host, if (puerto > 0) puerto else PUERTO))
             recien = suNombre
+            turno.withLock { revisar() }
         } finally {
             vinculo = null
             synchronized(this) { if (respuesta === mia) respuesta = null }
@@ -252,6 +267,11 @@ object Dispositivos {
         return try { Conexion(s, Saludo.llamar(s.getInputStream(), s.getOutputStream(), yo, v.id, clave)) } catch (e: Exception) { s.close(); throw e }
     }
 
+    /** ¿Mochi Tube se ve en esa tele? Que conteste no basta: también contesta dormida o con otra app adelante. */
+    internal fun seVe(p: Vinculado): Boolean = runCatching {
+        llamar(p).use { it.socket.soTimeout = 4_000; it.canal.mandar(Mensajes.escribir(Orden.Hola)); Mensajes.estado(it.canal.recibir()).vista }
+    }.getOrDefault(false)
+
     private fun atender(s: ServerSocket) {
         while (true) {
             val c = try { s.accept() } catch (e: java.io.IOException) { return }
@@ -274,7 +294,7 @@ object Dispositivos {
         val portero = alcance.launch { delay(15_000); runCatching { c.close() } }
         try {
             val e = Saludo.contestar(c.getInputStream(), c.getOutputStream(), yo, ::claveDe) {
-                if (!anadiendo) Saludo.NO_LISTO
+                if (!anadiendo || !aLaVista) Saludo.NO_LISTO
                 else if (vinculo != null || respuesta != null) Saludo.OCUPADO
                 // Cada intento a medias da una oportunidad de adivinar: con cinco se cierra la ventana.
                 else if (++intentos > 5) { cerrarVentana(); Saludo.OCUPADO }
@@ -289,7 +309,7 @@ object Dispositivos {
                     if (buscar(e.id) == null) return
                     if (primero == Orden.Chao) { olvidar(e.id); return }
                     c.soTimeout = 45_000 // el celular dice «hola» cada 15 s
-                    if (ReceptorTele.conversar(e.canal, primero)) olvidar(e.id)
+                    if (ReceptorTele.conversar(e.canal, primero) { runCatching { c.close() } }) olvidar(e.id)
                 }
             }
         } finally { portero.cancel() }

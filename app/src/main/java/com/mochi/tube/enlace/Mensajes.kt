@@ -30,6 +30,8 @@ sealed interface Orden {
 data class EstadoRemoto(
     val pedido: String = "", val id: String = "", val titulo: String = "", val autor: String = "", val ms: Long = 0, val dur: Long = 0,
     val sonando: Boolean = false, val listo: Boolean = false, val vivo: Boolean = false, val error: String = "", val volumen: Int = 0, val sigue: String = "",
+    /** Mochi Tube se ve en la tele. Las versiones que no lo dicen solo contestaban mientras se veían. */
+    val vista: Boolean = true,
 )
 
 class MensajeRaro(que: String) : IllegalArgumentException(que)
@@ -97,13 +99,13 @@ object Mensajes {
 
     fun escribir(e: EstadoRemoto): ByteArray = JSONObject().put("pedido", e.pedido).put("id", e.id).put("t", limpio(e.titulo, 120)).put("a", limpio(e.autor, 60))
         .put("ms", e.ms).put("dur", e.dur).put("sonando", e.sonando).put("listo", e.listo).put("vivo", e.vivo).put("error", limpio(e.error, 160))
-        .put("vol", e.volumen).put("sigue", limpio(e.sigue, 120)).toString().toByteArray()
+        .put("vol", e.volumen).put("sigue", limpio(e.sigue, 120)).put("vista", e.vista).toString().toByteArray()
 
     fun estado(b: ByteArray): EstadoRemoto {
         val j = json(b)
         return EstadoRemoto(j.optString("pedido").takeIf(PEDIDO::matches).orEmpty(), j.optString("id").takeIf(::idValido).orEmpty(), limpio(j.optString("t"), 120), limpio(j.optString("a"), 60),
             j.optLong("ms").coerceIn(0, DIA), j.optLong("dur").coerceIn(0, DIA), j.optBoolean("sonando"), j.optBoolean("listo"), j.optBoolean("vivo"),
-            limpio(j.optString("error"), 160), j.optInt("vol").coerceIn(0, 100), limpio(j.optString("sigue"), 120))
+            limpio(j.optString("error"), 160), j.optInt("vol").coerceIn(0, 100), limpio(j.optString("sigue"), 120), j.optBoolean("vista", true))
     }
 
     private fun json(b: ByteArray) = try { JSONObject(String(b)) } catch (e: org.json.JSONException) { throw MensajeRaro("json") }

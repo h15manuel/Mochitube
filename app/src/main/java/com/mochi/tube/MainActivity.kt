@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_VER = "ver_video"
         const val EXTRA_MUSICA = "ver_musica"
+        /** La tele se pone adelante con el video que mandó el celular. */
+        const val EXTRA_ADELANTE = "adelante"
     }
 
     private var tab by mutableStateOf(Tab.INICIO)
@@ -226,7 +228,8 @@ class MainActivity : ComponentActivity() {
 
     private fun manejar(i: Intent?) {
         i ?: return
-        if (Aparato.esTele && Reproductor.musica && (i.getBooleanExtra(EXTRA_MUSICA, false) || i.getBooleanExtra(EXTRA_VER, false))) { EstadoTele.oyendo = true; return }
+        if (Aparato.esTele && Reproductor.musica && (i.getBooleanExtra(EXTRA_MUSICA, false) || i.getBooleanExtra(EXTRA_VER, false))) { EstadoTele.oyendo = true; if (!Aparato.pantallaEncendida(this)) encenderPantalla(); return }
+        if (i.getBooleanExtra(EXTRA_ADELANTE, false)) { if (Aparato.esTele && !Aparato.pantallaEncendida(this)) encenderPantalla(); return }
         if (i.getBooleanExtra(EXTRA_VER, false) && Reproductor.actual != null) { videoAbierto = true; return }
         com.mochi.tube.avisos.Avisos.deAviso(i)?.let { (que, id) -> return tocarAviso(que, id) }
         val texto = when (i.action) {
@@ -275,7 +278,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun despertarPantalla() {
         EstadoTele.esperaPantalla = android.os.SystemClock.elapsedRealtime() + 10 * 60_000L
-        android.util.Log.i("MochiTube", "Llegó un video con la pantalla apagada: se enciende")
+        encenderPantalla()
+    }
+
+    /** También la usa la música que manda Mochy Music con la tele dormida. */
+    private fun encenderPantalla() {
+        android.util.Log.i("MochiTube", "Llegó algo con la pantalla apagada: se enciende")
         if (Build.VERSION.SDK_INT >= 27) runCatching { setTurnScreenOn(true) }
         @Suppress("DEPRECATION")
         runCatching {
@@ -289,9 +297,10 @@ class MainActivity : ComponentActivity() {
     /** La tele ya se ve: parte lo que estaba esperando. */
     private fun partirLoQueEspera() {
         val hasta = EstadoTele.esperaPantalla
-        if (hasta == 0L || !Aparato.pantallaEncendida(this)) return
-        EstadoTele.esperaPantalla = 0L
+        if (!Aparato.pantallaEncendida(this)) return
         if (Build.VERSION.SDK_INT >= 27) runCatching { setTurnScreenOn(false) }
+        if (hasta == 0L) return
+        EstadoTele.esperaPantalla = 0L
         if (android.os.SystemClock.elapsedRealtime() < hasta) { android.util.Log.i("MochiTube", "Pantalla encendida: parte el video"); Reproductor.sonar(true) }
     }
 

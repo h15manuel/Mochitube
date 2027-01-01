@@ -577,7 +577,8 @@ private fun Acciones(videoId: String, f: Ficha?) {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$videoId")
             ctx.startActivity(Intent.createChooser(i, "Compartir video"))
         }, label = "Compartir")
-        GhostButton(null, com.mochi.diseno.AppIcons.Tv, { com.mochi.tube.ui.aparatos.VerEnTele.tocar() }, label = "Ver en la tele")
+        // Quien no ha conectado una tele no ve el botón: se conecta en Configuración › Dispositivos.
+        if (com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty()) GhostButton(null, com.mochi.diseno.AppIcons.Tv, { com.mochi.tube.ui.aparatos.VerEnTele.tocar() }, label = "Ver en la tele")
         GhostButton(if (compacta) null else "Guardar", AppIcons.Guardar, {
             if (!Yt.conCuenta()) toast(ctx, "Vincula tu cuenta en Biblioteca para guardar videos") else guardar = true
         }, label = "Guardar")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0 (in progress)
+- New animations on the phone: channels, lists and settings grow from the card you tapped, with the page behind stepping back; going back with your finger returns the page to its card. Tabs slide, sheets bend their handle and bounce, and big titles shrink into the bar.
+- Send a video to the TV while another app is open there: Mochi Tube comes to the front with the video (it needs Android's «Display over other apps» permission; you can turn it off). Pressing play on the phone brings a paused video back too.
+- Sending music to a sleeping TV now turns the screen on, the same way videos do.
+- If Mochi Tube stops being on the TV's screen for a minute, the phone lets go of it, so the next video you open plays on the phone.
+- The TV button only shows up once you have connected a TV.
+
 ## 3.1.0 (in progress)
 - On the TV: Mochi Tube can now receive music from Mochy Music on your phone, so you don't need Mochy Music installed on the TV. The TV shows up as a device in your phone's Mochy Music: send songs, play next, queue, shuffle, repeat, volume, sleep timer and files from the phone. If you ask for the video there, the TV finds the official music video and plays it muted over the song, with the lyrics on top. What you hear is always the album version, and the video follows it, even when it has an intro or a scene in the middle.
 - A music screen for the TV: big cover, colors from the album, the queue with the remote, and lyrics that fill in word by word as they're sung, with lines that flow one after another (from Better Lyrics and LrcLib; when only the line is timed, the words are estimated). Up shows who sings: photo, story, release date, genre and credits. Going back keeps the music playing.

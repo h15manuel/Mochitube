@@ -193,13 +193,19 @@ object EnlaceMochy {
 
     fun revisar() {
         if (!Aparato.esTele) return
-        val fondo = celulares.isNotEmpty() && permitido && cerrada
+        acompanar()
+        escuchar()
+    }
+
+    /** El servicio que mantiene a la tele escuchando con la app cerrada: lo comparten la música y los videos que manda el celular. */
+    fun acompanar() {
+        if (!Aparato.esTele) return
+        val fondo = celulares.isNotEmpty() && permitido && cerrada || Dispositivos.deFondo
         runCatching {
             app.packageManager.setComponentEnabledSetting(ComponentName(app, AlEncender::class.java),
                 if (fondo) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
         if (fondo) ServicioMusica.prender(app) else ServicioMusica.apagar(app)
-        escuchar()
     }
 
     /** Abre o cierra la puerta según corresponda. También la llama el servicio cuando Android lo vuelve a prender solo. */

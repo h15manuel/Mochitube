@@ -196,9 +196,12 @@ object Remoto {
         val cola = ordenes
         ultimoAviso = android.os.SystemClock.uptimeMillis(); sinConexion = false
         hilo = scope.launch {
+            var sinVerse = 0
             launch { while (true) { delay(1000); if (android.os.SystemClock.uptimeMillis() - ultimoAviso > 10_000) sinConexion = true
                 // Cinco minutos sin saber de ella: se deja de insistir (gasta batería).
-                if (fase == Fase.REMOTO && android.os.SystemClock.uptimeMillis() - ultimoAviso > 300_000) { aviso = "Se perdió la conexión con la tele"; soltar(); return@launch } } }
+                if (fase == Fase.REMOTO && android.os.SystemClock.uptimeMillis() - ultimoAviso > 300_000) { aviso = "Se perdió la conexión con la tele"; soltar(); return@launch }
+                // Apagada o en otra cosa por un minuto: el celular vuelve a lo suyo. Si no, lo próximo que abras aquí la encendería.
+                if (fase == Fase.REMOTO && !sinConexion && !estado.vista) { if (++sinVerse >= 60) { aviso = "Ya no se ve Mochi Tube en la tele. Lo que abras ahora suena aquí"; soltar(); return@launch } } else sinVerse = 0 } }
             while (true) {
                 val r = intentar { withContext(Dispatchers.IO) { conversar(t, cola) } }
                 val e = r.exceptionOrNull()
@@ -211,7 +214,7 @@ object Remoto {
                     val host = Dispositivos.teles.firstOrNull { it.id == t.id }?.host ?: t.host
                     val sigue = { porAbrir?.pedido == v.pedido }
                     val quedo = if (host == null) null else intentar { withContext(Dispatchers.IO) { Dispositivos.control.encenderYAbrir(t.id, host, com.mochi.tube.data.Enlaces.paraVer(v.id, v.ms / 1000, v.pedido, v.short),
-                        { runCatching { Dispositivos.llamar(t).close() }.isSuccess }, sigue) } }.getOrNull()
+                        { Dispositivos.seVe(t) }, sigue) } }.getOrNull()
                     // El video queda esperando allá: al prenderla a mano, parte solo.
                     if (quedo == false && sigue()) esperaAlla = v.pedido
                     if (quedo != true && sigue()) aviso = if (quedo == false) "La tele no encendió. Préndela con su control y el video parte solo" else "No pude encender la tele. Préndela y abre Mochi Tube"

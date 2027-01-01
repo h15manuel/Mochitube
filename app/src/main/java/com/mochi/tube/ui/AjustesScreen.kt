@@ -136,8 +136,7 @@ fun AjustesScreen(onSeccion: (SeccionAjustes) -> Unit, onBack: () -> Unit) {
             if (!Ajustes.sponsorBlock) Recomendado(AppIcons.Escudo, "Saltar patrocinios solo con SponsorBlock", "ajustes/sponsorblock") { onSeccion(SeccionAjustes.SPONSORBLOCK) }
             else Recomendado(AppIcons.Grilla, "Cambiar el estilo de Inicio", "ajustes/personalización") { onSeccion(SeccionAjustes.PERSONALIZAR) }
             Divisor(Modifier.padding(horizontal = 22.dp))
-            if (com.mochi.tube.enlace.Dispositivos.vinculados.none { it.tele }) Recomendado(com.mochi.diseno.AppIcons.Tv, "Conectar tu tele para mandarle videos", "ajustes/dispositivos") { onSeccion(SeccionAjustes.DISPOSITIVOS) }
-            else Recomendado(AppIcons.Calidad, "Elegir una calidad aparte para datos móviles", "ajustes/reproducción") { onSeccion(SeccionAjustes.REPRODUCCION) }
+            Recomendado(AppIcons.Calidad, "Elegir una calidad aparte para datos móviles", "ajustes/reproducción") { onSeccion(SeccionAjustes.REPRODUCCION) }
         }
         SeccionAjustes.entries.groupBy { it.grupo }.forEach { (grupo, suyas) ->
             Rotulo(grupo)
