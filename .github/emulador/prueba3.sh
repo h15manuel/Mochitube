@@ -25,8 +25,8 @@ k 7 7 7 7; sleep 1.5; k 7 7 7 7; sleep 1.5; k 7 7 7 7; sleep 1.5; cap olvide; k 
 s am force-stop $P; s am start -n $P/.MainActivity >/dev/null; sleep 9; cap al-abrir-con-clave; di "al abrir: $(t hay 'Quién va a ver' >/dev/null && echo pregunta || echo REVISAR)"; k 4; sleep 2; di "Atrás con clave: $(s dumpsys window | grep mCurrentFocus | grep -q $P && echo REVISAR || echo 'sale de la app')"
 s am start -n $P/.MainActivity >/dev/null; sleep 3; t toca Familia; sleep 2; k 8 11 9 14; sleep 8; cap adentro
 ver $V 11; busca Guardar && { t toca Guardar; sleep 2; cap guardar; t toca "Crear una lista"; sleep 2; t toca Nombre; sleep 1; s input text Favoritas; sleep 1; k 4; sleep 1; t toca Crear; sleep 2; busca Guardar; t toca Guardar; sleep 2; cap guardado; k 4; }; k 4 4 4; sleep 2
-inicio; t toca Tú; sleep 4; cap listas; t ver > "$O/textos-listas.txt"; t toca Favoritas; sleep 4; cap lista-abierta; t toca Opciones; sleep 2; cap lista-opciones; k 4; sleep 1
-k 20; s input keyevent --longpress 23; sleep 2; cap menu-en-lista; di "menú en la lista: $(t hay 'Quitar de «Favoritas»' >/dev/null && echo 'ofrece quitar' || echo REVISAR)"; t toca "Quitar de «Favoritas»"; sleep 2.5; cap lista-vacia; k 19; cap foco-tras-quitar; k 4; sleep 2; cap tu-despues
+inicio; t toca Tú; sleep 4; cap listas; t ver > "$O/textos-listas.txt"; for i in 1 2 3 4 5 6; do t hay Favoritas >/dev/null && break; k 20; sleep 1; done; cap listas-abajo; t toca Favoritas; sleep 4; cap lista-abierta; t toca Opciones; sleep 2; cap lista-opciones; k 4; sleep 1
+k 20; sleep 1; cap foco-en-lista; s input keyevent --longpress 23; sleep 2; cap menu-en-lista; t ver > "$O/textos-menu.txt"; di "menú en la lista: $(t hay 'Quitar de «Favoritas»' >/dev/null && echo 'ofrece quitar' || echo REVISAR)"; t toca "Quitar de «Favoritas»"; sleep 2.5; cap lista-vacia; k 19; cap foco-tras-quitar; k 4; sleep 2; cap tu-despues
 t toca "Crear una lista"; sleep 2; cap crear-desde-tu; k 4 4; sleep 1
 di "$([ -n "$(s pidof $P)" ] && echo viva || echo CAÍDA)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -600 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
