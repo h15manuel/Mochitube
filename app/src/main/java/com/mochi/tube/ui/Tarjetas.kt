@@ -175,7 +175,7 @@ fun TarjetaCanal(v: Video, onOpen: (Video) -> Unit, modifier: Modifier = Modifie
 fun CanalRedondo(v: Video, onOpen: (Video) -> Unit) {
     val src = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(78.dp).aplastar(src, 0.92f).clickable(src, null) { onOpen(v) }.padding(vertical = 4.dp),
+        Modifier.width(78.dp).nacePagina().aplastar(src, 0.92f).clickable(src, null) { onOpen(v) }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -202,7 +202,7 @@ fun FilaGrilla(a: Video, b: Video?, onOpen: (Video) -> Unit) {
 @Composable
 fun Modifier.tocarVideo(src: MutableInteractionSource, v: Video, onOpen: (Video) -> Unit): Modifier {
     val vibra = androidx.compose.ui.platform.LocalHapticFeedback.current
-    return this.combinedClickable(
+    return this.nacePagina().combinedClickable(
         interactionSource = src, indication = null,
         onLongClick = if (v.kind == Video.Kind.VIDEO && v.id != null) ({
             vibra.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); EstadoMenu.video = v

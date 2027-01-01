@@ -300,7 +300,7 @@ fun TarjetaMochy(
     val src = remember { MutableInteractionSource() }
     Column(
         modifier
-            .let { if (onClick != null) it.inclinar3D(4f, 0.98f) else it }
+            .let { if (onClick != null) it.nacePagina().inclinar3D(4f, 0.98f) else it }
             .clip(shape)
             .background(color)
             .let { if (onClick != null) it.resaltado(src, radio).clickable(src, indication = null, onClick = onClick) else it },
@@ -355,7 +355,7 @@ fun TituloSeccion(texto: String, modifier: Modifier = Modifier, onClick: (() -> 
     val src = remember { MutableInteractionSource() }
     Row(
         modifier
-            .let { if (onClick != null) it.resaltado(src, 100.dp, 6.dp).clickable(src, null, onClick = onClick) else it }
+            .let { if (onClick != null) it.nacePagina().resaltado(src, 100.dp, 6.dp).clickable(src, null, onClick = onClick) else it }
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

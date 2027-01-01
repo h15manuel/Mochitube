@@ -521,7 +521,7 @@ class MainActivity : ComponentActivity() {
                 Box(when {
                     nivel(d) > nivel(otra) -> Modifier.fillMaxSize().paginaQueCrece(com.mochi.tube.ui.Expandir.origen(d.toString())) { p.value }.background(Pal.Bg)
                     nivel(d) < nivel(otra) -> Modifier.fillMaxSize().paginaDeAtras { p.value }
-                    d is Tab && otra is Tab && d != otra -> Modifier.fillMaxSize().pestanaQueCorre(if (d.ordinal > otra.ordinal) 1 else -1) { p.value }
+                    d is Tab && otra is Tab && d != otra -> Modifier.fillMaxSize().pestanaQueCorre(if (d.ordinal > otra.ordinal) 1 else -1, d == cambio.targetState) { p.value }
                     else -> Modifier.fillMaxSize()
                 }.then(if (d == cambio.targetState) Modifier else Modifier.sinToques())) {
                 // Cada pantalla guarda dónde estabas (al volver de una subpágina no salta arriba).

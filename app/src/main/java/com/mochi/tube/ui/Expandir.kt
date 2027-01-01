@@ -78,7 +78,7 @@ fun Modifier.paginaQueCrece(desde: Rect?, p: () -> Float): Modifier = composed {
         val q = p()
         if (q >= 0.999f || size.width <= 0f) return@graphicsLayer
         val t = q.coerceIn(0f, 1f)
-        if (desde == null) { translationX = (1f - q) * size.width / 6f; alpha = t; return@graphicsLayer }
+        if (desde == null) { translationX = (1f - q) * size.width / 6f; alpha = (t * 4f).coerceAtMost(1f); return@graphicsLayer }
         // La capa se mueve, pero su lugar en la pantalla no: se descuenta dónde empieza la página.
         val o = lugar[0]?.takeIf { it.isAttached }?.parentLayoutCoordinates?.positionInWindow() ?: Offset.Zero
         val ancho = lerp(desde.width, size.width, q)
@@ -97,8 +97,14 @@ fun Modifier.paginaDeAtras(p: () -> Float): Modifier = this
     .graphicsLayer { val s = 0.94f + 0.06f * p().coerceIn(0f, 1f); scaleX = s; scaleY = s }
     .drawWithContent { drawContent(); val q = 1f - p().coerceIn(0f, 1f); if (q > 0.001f) drawRect(Color.Black, alpha = 0.55f * q) }
 
-/** Entre pestañas: 1/8 de pantalla desde el lado de la pestaña. */
-fun Modifier.pestanaQueCorre(lado: Int, p: () -> Float): Modifier = graphicsLayer { val q = p(); if (q < 0.999f) { translationX = lado * (1f - q) * size.width / 8f; alpha = q.coerceIn(0f, 1f) } }
+/** Entre pestañas: 1/8 de pantalla desde el lado de la pestaña. Primero se va una y después llega la otra: juntas se encimaban los textos. */
+fun Modifier.pestanaQueCorre(lado: Int, llega: Boolean, p: () -> Float): Modifier = graphicsLayer {
+    val q = p()
+    if (q < 0.999f) { translationX = lado * (1f - q) * size.width / 8f; alpha = (if (llega) (q - CAMBIO) / (1f - CAMBIO) else 1f - (1f - q) / CAMBIO).coerceIn(0f, 1f) }
+}
+
+/** En qué parte del camino una pestaña le deja el lugar a la otra. */
+private const val CAMBIO = 0.3f
 
 /** La página que se va no recibe toques. */
 fun Modifier.sinToques(): Modifier = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
