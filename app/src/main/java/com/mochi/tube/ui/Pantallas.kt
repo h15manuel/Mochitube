@@ -420,10 +420,11 @@ private fun CabeceraBrillo(miniaturas: List<String>, onCuenta: () -> Unit, modif
 
 object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
-    var pagina by mutableStateOf(Pagina { Yt.suscripciones() }); private set
+    private fun nueva() = Pagina(renovar = { if (Yt.local) com.mochi.tube.data.Locales.masNovedades() else null }) { Yt.suscripciones() }
+    var pagina by mutableStateOf(nueva()); private set
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0
-    fun limpiar() { generacion++; canales = emptyList(); pagina = Pagina { Yt.suscripciones() } }
+    fun limpiar() { generacion++; canales = emptyList(); pagina = nueva() }
     suspend fun cargarCanales() {
         if (canales.isNotEmpty()) return
         val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()

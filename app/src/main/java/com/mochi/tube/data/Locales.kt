@@ -186,14 +186,35 @@ object Locales {
     }
     fun canales() = Fila("", biblioteca.canales.map { c -> Video(null, c.nombre, "", "", c.foto, 0, null, live = false, upcoming = false, shorts = false, watched = 0, channelId = c.id, playlistId = null, kind = Video.Kind.CHANNEL, raw = null) }, null)
 
-    /** Lo nuevo de los canales que sigue esta cuenta, de lo más nuevo a lo más viejo. */
-    suspend fun novedades(): Fila = coroutineScope {
-        val turno = Semaphore(4)
-        val porCanal = biblioteca.canales.map { c -> async { turno.withPermit { intentar { Yt.canal(c.id) }.map { f ->
-            f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
-        } } } }.awaitAll()
+    private class Ultimos(val cuando: Long, val videos: List<Video>)
+    private val ultimos = java.util.concurrent.ConcurrentHashMap<String, Ultimos>()
+    private var porVer: List<CanalLocal> = emptyList()
+    private const val TANDA = 40
+
+    /**
+     * Lo nuevo de los canales que sigue esta cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
+     * [TANDA]: primero los que más se ven aquí, y al bajar los demás (ver [masNovedades]).
+     */
+    suspend fun novedades(): Fila {
+        val vistos = biblioteca.vistos.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
+        porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
+        return checkNotNull(masNovedades(vacia = true))
+    }
+
+    /** Los canales que siguen; null si ya no quedan. */
+    suspend fun masNovedades(vacia: Boolean = false): Fila? = coroutineScope {
+        val van = porVer.take(TANDA); porVer = porVer.drop(TANDA)
+        if (van.isEmpty()) return@coroutineScope if (vacia) Fila("", emptyList(), null) else null
+        val turno = Semaphore(8); val ahora = System.currentTimeMillis()
+        val porCanal = van.map { c -> async { turno.withPermit {
+            ultimos[c.id]?.takeIf { ahora - it.cuando < 20 * 60_000L }?.let { return@withPermit Result.success(it.videos) }
+            intentar { Yt.canal(c.id) }.map { f ->
+                f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
+                    .also { ultimos[c.id] = Ultimos(ahora, it) }
+            }
+        } } }.awaitAll()
         // Sin internet ninguno contesta: es un error, no una lista vacía.
-        if (porCanal.isNotEmpty() && porCanal.all { it.isFailure }) throw porCanal.first().exceptionOrNull()!!
+        if (porCanal.all { it.isFailure }) { porVer = van + porVer; throw porCanal.first().exceptionOrNull()!! }
         Fila("", porCanal.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.sortedBy { if (it.live) -1L else haceCuanto(it.info) }, null)
     }
 

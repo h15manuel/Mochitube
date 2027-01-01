@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,9 +51,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -259,7 +262,7 @@ private fun Flotante(onAtras: () -> Unit, tapa: Boolean = false, contenido: @Com
     }
     val p = remember { Animatable(if (quieta) 1f else 0f) }
     LaunchedEffect(Unit) { p.animateTo(1f, spring(0.86f, 420f)) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (tapa) 0.96f else if (borrosa) 0.62f else 0.9f) * p.value.coerceIn(0f, 1f))), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (tapa) 0.98f else if (borrosa) 0.62f else 0.95f) * p.value.coerceIn(0f, 1f))), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().systemBarsPadding().graphicsLayer { val s = 0.92f + 0.08f * p.value; scaleX = s; scaleY = s; alpha = p.value.coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) { contenido() }
     }
 }
@@ -317,7 +320,8 @@ private fun Burbuja(nombre: String, voz: String, lugar: Int, tam: androidx.compo
             }
             if (sello != null) Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(tam * 0.27f).clip(CircleShape).background(Pal.Text), contentAlignment = Alignment.Center) { Icon(sello, null, Modifier.size(tam * 0.14f), tint = Color.Black) }
         }
-        Text(nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // El nombre también se toca. No es otra parada del control ni del lector de pantalla: el círculo ya lo dice.
+        Text(nombre, Modifier.pointerInput(onClick) { detectTapGestures { onClick() } }.clearAndSetSemantics { }, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -494,7 +498,7 @@ private fun HojaTraer(p: Perfil, onEntrar: () -> Unit, onCerrar: () -> Unit) {
     }, confirmButton = {
         when {
             listo != null -> BotonTexto(onClick = ::cerrar) { Text("Listo") }
-            va != null -> BotonTexto(onClick = ::cerrar) { Text("Seguir") }
+            va != null -> BotonTexto(onClick = ::cerrar) { Text("Dejarlo andando") }
             l == null -> {}
             l.orEmpty().isEmpty() -> BotonTexto(onClick = onEntrar) { Text("Entrar con YouTube") }
             else -> BotonTexto(onClick = { val u = l!![cual].let { Cuentas.Una(it.nombre, Candado.llave(it), youtube = it) }
