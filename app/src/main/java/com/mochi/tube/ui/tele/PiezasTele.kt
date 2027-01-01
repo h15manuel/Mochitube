@@ -56,7 +56,9 @@ import com.mochi.diseno.EmptyNote
 import com.mochi.diseno.FocoSurface
 import com.mochi.diseno.Forma
 import com.mochi.diseno.focusRing
+import com.mochi.diseno.brilloFoco
 import com.mochi.diseno.creceFoco
+import com.mochi.diseno.fondoFoco
 import com.mochi.diseno.GhostButton
 import com.mochi.diseno.Letra
 import com.mochi.diseno.Pal
@@ -205,9 +207,9 @@ fun CirculoCanal(v: Video, modifier: Modifier = Modifier) {
 fun VideoDestacado(v: Video, rotulo: String, modifier: Modifier = Modifier, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
     val source = remember { MutableInteractionSource() }
     val enfocado by source.collectIsFocusedAsState()
-    Row(modifier.fillMaxWidth().padding(horizontal = Margen).creceFoco(source, 0.2f).clip(Forma.Tarjeta).background(com.mochi.diseno.colorFoco(if (enfocado) Pal.Alta else Pal.Card)).tarjeta(v, source, onClick).padding(16.dp),
+    Row(modifier.fillMaxWidth().padding(horizontal = Margen).creceFoco(source, 0.2f).brilloFoco(source, Forma.Tarjeta).clip(Forma.Tarjeta).fondoFoco(if (enfocado) Pal.Alta else Pal.Card).tarjeta(v, source, onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Box(Modifier.width(340.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) { Miniatura(v, Modifier.fillMaxSize(), grande = true); Marca(v, Modifier.align(Alignment.BottomEnd)) }
+        Box(Modifier.width(340.dp).aspectRatio(16f / 9f).clip(Forma.Portada)) { Miniatura(v, Modifier.fillMaxSize(), grande = true); Marca(v, Modifier.align(Alignment.BottomEnd)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(rotulo, color = Pal.Sakura, fontSize = Letra.Detalle)
             Text(v.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -221,9 +223,9 @@ fun VideoDestacado(v: Video, rotulo: String, modifier: Modifier = Modifier, onCl
 fun VideoEnLista(v: Video, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val enfocado by source.collectIsFocusedAsState()
-    Row(modifier.creceFoco(source, 0.2f).clip(Forma.Tarjeta).background(com.mochi.diseno.colorFoco(if (enfocado) Pal.Alta else androidx.compose.ui.graphics.Color.Transparent)).tarjeta(v, source, onClick).padding(10.dp),
+    Row(modifier.creceFoco(source, 0.2f).brilloFoco(source, Forma.Tarjeta).clip(Forma.Tarjeta).fondoFoco(if (enfocado) Pal.Alta else androidx.compose.ui.graphics.Color.Transparent).tarjeta(v, source, onClick).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(172.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+        Box(Modifier.width(172.dp).aspectRatio(16f / 9f).clip(Forma.Portada)) {
             Miniatura(v, Modifier.fillMaxSize()); Marca(v, Modifier.align(Alignment.BottomEnd))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
