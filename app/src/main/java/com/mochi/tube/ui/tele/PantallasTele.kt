@@ -541,6 +541,7 @@ private fun TuTele(conCuenta: Boolean) {
                         // Solo si ya hay un dato de verdad: lo cuenta esta tele, no tu cuenta.
                         val horas = Ajustes.segundosVistos / 3600
                         Text(if (horas >= 1) "Llevas $horas ${if (horas == 1L) "hora" else "horas"} viendo en esta tele" else "Tu rincón en la tele", color = Pal.Muted, fontSize = Letra.Texto)
+                        GhostButton("Cambiar de cuenta", null, onClick = { com.mochi.tube.ui.Cuentas.abierta = true }, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -621,7 +622,8 @@ internal fun MenuDelVideo() {
         if (v.kind == com.mochi.tube.data.Video.Kind.VIDEO && id != null) {
             add(Accion("Ver a continuación", AppIcons.Avanza) { cerrar(); Cola.agregarSiguiente(v); toast(ctx, "Va después del video actual") })
             add(Accion("Agregar a la cola", AppIcons.Plus) { cerrar(); Cola.agregarAlFinal(v); toast(ctx, "Agregado al final de la cola") })
-            if (Yt.conCuenta() || Yt.local) add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) {
+            if (Yt.local && com.mochi.tube.data.Locales.guardado(id)) add(Accion("Sacar de Ver más tarde", AppIcons.Reloj) { cerrar(); com.mochi.tube.data.Locales.guardar(com.mochi.tube.data.VideoLocal(id, v.title, v.author), false); toast(ctx, "Lo saqué de Ver más tarde") })
+            else if (Yt.conCuenta() || Yt.local) add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) {
                 cerrar()
                 scope.launch { toast(ctx, if (intentar { Yt.guardarLuego(v) }.isSuccess) "Guardado en Ver más tarde" else "No pude guardarlo. Prueba de nuevo") }
             })

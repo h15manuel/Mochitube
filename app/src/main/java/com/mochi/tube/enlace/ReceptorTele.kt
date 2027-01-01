@@ -95,7 +95,9 @@ object ReceptorTele {
         if (atras && (o is Orden.Buscar || o == Orden.Sonar(true) || o is Orden.Siguiente)) return false
         when (o) {
             is Orden.Abrir -> {
-                if (o.pedido == cancelado || (o.pedido == pedido && !porEnlace)) return false // cancelado, o el mismo envío repetido
+                if (o.pedido == cancelado) return false
+                // El mismo envío repetido: nada, salvo que la vez anterior no haya logrado ponerse adelante.
+                if (o.pedido == pedido && !porEnlace) { if (!atras) return false; ponerAdelante(o.sonando); return true }
                 val yaPartio = o.pedido == pedido
                 pedido = o.pedido; porEnlace = false; EstadoTele.esperaPantalla = 0L
                 val mismo = r.actual?.videoId == o.id && r.error == null

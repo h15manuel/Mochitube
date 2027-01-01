@@ -657,8 +657,7 @@ class MainActivity : ComponentActivity() {
             onListo = {
                 vincular = false
                 scope.launch {
-                    EstadoBiblio.cargar(true); EstadoInicio.cargar(true); EstadoSubs.pagina.primera(true)
-                    toast(this@MainActivity, "¡Listo! Tu cuenta quedó vinculada")
+                    toast(this@MainActivity, "¡Listo! Ya estás con tu cuenta"); com.mochi.tube.ui.Cuentas.recargar()
                 }
             },
             onCerrar = { vincular = false },

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -300,7 +301,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
     if (!soloBarra && !enFilas) Column(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Pal.Velo, Color.Transparent))).padding(start = Margen, end = Margen, top = 20.dp, bottom = 24.dp)) {
         Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val subido by androidx.compose.runtime.produceState<String?>(null, id) { value = null; value = com.mochi.tube.data.Subido.de(id)?.let { com.mochi.tube.data.Subido.texto(it) } }
-        Text(listOfNotNull(autor.ifBlank { null }, subido ?: ficha?.date?.takeIf { it.isNotBlank() }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
+        Text(listOfNotNull(autor.ifBlank { null }, subido ?: ficha?.date?.takeIf { it.isNotBlank() }, ficha?.likes?.takeIf { l -> l.any { it.isDigit() } }?.let { "$it me gusta" }, r.calidadActual).joinToString(" · "), color = Pal.MutedImagen, fontSize = Letra.Detalle)
     }
     Column(
         Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Sombra).padding(top = 64.dp, bottom = if (filas.isEmpty() || soloBarra) 16.dp else 0.dp),
@@ -402,7 +403,7 @@ private fun ComentariosTele(id: String, clave: String, onCerrar: () -> Unit) {
                         com.mochi.tube.ui.RedImagen(k.foto, Modifier.size(32.dp).clip(Forma.Completa), anchoMax = 120)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(listOfNotNull(k.autor, k.fecha, k.likes?.let { "$it me gusta" }).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(k.texto, fontSize = Letra.Texto, maxLines = if (entero) 40 else 4, overflow = TextOverflow.Ellipsis)
+                            Text(k.texto, fontSize = Letra.Texto, maxLines = if (entero) 12 else 4, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

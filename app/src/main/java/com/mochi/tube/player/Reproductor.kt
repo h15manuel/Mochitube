@@ -859,7 +859,7 @@ object Reproductor {
     var cuadrosPerdidos by mutableStateOf(0); private set
 
     /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController). */
-    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false, hls: String? = null): MediaSource? {
+    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false, hls: DirectoHls.Lista? = null): MediaSource? {
         val datos = fuenteDatos(info)
         val a = actual
         val item = MediaItem.Builder()
@@ -885,8 +885,8 @@ object Reproductor {
                     .setSubtitleParserFactory(androidx.media3.exoplayer.source.SubtituloAparte.LECTORES)
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())
             }
-            hls != null -> HlsMediaSource.Factory(DefaultHttpDataSource.Factory().setUserAgent(DirectoHls.AGENTE).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000))
-                .createMediaSource(item.setUri(hls).setLiveConfiguration(configVivo()).build())
+            hls != null -> HlsMediaSource.Factory(DefaultHttpDataSource.Factory().setUserAgent(hls.agente).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000))
+                .createMediaSource(item.setUri(hls.url).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsHlsUrl() ->
                 HlsMediaSource.Factory(datos).createMediaSource(item.setUri(info.hlsManifestUrl).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsDashUrl() ->
