@@ -17,7 +17,7 @@ ajustes; t ultimo "Conectar un celular"; sleep 3; cap conectar; (python3 $D/tubo
 inicio(){ s am start -n $P/.MainActivity >/dev/null; sleep 3; k 4 4 4; sleep 1; s am start -n $P/.MainActivity >/dev/null; sleep 3; }
 une(){ (python3 $D/tubo.py cuenta-unir "$@" > "$O/unir.txt" 2>&1 &); sleep 4; }
 s appops set $P SYSTEM_ALERT_WINDOW allow; di "sin confirmar: $(m cuenta-ajena)"
-inicio; une 042715 Nacho; cap numero-cuenta; t ver > "$O/textos-numero.txt"; k 23; sleep 2; di "OK apurado: $(tail -1 "$O/unir.txt")"
+inicio; une 042715 Nacho; cap numero-cuenta; t ver > "$O/textos-numero.txt"; k 20; k 23; sleep 2.5; di "OK apurado: $(tail -1 "$O/unir.txt")"
 une 042715 Nacho; t toca "Sí, es el mismo"; sleep 2; cap cual-es; t ver > "$O/textos-cual.txt"; t toca "Es nueva aquí"; sleep 3; di "unir: $(cat "$O/unir.txt" | tr '\n' ' ' | sed 's/[0-9a-f-]\{36\}/GRUPO/')"
 di "1ª vez: $(m cuenta-datos pone)"; inicio; t toca Tú; sleep 3; t toca "Cambiar de cuenta"; sleep 3; cap ventana-unida; t toca "Nacho de prueba"; sleep 8; t toca Tú; sleep 4; cap tu-unida; t ver > "$O/textos-tu.txt"
 di "2ª vez: $(m cuenta-datos)"; k 3; sleep 7; di "con la app cerrada: $(m cuenta-datos)"; une 111222 Nacho; sleep 4; cap unir-desde-la-casa; di "desde la casa: $(ve)"; k 4; sleep 2; k 223; sleep 4; di "dormida: $(m cuenta-datos) | $(ve)"; k 224
