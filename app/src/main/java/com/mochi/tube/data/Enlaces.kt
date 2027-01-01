@@ -98,6 +98,9 @@ object Enlaces {
         return lista
     }
 
+    /** En las listas de la tele, YouTube separa con espacios anchos en vez de puntos. */
+    private val SEPARA = Regex("[•·\\t\u2000-\u200B\u3000]+|[ \u00A0]{2,}")
+
     /** YouTube a veces pone «4K» donde va el canal. */
     fun esEtiqueta(p: String) = ETIQUETA.matches(p.trim())
     private val ETIQUETA = Regex("(4K|5K|8K|HDR|360°|VR180)", RegexOption.IGNORE_CASE)
@@ -111,7 +114,7 @@ object Enlaces {
      */
     fun lineaInfo(vararg partes: String?): String {
         val vistos = mutableListOf<String>()
-        partes.filterNotNull().flatMap { it.split("•", "·") }.map { CUANDO.replaceFirst(it.trim(), "hace ") }.filter { it.isNotEmpty() }.forEach { p ->
+        partes.filterNotNull().flatMap { it.split(SEPARA) }.map { CUANDO.replaceFirst(it.trim(), "hace ") }.filter { it.isNotEmpty() }.forEach { p ->
             if (!esEtiqueta(p) && vistos.none { it.equals(p, ignoreCase = true) } && (vistos.isEmpty() || !p.startsWith("@"))) vistos += p // el @usuario repite al nombre
         }
         return vistos.joinToString(" · ")

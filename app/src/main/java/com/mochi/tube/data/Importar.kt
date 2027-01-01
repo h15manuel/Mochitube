@@ -108,9 +108,12 @@ object Importar {
         }.toSet().singleOrNull()
     }
 
+    /** Los «Mix» los arma YouTube solo y cambian cada vez: no son listas de nadie. */
+    private fun esMix(v: Video) = v.playlistId.orEmpty().removePrefix("VL").startsWith("RD") || v.badge.equals("Mix", true)
+
     private suspend fun listas(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {
         var malas = 0
-        val l = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null }.take(TOPE_LISTAS)
+        val l = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }.take(TOPE_LISTAS)
         val ahora = System.currentTimeMillis()
         return l.mapIndexedNotNull { n, x ->
             avance("Listas: ${n + 1} de ${l.size}")

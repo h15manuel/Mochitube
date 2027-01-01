@@ -108,7 +108,17 @@ object Cuentas {
         val puesta get() = if (local != null) Yt.local && local.id == Locales.actual.id else !Yt.local && youtube?.elegida == true
     }
 
-    suspend fun todas(): List<Una> = intentar { Yt.cuentasDeYoutube() }.getOrDefault(emptyList()).map { Una(it.nombre, Candado.llave(it), youtube = it) } + Locales.perfiles.map { Una(it.nombre, Candado.llave(it), local = it) }
+    /** El invitado que viene con la app y que nadie ha usado. */
+    private fun sinEstrenar(p: Perfil) = p.nombre == Locales.INVITADO && p.imagen.isEmpty() && p.clave.isEmpty() && p.con.isEmpty() && Locales.de(p) == com.mochi.tube.data.Biblioteca()
+
+    suspend fun todas(): List<Una> {
+        val l = intentar { Yt.cuentasDeYoutube() }.getOrDefault(emptyList()).map { Una(it.nombre, Candado.llave(it), youtube = it) } + Locales.perfiles.map { Una(it.nombre, Candado.llave(it), local = it) }
+        // Habiendo otra, el invitado sin estrenar solo estorba.
+        return l.filter { it.local == null || it.puesta || !sinEstrenar(it.local) }.ifEmpty { l }
+    }
+
+    /** Siempre queda una: al borrar la última vuelve el invitado, así que borrar ese mismo no haría nada. */
+    fun sePuedeBorrar(p: Perfil) = Locales.perfiles.size > 1 || !sinEstrenar(p)
 
     /** Antes de cambiar de cuenta, de salir o de entrar: lo que se está viendo se cierra y se anota en la cuenta que lo estaba viendo. */
     suspend fun soltarVideo() {
@@ -136,8 +146,8 @@ object Cuentas {
         if (Candado.cerrado || !Candado.preguntar) return
         // Al abrir, el motor tarda un poco en decir qué cuentas de YouTube hay.
         repeat(16) { if (!Yt.seSabe) delay(250) }
-        // El invitado que nadie usó no cuenta: con una sola cuenta de verdad no hay nada que preguntar.
-        val deVerdad = todas().filter { it.local == null || it.puesta || it.local.nombre != Locales.INVITADO || Locales.de(it.local) != com.mochi.tube.data.Biblioteca() }
+        // Con una sola cuenta de verdad no hay nada que preguntar.
+        val deVerdad = todas()
         if (deVerdad.size > 1) abierta = true
     }
 }
@@ -210,7 +220,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     add(Accion("Traer cosas de YouTube", AppIcons.Logo, detalle = "Una copia") { editando = null; traer = l })
                     if (!Aparato.esTele && Dispositivos.teles.isNotEmpty()) add(Accion("Sincronizar con la tele", Iconos.Tv) { editando = null; unir = l })
                     if (l.con.isNotEmpty()) add(Accion("Dejar de sincronizar", Iconos.Tv, detalle = l.con.mapNotNull { id -> Dispositivos.vinculados.firstOrNull { it.id == id }?.nombre }.joinToString(", ").ifEmpty { null }) { editando = null; Sincro.dejar(l); toast(ctx, "Cada aparato se queda con su copia") })
-                    if (todas.count { it.local != null } > 1) add(Accion("Borrar esta cuenta", Iconos.Borrar, peligro = true) { editando = null; borrar = u })
+                    if (Cuentas.sePuedeBorrar(l)) add(Accion("Borrar esta cuenta", Iconos.Borrar, peligro = true) { editando = null; borrar = u })
                 } else add(Accion("Salir de esta cuenta", Iconos.Borrar, peligro = true) { editando = null; borrar = u })
             }) { editando = null }
         }
