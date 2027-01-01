@@ -94,7 +94,10 @@ object Yt {
         // La cuenta se carga en segundo plano: mirarla unos segundos y avisar a las pantallas cuando aparece.
         Thread {
             repeat(30) {
-                if (runCatching { sm.signInService.selectedAccount }.getOrNull() != null) { leida = true; revisarCuenta(); return@Thread }
+                if (runCatching { sm.signInService.selectedAccount }.getOrNull() != null) {
+                    // La app se cerró a medio traer cosas de YouTube: se vuelve a la cuenta que estaba puesta, sin usuario.
+                    if (prefs.getBoolean("prestada", false)) { runCatching { sm.signInService.selectAccount(null); sm.invalidateCache() }; prefs.edit().remove("prestada").apply() }
+                    leida = true; revisarCuenta(); return@Thread }
                 Thread.sleep(500)
             }
             leida = true; revisarCuenta()
@@ -176,7 +179,7 @@ object Yt {
     suspend fun abrirGrupo(item: MediaItem): Fila? = io { sm.contentService.getGroup(item)?.toFila() }
 
     /** Una lista o un canal sin id: lo del motor, o «Ver más tarde» de una cuenta local. */
-    suspend fun abrirLista(v: Video): Fila? = if (v.playlistId == Locales.LUEGO) Locales.luego() else v.raw?.let { abrirGrupo(it) }
+    suspend fun abrirLista(v: Video): Fila? = if (Locales.esLista(v.playlistId)) Locales.abrirLista(v.playlistId!!) else v.raw?.let { abrirGrupo(it) }
 
     /** Página siguiente de una fila. */
     suspend fun seguir(fila: Fila): Fila? = io { fila.raw?.let { sm.contentService.continueGroup(it) }?.toFila() }
@@ -311,17 +314,24 @@ object Yt {
     private var habia by androidx.compose.runtime.mutableStateOf(false)
     private var leida by androidx.compose.runtime.mutableStateOf(false)
     /** Se está usando una cuenta local: sin usuario de YouTube. Ve todo, también los comentarios, pero no comenta ni da «me gusta». */
+    val seSabe: Boolean get() = leida || !habia
     val local: Boolean get() = !conCuenta() && (leida || !habia)
+
+    /** Se está leyendo una cuenta de YouTube para traer sus cosas a una local: la cuenta puesta sigue siendo la misma. */
+    @Volatile private var prestada = false
 
     fun conCuenta(): Boolean {
         if (firmado) return true
+        if (prestada) return false
         return runCatching { sm.signInService.isSigned }.getOrDefault(false)
     }
 
     /** Vuelve a leer si hay cuenta (al arrancar, al vincular y al salir). */
     fun revisarCuenta() {
+        if (prestada) return
         val v = runCatching { sm.signInService.isSigned }.getOrDefault(false)
         if (v != firmado) firmado = v
+        if (leida) runCatching { sm.signInService.selectedAccount }.getOrNull().let { a -> Candado.anotarActiva(if (a == null) Candado.llave(Locales.actual) else Candado.llave(Youtube(a.name ?: "Tu cuenta", a.email, null, true, a))) }
         if (leida && v != habia) { habia = v; prefs.edit().putBoolean("habia", v).apply() }
     }
 
@@ -332,9 +342,30 @@ object Yt {
     }
 
     /** Una cuenta de YouTube que ya entró en este aparato. */
-    class Youtube(val nombre: String, val email: String?, val elegida: Boolean, internal val raw: com.liskovsoft.mediaserviceinterfaces.oauth.Account)
+    class Youtube(val nombre: String, val email: String?, val foto: String?, val elegida: Boolean, internal val raw: com.liskovsoft.mediaserviceinterfaces.oauth.Account)
 
-    suspend fun cuentasDeYoutube(): List<Youtube> = io { sm.signInService.accounts.orEmpty().filterNotNull().map { Youtube(it.name ?: "Tu cuenta", it.email, it.isSelected, it) } }
+    suspend fun cuentasDeYoutube(): List<Youtube> = io { sm.signInService.accounts.orEmpty().filterNotNull().map { Youtube(it.name ?: "Tu cuenta", it.email, it.avatarImageUrl, it.isSelected, it) } }
+
+    /** Hace [que] leyendo desde [c], y después deja puesta la cuenta que estaba. */
+    suspend fun <T> conPrestada(c: Youtube, que: suspend () -> T): T {
+        val antes = io { sm.signInService.selectedAccount }
+        if (antes == c.raw) return que()
+        prestada = true
+        if (antes == null) prefs.edit().putBoolean("prestada", true).commit()
+        try { io { sm.signInService.selectAccount(c.raw); sm.invalidateCache() }; return que() }
+        finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { io { sm.signInService.selectAccount(antes); sm.invalidateCache() } }
+            prestada = false; prefs.edit().remove("prestada").commit(); revisarCuenta()
+        } }
+    }
+
+    /** Lo de la cuenta de YouTube tal cual, aunque la cuenta puesta sea una local. */
+    internal suspend fun crudoCanales(): Fila? = io { sm.contentService.subscribedChannels?.toFila() }
+    internal suspend fun crudoListas(): Fila? = io { sm.contentService.playlistsObserve.primero()?.toFila() }
+    internal suspend fun crudoHistorial(): Fila? = io { sm.contentService.history?.toFila() }
+
+    /** Sale de una cuenta de YouTube en este aparato, esté puesta o no. */
+    suspend fun sacar(c: Youtube) = io { sm.signInService.removeAccount(c.raw); sm.invalidateCache(); revisarCuenta() }
 
     /** Cambia de cuenta sin salir de ninguna. Null = ninguna de YouTube: queda la local. */
     suspend fun elegirCuenta(c: Youtube?) {

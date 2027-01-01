@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.InetAddress
@@ -114,6 +115,7 @@ object Dispositivos {
     /** La app se ve o dejó de verse. Se apaga unos segundos después, para no cortar al girar o cambiar de pantalla. */
     fun visible(si: Boolean) {
         aLaVista = si
+        Sincro.visible(si)
         alcance.launch {
             turno.withLock {
                 apagado?.cancel(); apagado = null
@@ -179,6 +181,7 @@ object Dispositivos {
     }
 
     private suspend fun olvidar(id: String) = turno.withLock {
+        withContext(Dispatchers.Main) { com.mochi.tube.data.Locales.olvidarAparato(id) } // lo que ya se sincronizó queda en los dos
         caja.borrar(id); control.olvidar(id); prefs.edit().remove(PAR + id).commit()
         synchronized(this) { vinculados = vinculados.filter { it.id != id } }
         abiertas.filterValues { it == id }.keys.forEach { runCatching { it.close() } }
@@ -308,6 +311,7 @@ object Dispositivos {
                     abiertas[c] = e.id
                     if (buscar(e.id) == null) return
                     if (primero == Orden.Chao) { olvidar(e.id); return }
+                    if (primero is Orden.Cuenta) { Sincro.atender(c, e.canal, e.id, primero); return }
                     c.soTimeout = 45_000 // el celular dice «hola» cada 15 s
                     if (ReceptorTele.conversar(e.canal, primero) { runCatching { c.close() } }) olvidar(e.id)
                 }

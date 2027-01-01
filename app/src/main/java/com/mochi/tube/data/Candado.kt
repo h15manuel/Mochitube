@@ -1,0 +1,65 @@
+package com.mochi.tube.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Las cuentas con clave de cuatro números. La de una local viaja con ella a sus copias; la de una de YouTube vale solo en este aparato.
+ * Una cuenta se nombra con su [llave]: «l:id» si es local o «y:resumen» si es de YouTube.
+ */
+object Candado {
+    private lateinit var p: android.content.SharedPreferences
+    /** La cuenta puesta tiene clave y todavía nadie la escribió: la app espera detrás de la ventana de cuentas. */
+    var cerrado by mutableStateOf(false); private set
+    /** «Preguntar quién ve al abrir». Sin elegir: en la tele sí, en el celular no. */
+    var preguntar by mutableStateOf(false); private set
+    private var vuelta by mutableStateOf(0)
+
+    fun init(c: Context) {
+        p = c.getSharedPreferences("candado", Context.MODE_PRIVATE)
+        preguntar = p.getBoolean("preguntar", Aparato.esTele)
+        cerrar()
+    }
+
+    fun cambiarPreguntar(si: Boolean) { preguntar = si; p.edit().putBoolean("preguntar", si).apply() }
+
+    fun llave(l: Perfil) = "l:" + l.id
+    fun llave(y: Yt.Youtube) = "y:" + java.security.MessageDigest.getInstance("SHA-256").digest((y.email ?: y.nombre).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    private val activa get() = p.getString("activa", "").orEmpty()
+    /** Cuál quedó puesta: al abrir la app hay que saberlo antes de que el motor lea la cuenta. */
+    fun anotarActiva(llave: String) { if (llave != activa) p.edit().putString("activa", llave).apply() }
+
+    fun clave(llave: String): String { vuelta; return if (llave.startsWith("l:")) Locales.perfiles.firstOrNull { it.id == llave.drop(2) }?.clave.orEmpty() else p.getString(llave, "").orEmpty() }
+    fun tiene(llave: String) = clave(llave).isNotEmpty()
+
+    /** [numeros] null la quita. */
+    suspend fun poner(llave: String, numeros: String?) {
+        val g = if (numeros == null) "" else withContext(Dispatchers.Default) { Clave.guardar(numeros) }
+        if (llave.startsWith("l:")) Locales.perfiles.firstOrNull { it.id == llave.drop(2) }?.let { Locales.ponerClave(it, g) }
+        else p.edit().apply { if (g.isEmpty()) remove(llave) else putString(llave, g) }.apply()
+        perdonar(llave); vuelta++
+    }
+
+    /** Milisegundos que faltan para poder probar de nuevo. */
+    fun falta(llave: String): Long = (p.getLong("hasta $llave", 0) - System.currentTimeMillis()).coerceIn(0, 32 * 60_000L)
+    fun fallos(llave: String) = p.getInt("fallos $llave", 0)
+    private fun perdonar(llave: String) = p.edit().remove("fallos $llave").remove("hasta $llave").apply()
+
+    suspend fun probar(llave: String, numeros: String): Boolean {
+        if (falta(llave) > 0) return false
+        val g = clave(llave)
+        if (withContext(Dispatchers.Default) { Clave.es(numeros, g) }) { perdonar(llave); return true }
+        val n = fallos(llave) + 1
+        p.edit().putInt("fallos $llave", n).putLong("hasta $llave", System.currentTimeMillis() + Clave.espera(n)).commit()
+        return false
+    }
+
+    /** Se abrió la app, o volviste después de un buen rato. */
+    fun cerrar() { if (tiene(activa)) cerrado = true }
+    fun abrir() { cerrado = false }
+}

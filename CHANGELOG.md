@@ -9,6 +9,10 @@
 - While a page loads, it shows the shape of what's coming instead of an empty screen with a spinner. Channel names are no longer repeated as @user.
 - Update the phone and the TV together: an older phone app doesn't know that the TV can now answer while it sleeps.
 - Accounts without a YouTube user, on the phone and on the TV: each one keeps its own history, channels and «Ver más tarde» on that device only, and Home learns from what it watches. They can read comments and see likes; commenting and liking need a YouTube account. Switch between them and your YouTube account from «Tú», without signing out.
+- «¿Quién va a ver?»: a floating window with everyone's picture, the same on the phone and the TV. Each account without a user can have one of twelve drawings made for Mochi Tube, or a photo from your gallery.
+- Any account, also a YouTube one, can have a 4-digit code. After five wrong tries it makes you wait.
+- Accounts without a user can have their own lists, and can bring a copy of the channels, lists and history of a YouTube account (nothing changes on YouTube).
+- The same account on the phone and the TV: both show a number, you confirm on both, and from then on what you watch, your channels, your lists and your picture stay up to date, directly over your Wi-Fi.
 - The player shows when the video was uploaded, with the time; if it was in the last 24 hours, just the time. Live streams show when they started.
 - Comments can now be read on the TV too.
 - More live streams open: some only give their video to Android phones and others only to iPhones, so the app now asks both ways.

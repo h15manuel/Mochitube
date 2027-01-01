@@ -117,6 +117,7 @@ object EstadoTele {
     private val paginas = HashMap<String, Pagina>()
     fun pagina(clave: String, pedir: suspend () -> Fila?): Pagina = paginas.getOrPut(clave) { Pagina(pedir = pedir) }
     fun olvidar(clave: String) { paginas.remove(clave) }
+    fun olvidarListasLocales() { paginas.keys.removeAll { it.startsWith("lista:local:") } }
 
     /** Sube cada vez que el foco llega a la barra: la pantalla vuelve arriba. */
     var alaBarra by mutableStateOf(0)

@@ -91,6 +91,7 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
                         .onFailure { toast(ctx, "No pude guardarlo. Prueba de nuevo.") }
                 }
             }
+            FilaMenuVideo(AppIcons.Lista, "Guardar en una lista…") { cerrar(); Guardar.video = v }
             FilaMenuVideo(AppIcons.Share, "Compartir") {
                 cerrar()
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${v.id}")

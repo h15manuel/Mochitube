@@ -545,7 +545,6 @@ private fun Acciones(videoId: String, f: Ficha?) {
     val scope = rememberCoroutineScope()
     // 0 nada, 1 me gusta, 2 no me gusta (como YouTube: uno saca al otro).
     var estado by remember(videoId, f) { mutableStateOf(f?.likeStatus ?: 0) }
-    var guardar by remember { mutableStateOf(false) }
     fun cambiar(nuevo: Int) {
         if (!Yt.conCuenta()) { toast(ctx, Cuentas.SIN_USUARIO); return }
         val antes = estado; estado = nuevo
@@ -581,60 +580,11 @@ private fun Acciones(videoId: String, f: Ficha?) {
         // Quien no ha conectado una tele no ve el botón: se conecta en Configuración › Dispositivos.
         if (com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty()) GhostButton(null, com.mochi.diseno.AppIcons.Tv, { com.mochi.tube.ui.aparatos.VerEnTele.tocar() }, label = "Ver en la tele")
         GhostButton(if (compacta) null else "Guardar", AppIcons.Guardar, {
-            if (Yt.local) {
-                val si = !com.mochi.tube.data.Locales.guardado(videoId)
-                val a = Reproductor.actual
-                com.mochi.tube.data.Locales.guardar(com.mochi.tube.data.VideoLocal(videoId, f?.title ?: a?.title.orEmpty(), f?.author ?: a?.author.orEmpty(), Reproductor.player?.duration?.coerceAtLeast(0) ?: 0), si)
-                toast(ctx, if (si) "Guardado en «Ver más tarde»" else "Lo saqué de «Ver más tarde»")
-            } else guardar = true
+            val a = Reproductor.actual
+            Guardar.video = com.mochi.tube.data.VideoLocal(videoId, f?.title ?: a?.title.orEmpty(), f?.author ?: a?.author.orEmpty(), Reproductor.player?.duration?.coerceAtLeast(0) ?: 0).aVideo()
         }, selected = Yt.local && com.mochi.tube.data.Locales.guardado(videoId), label = "Guardar")
     }
-    if (guardar) GuardarEnLista(videoId) { guardar = false }
 }
-
-/** Hoja para guardar el video en «Ver más tarde» o en tus listas (tocar agrega o saca). */
-@kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun GuardarEnLista(videoId: String, onCerrar: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var listas by remember { mutableStateOf<List<Yt.ListaGuardar>?>(null) }
-    var fallo by remember { mutableStateOf(false) }
-    LaunchedEffect(videoId) {
-        listas = runCatching { Yt.listasPara(videoId) }.onFailure { fallo = true }.getOrNull()
-    }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onCerrar, containerColor = Color(0xFF141416), contentColor = Pal.Text) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text("Guardar en…", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-            val l = listas
-            when {
-                fallo -> Text("No pude traer tus listas. Prueba de nuevo en un ratito.", color = Pal.Muted, fontSize = 13.sp, modifier = Modifier.padding(22.dp))
-                l == null -> Cargando()
-                l.isEmpty() -> Text("Todavía no tienes listas.", color = Pal.Muted, fontSize = 13.sp, modifier = Modifier.padding(22.dp))
-                else -> Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    l.forEach { lista ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                val si = !lista.tiene
-                                listas = l.map { if (it.id == lista.id) it.copy(tiene = si) else it }
-                                scope.launch {
-                                    runCatching { Yt.guardarEn(lista.id, videoId, si) }
-                                        .onSuccess { toast(ctx, if (si) "Guardado en «${lista.nombre}»" else "Lo saqué de «${lista.nombre}»") }
-                                        .onFailure { listas = listas?.map { if (it.id == lista.id) it.copy(tiene = !si) else it }; toast(ctx, "No pude cambiar la lista. Prueba de nuevo.") }
-                                }
-                            }.heightIn(min = 48.dp).padding(horizontal = 22.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(if (lista.tiene) AppIcons.GuardadoLleno else AppIcons.Guardar, null, Modifier.size(22.dp), tint = if (lista.tiene) Pal.Sakura else Pal.Text)
-                            Text(lista.nombre, Modifier.padding(start = 16.dp).weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 
 @Composable
 private fun CanalFila(f: Ficha?, autor: String, onCanal: (String, String) -> Unit, onSuscribir: (Boolean) -> Unit) {

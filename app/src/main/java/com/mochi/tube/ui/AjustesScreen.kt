@@ -258,10 +258,11 @@ private fun Cuenta(onVincular: () -> Unit) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(78.dp).clip(CircleShape).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
                 if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 240)
+                else if (Yt.local) ImagenCuenta(com.mochi.tube.data.Locales.actual, Modifier.fillMaxSize())
                 else Icon(AppIcons.User, null, Modifier.size(32.dp), tint = Pal.Muted)
             }
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                Text(if (Yt.local) "SOLO EN ESTE CELULAR" else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                Text(if (Yt.local) (if (com.mochi.tube.data.Locales.actual.con.isEmpty()) "SOLO EN ESTE CELULAR" else "EN TUS APARATOS") else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
                 Text(c?.nombre ?: if (Yt.local) com.mochi.tube.data.Locales.actual.nombre else "Cargando…", fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(c?.email ?: "Vincula tu cuenta de YouTube para comentar y dar me gusta", color = Pal.Muted, fontSize = 12.5.sp)
             }
