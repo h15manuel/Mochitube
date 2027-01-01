@@ -96,7 +96,7 @@ fun AvatarCuenta(onClick: () -> Unit, tam: Dp = 44.dp) {
         contentAlignment = Alignment.Center,
     ) {
         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 200)
-        else if (Yt.local && com.mochi.tube.data.Locales.perfiles.size > 1) ImagenCuenta(com.mochi.tube.data.Locales.actual, Modifier.fillMaxSize())
+        else if (Yt.local) ImagenCuenta(com.mochi.tube.data.Locales.actual, Modifier.fillMaxSize())
         else Icon(AppIcons.User, null, Modifier.size(tam * 0.45f), tint = Pal.Muted)
     }
 }

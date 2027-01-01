@@ -86,6 +86,13 @@ class CuentaLocalTest {
         assertEquals(listOf("hace 5 minutos", "hace 4 horas", "120 vistas · hace 2 días", "1,2 M de vistas · hace 3 semanas", "2 years ago", "sin dato"), l.sortedBy(Locales::haceCuanto))
     }
 
+    @Test fun lasFechasCortasTambienSeEntienden() {
+        val h = Locales::haceCuanto
+        assertEquals(300L, h("Ado · 497 k hace 5 h")); assertEquals(10L, h("1.2 M hace 10 min")); assertEquals(1_440L, h("10 k hace 1 día")); assertEquals(20_160L, h("833 hace 2 sem"))
+        assertEquals(17 * 525_600L, h("887 hace 17 a")); assertEquals(3 * 43_200L, h("hace 3 meses")); assertEquals(16 * 525_600L, h("2.5B 16y ago")); assertEquals(120L, h("5 views · 2 hours ago")); assertEquals(0L, h("hace 30 s"))
+        assertEquals(Long.MAX_VALUE, h("1,2 M de vistas"))
+    }
+
     private val zona = ZoneId.of("America/Santiago")
     private fun datos(x: String) = JSONObject("""{"microformat":{"playerMicroformatRenderer":{$x}}}""")
 

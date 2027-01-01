@@ -190,6 +190,7 @@ object Locales {
     private val ultimos = java.util.concurrent.ConcurrentHashMap<String, Ultimos>()
     private var porVer: List<CanalLocal> = emptyList()
     private const val TANDA = 40
+    private const val MEDIO_ANO = 183 * 1_440L
 
     /**
      * Lo nuevo de los canales que sigue esta cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
@@ -215,7 +216,9 @@ object Locales {
         } } }.awaitAll()
         // Sin internet ninguno contesta: es un error, no una lista vacía.
         if (porCanal.all { it.isFailure }) { porVer = van + porVer; throw porCanal.first().exceptionOrNull()!! }
-        Fila("", porCanal.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.sortedBy { if (it.live) -1L else haceCuanto(it.info) }, null)
+        val todos = porCanal.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.map { (if (it.live) -1L else haceCuanto(it.info)) to it }.sortedBy { it.first }
+        // Lo de hace más de medio año no es novedad: los canales abandonados no tapan a los que siguen.
+        Fila("", todos.filter { it.first < MEDIO_ANO }.ifEmpty { todos.take(5) }.map { it.second }, null)
     }
 
     /** «Para ti» sin cuenta: lo que YouTube sugiere junto a lo último que viste aquí. Cada vez mezcla otros. */
@@ -230,13 +233,19 @@ object Locales {
         if (mezcla.size < 6) null else Fila("", mezcla, null)
     }
 
-    /** «hace 3 días» → minutos. Lo que no se entiende va al final. */
+    private val HACE = Regex("""(\d+)\s*(segundos?|seconds?|seg|s|minutos?|minutes?|min|horas?|hours?|h|días?|dias?|days?|d|semanas?|weeks?|sem|w|mes(?:es)?|months?|mo|años?|years?|a|y)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+
+    /** «hace 3 días», «hace 5 h», «16y ago» → minutos. Lo que no se entiende va al final. */
     internal fun haceCuanto(info: String): Long {
-        val m = Regex("(\\d+)\\s*(segundo|minuto|hora|día|dia|semana|mes|año|second|minute|hour|day|week|month|year)", RegexOption.IGNORE_CASE).findAll(info).lastOrNull() ?: return Long.MAX_VALUE
+        // Solo lo que va junto a «hace»: las vistas también traen números y letras.
+        val t = info.split("·", "•", "\u2003", "\u2002").lastOrNull { it.contains("hace", true) || it.contains("ago", true) } ?: info
+        val m = HACE.findAll(if (t.contains("hace", true)) t.substring(t.lowercase().lastIndexOf("hace")) else t).lastOrNull() ?: return Long.MAX_VALUE
         val n = m.groupValues[1].toLongOrNull() ?: return Long.MAX_VALUE
-        return n * when (m.groupValues[2].lowercase()) {
-            "segundo", "second" -> 0L; "minuto", "minute" -> 1L; "hora", "hour" -> 60L; "día", "dia", "day" -> 1_440L
-            "semana", "week" -> 10_080L; "mes", "month" -> 43_200L; else -> 525_600L
+        val u = m.groupValues[2].lowercase()
+        return n * when {
+            u == "s" || u.startsWith("se") && !u.startsWith("sem") -> 0L
+            u.startsWith("min") -> 1L; u.startsWith("h") -> 60L; u.startsWith("d") -> 1_440L
+            u.startsWith("sem") || u.startsWith("w") -> 10_080L; u.startsWith("m") -> 43_200L; else -> 525_600L
         }
     }
 }
