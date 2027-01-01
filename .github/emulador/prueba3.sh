@@ -11,8 +11,10 @@ ve(){ echo "$(s dumpsys window | grep -m1 mCurrentFocus | grep -q $P && echo ADE
 adb install -r "$APK" | tail -1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 s am start -W -n $P/.MainActivity | grep TotalTime; sleep 12; cap inicio
 ver(){ s am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=$1" -p $P >/dev/null; sleep ${2:-9}; }
-ver $V 11; s input keyevent 19; sleep 1; s input keyevent 22 22 22 23; sleep 1.2; cap suscrito; s input keyevent 22 22; sleep 0.5; s input keyevent 21 23; sleep 6; cap comentarios; t ver > "$O/textos-comentarios.txt"; di "comentarios: $(wc -l < "$O/textos-comentarios.txt")"
-k 20 20 20; sleep 1; cap comentarios-baja; k 23; sleep 1; cap comentario-abierto; k 4 4 4; sleep 2
+busca(){ for i in $(seq 9); do s input keyevent 127; s input keyevent 19; sleep 1; t hay "$1" >/dev/null && return 0; sleep 3; done; di "no apareció: $1"; return 1; }
+ver $V 11; busca Suscribirme && { cap controles; t ver > "$O/textos-reproductor.txt"; di "me gusta como botón: $(grep -cE '  (Me gusta|Te gusta)$' "$O/textos-reproductor.txt"), línea: $(grep -E 'me gusta' "$O/textos-reproductor.txt" | head -1 | cut -c20-)"; t toca Suscribirme; sleep 2; cap suscrito; }
+busca Comentarios && { t toca Comentarios; sleep 7; cap comentarios; t ver > "$O/textos-comentarios.txt"; di "comentarios: $(wc -l < "$O/textos-comentarios.txt")"; k 20 20 20; sleep 1; cap comentarios-baja; k 23; sleep 1; cap comentario-abierto; }
+k 4 4 4; sleep 2
 ver M7lc1UVf-VE 6; k 4 4 4; sleep 2; s am force-stop $P; s am start -n $P/.MainActivity >/dev/null; sleep 12; cap inicio-aprende
 t toca Suscripciones; sleep 10; cap subs-local; t toca Tú; sleep 4; cap tu-local; t toca "Cambiar de cuenta"; sleep 2.5; cap cuentas; t ver > "$O/textos-cuentas.txt"
 t toca "Crear una cuenta sin usuario"; sleep 2; cap nombre; t toca Nombre; sleep 1; s input text Familia; sleep 1; k 4; sleep 1; cap nombre-escrito; t ver > "$O/textos-nombre.txt"; t toca Crear; sleep 8; cap cuenta-nueva; t ver > "$O/textos-nueva.txt"

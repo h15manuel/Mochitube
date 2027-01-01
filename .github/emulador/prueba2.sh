@@ -26,5 +26,5 @@ t toca "Conectar Mochy Music"; sleep 3; COD=$(t codigo); di "Mochy: $(timeout 40
 # recién prendida, sin abrir la app
 k 3; sleep 2; adb reboot; sleep 15; adb wait-for-device; for i in $(seq 40); do [ "$(s getprop sys.boot_completed)" = 1 ] && break; sleep 3; done; sleep 40
 di "recién prendida, proceso: $(s pidof $P) servicio: $(s dumpsys activity services $P | grep -c 'isForeground=true') escucha: $(s 'cat /proc/net/tcp /proc/net/tcp6' | grep -ciE ':BACD .* 0A ') ip: $(s ip -4 addr | grep -oE 'inet 10[0-9.]+' | tr '\n' ' ')"
-adb emu redir del tcp:47821; adb emu redir add tcp:47821:47821; di "recién prendida: $(L=1 m estado) | $(ve)"; di "video recién prendida: $(m abrir $V) | $(ve)"; cap tras-reiniciar; di "$(s dumpsys meminfo $P | grep -m1 TOTAL)"
+export DENTRO=$(s ip -4 addr show wlan0 | grep -oE 'inet [0-9.]+' | cut -c6-); [ -n "$DENTRO" ] || export DENTRO=10.0.2.16; di "recién prendida: $(L=1 m estado) | $(ve)"; di "video recién prendida: $(m abrir $V) | $(ve)"; cap tras-reiniciar; di "$(s dumpsys meminfo $P | grep -m1 TOTAL)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -600 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"

@@ -4,9 +4,18 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization as S
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 F='tubo.json'; e=json.load(open(F)) if os.path.exists(F) else {'id':secrets.token_hex(8)}
+class Dentro:
+    """Conecta desde la propia tele (con su nc), sin el túnel del emulador, que se pierde al reiniciar."""
+    def __init__(s,ip,p): import subprocess; s.p=subprocess.Popen(['adb','shell','-T',f'nc {ip} {p}'],stdin=-1,stdout=-1,bufsize=0)
+    def settimeout(s,t): s.t=t
+    def recv(s,n):
+        import select
+        if not select.select([s.p.stdout],[],[],20)[0]: raise TimeoutError('nada')
+        return os.read(s.p.stdout.fileno(),n)
+    def sendall(s,b): s.p.stdin.write(b)
 class Con:
     def __init__(s,ip='127.0.0.1',p=47821):
-        s.s=socket.create_connection((ip,p),6); s.s.settimeout(70); s.d=hashlib.sha256(); s.n=[0,0]
+        s.s=Dentro(os.environ['DENTRO'],p) if os.environ.get('DENTRO') else socket.create_connection((ip,p),6); s.s.settimeout(70); s.d=hashlib.sha256(); s.n=[0,0]
     def leer(s,n):
         b=b''
         while len(b)<n:
