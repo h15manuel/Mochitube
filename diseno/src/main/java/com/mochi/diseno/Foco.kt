@@ -44,6 +44,14 @@ private fun avance(enfocado: Boolean): androidx.compose.runtime.State<Float> =
 @Composable
 fun colorFoco(c: Color): Color = if (!LocalEsTele.current) c else animateColorAsState(c, tween(LocalMotion.current.ms(Foco.MS), easing = Foco.Curva), label = "color del foco").value
 
+/** El fondo de algo ancho, que cambia con el foco. Se lee solo al dibujar: no rehace su contenido en cada cuadro. */
+@Composable
+fun Modifier.fondoFoco(c: Color): Modifier {
+    if (!LocalEsTele.current) return drawBehind { drawRect(c) }
+    val color = animateColorAsState(c, tween(LocalMotion.current.ms(Foco.MS), easing = Foco.Curva), label = "fondo del foco")
+    return drawBehind { drawRect(color.value) }
+}
+
 /**
  * Se agranda al tener el foco, por encima de lo de al lado y sin salirse de la pantalla. [parte]: cuánto de [Foco.CRECE] usa; sin decirlo, lo
  * ancho crece poco. [tarjeta]: crece más hacia abajo, para no tapar el título de su fila.
@@ -56,7 +64,8 @@ fun Modifier.creceFoco(source: InteractionSource, parte: Float? = null, tarjeta:
     var x by remember { mutableFloatStateOf(0f) }
     var pantalla by remember { mutableFloatStateOf(0f) }
     return zIndex(if (enfocado) 1f else 0f)
-        .onGloballyPositioned { if (enfocado) { x = it.positionInRoot().x; pantalla = it.findRootCoordinates().size.width.toFloat() } }
+        // Solo la enfocada mide dónde está: al engancharse lo hace de inmediato, y las demás no gastan nada al deslizar.
+        .then(if (enfocado) Modifier.onGloballyPositioned { x = it.positionInRoot().x; pantalla = it.findRootCoordinates().size.width.toFloat() } else Modifier)
         .graphicsLayer {
             if (p < 0.001f) return@graphicsLayer
             val g = parte ?: if (size.width > 340.dp.toPx()) 0.2f else 0.7f

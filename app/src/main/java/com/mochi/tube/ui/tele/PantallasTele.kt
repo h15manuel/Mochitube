@@ -1,7 +1,6 @@
 package com.mochi.tube.ui.tele
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.togetherWith
@@ -332,8 +331,11 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
                 AnimatedContent(cual, transitionSpec = entra, label = "texto de la portada") { i ->
                     val v = ideas.getOrNull(i) ?: return@AnimatedContent
                     Column {
-                        Text(v.title, style = MaterialTheme.typography.headlineMedium.copy(shadow = sombra), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        var unaLinea by remember { mutableStateOf(false) }
+                        Text(v.title, style = MaterialTheme.typography.headlineMedium.copy(shadow = sombra), maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { unaLinea = it.lineCount == 1 })
                         Text(linea(v), style = chica, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        // Un título corto ocupa lo mismo que uno largo: así los botones no saltan al pasar de idea.
+                        if (unaLinea) Text("", style = MaterialTheme.typography.headlineMedium)
                     }
                 }
                 // Los botones no se mueven: el foco se queda donde estaba.
@@ -349,12 +351,16 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
             }
         }
         if (ideas.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).semantics { contentDescription = "Idea ${cual + 1} de ${ideas.size}" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ideas.indices.forEach { i ->
-                val ancho by animateDpAsState(if (i == cual) 22.dp else 6.dp, tween(if (quieta) 0 else 380), label = "punto")
-                Box(Modifier.width(ancho).height(6.dp).clip(Forma.Completa).background(Pal.Text.copy(alpha = if (i == cual) 1f else 0.35f)))
-            }
+            ideas.indices.forEach { i -> Punto(i == cual, quieta) }
         }
     }
+}
+
+/** Aparte, para que su animación no rehaga toda la portada en cada cuadro. */
+@Composable
+private fun Punto(activo: Boolean, quieta: Boolean) {
+    val ancho by animateDpAsState(if (activo) 22.dp else 6.dp, tween(if (quieta) 0 else 380), label = "punto")
+    Box(Modifier.width(ancho).height(6.dp).clip(Forma.Completa).background(Pal.Text.copy(alpha = if (activo) 1f else 0.35f)))
 }
 
 /** Invitación a entrar con la cuenta: una tarjeta con su forma de color, no un aviso de error. */
