@@ -1,12 +1,24 @@
 package com.mochi.tube.ui.tele
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +60,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -206,12 +217,13 @@ private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, on
             .volverAlElegido(menu).quedaEnLaFila().padding(start = Margen, end = Margen, top = 16.dp, bottom = 22.dp),
     ) {
         Text("Mochi Tube", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, modifier = Modifier.align(Alignment.CenterStart))
-        Row(Modifier.align(Alignment.Center).clip(Forma.Tarjeta).background(capsula).border(1.dp, Pal.Linea, Forma.Tarjeta).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.Center).background(capsula, Forma.Tarjeta).border(1.dp, Pal.Linea, Forma.Tarjeta).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TabTele.entries.forEach { t ->
                 val elegida = t == actual
                 val source = remember { MutableInteractionSource() }
+                val encima by source.collectIsFocusedAsState()
                 Surface(
-                    onClick = { EstadoTele.irA(t) }, shape = Forma.Portada, color = if (elegida) abierta else Color.Transparent, contentColor = Pal.Text, interactionSource = source,
+                    onClick = { EstadoTele.irA(t) }, shape = Forma.Portada, color = if (encima) Pal.Text else if (elegida) abierta else Color.Transparent, contentColor = if (encima) Pal.Bg else Pal.Text, interactionSource = source,
                     modifier = Modifier.height(44.dp).then(if (elegida) Modifier.focusRequester(menu) else Modifier).elegirAlEnfocar(elegida) { EstadoTele.irA(t) }.focusRing(source, Forma.Portada).semantics { contentDescription = t.nombre },
                 ) {
                     Row(Modifier.then(if (quieta) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.spring(1f, 900f))).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +235,8 @@ private fun BarraTele(actual: TabTele, oscura: Boolean, menu: FocusRequester, on
         }
         VolverALaMusica(Modifier.align(Alignment.CenterEnd).padding(end = 60.dp))
         val source = remember { MutableInteractionSource() }
-        Surface(onClick = { EstadoTele.ultimaClave = null; EstadoTele.entrar(PaginaTele.Ajustes) }, shape = Forma.Completa, color = capsula, contentColor = Pal.Text, interactionSource = source,
+        val encima by source.collectIsFocusedAsState()
+        Surface(onClick = { EstadoTele.ultimaClave = null; EstadoTele.entrar(PaginaTele.Ajustes) }, shape = Forma.Completa, color = if (encima) Pal.Text else capsula, contentColor = if (encima) Pal.Bg else Pal.Text, interactionSource = source,
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRing(source, Forma.Completa).semantics { contentDescription = "Ajustes" }) {
             Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Settings, contentDescription = null, modifier = Modifier.size(20.dp)) }
         }
@@ -274,41 +287,71 @@ private fun InicioTele() {
     }
 }
 
-/** La portada: una idea grande a la derecha, que se funde a negro, con el saludo y el título sobre la parte oscura. */
+/** Dónde empieza la imagen de la portada y cuánto tarda en verse entera, como parte del ancho de la pantalla. */
+private const val INICIO_IMAGEN = 0.22f
+private const val BORDE_IMAGEN = 0.38f
+
+/** La portada: una idea grande que se funde hacia el saludo y el título. Con ← → en las puntas se pasa a otra idea, que entra de lado. */
 @Composable
 private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
-    var cual by remember { mutableIntStateOf(0) }
-    val v = ideas.getOrNull(cual % ideas.size.coerceAtLeast(1))
+    var elegida by remember { mutableIntStateOf(0) }
+    val cual = elegida.coerceIn(0, (ideas.size - 1).coerceAtLeast(0))
     val cal = remember { java.util.Calendar.getInstance() }
     val nombre = Ajustes.apodo.ifBlank { (EstadoBiblio.cuenta?.nombre ?: if (Yt.local) com.mochi.tube.data.Locales.actual.nombre.takeIf { it != "Invitado" } else null)?.substringBefore(' ').orEmpty().replaceFirstChar { it.uppercase() } }
     val (hola, frase) = saludo(cal.get(java.util.Calendar.HOUR_OF_DAY), nombre)
     val fecha = remember { java.text.SimpleDateFormat("EEEE d 'de' MMMM", java.util.Locale("es", "CL")).format(cal.time).replaceFirstChar { it.uppercase() } }
+    val quieta = LocalMotion.current.reduce
+    val lejos = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.roundToPx() }
+    val entra: androidx.compose.animation.AnimatedContentTransitionScope<Int>.() -> androidx.compose.animation.ContentTransform = {
+        val lado = if (targetState > initialState) lejos else -lejos
+        val curva = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f); val ms = if (quieta) 0 else 380
+        ((slideInHorizontally(tween(ms, easing = curva)) { lado } + fadeIn(tween(ms, easing = curva))) togetherWith fadeOut(tween(if (quieta) 0 else 120))).using(null)
+    }
+    // Las de al lado se traen antes, para que entren ya con su imagen.
+    LaunchedEffect(cual, ideas) { for (i in listOf(cual + 1, cual - 1)) ideas.getOrNull(i)?.thumb?.let { com.mochi.tube.data.Imagenes.cargar(it, 640) } }
     Box(Modifier.fillMaxWidth().height(392.dp)) {
-        if (v != null) Miniatura(v, Modifier.align(Alignment.TopEnd).height(372.dp).aspectRatio(16f / 9f)
+        if (ideas.isNotEmpty()) AnimatedContent(cual, Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - INICIO_IMAGEN).height(372.dp)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }
             .drawWithContent {
-                // Muchas imágenes traen su propia franja negra arriba y abajo: un poco más grande, queda fuera.
-                scale(1.06f) { this@drawWithContent.drawContent() }
-                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.06f), 0.62f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
+                drawContent()
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, BORDE_IMAGEN / (1f - INICIO_IMAGEN) to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-            }, grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) }
+            }, entra, label = "imagen de la portada") { i -> ideas.getOrNull(i)?.let { v -> Miniatura(v, Modifier.fillMaxSize(), grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) } } }
         Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 450.dp)) {
-            Text(fecha, color = Pal.MutedImagen, fontSize = Letra.Detalle)
-            Text(hola, style = MaterialTheme.typography.headlineSmall)
-            Text(frase, color = Pal.MutedImagen, fontSize = Letra.Detalle)
+            // La imagen llega hasta detrás del texto: una sombra suave lo mantiene legible sobre una clara.
+            val sombra = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 14f)
+            val chica = com.mochi.diseno.letra(color = Pal.MutedImagen, fontSize = Letra.Detalle).copy(shadow = sombra)
+            Text(fecha, style = chica)
+            Text(hola, style = MaterialTheme.typography.headlineSmall.copy(shadow = sombra))
+            Text(frase, style = chica)
             androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp))
-            if (v == null) {
+            if (ideas.isEmpty()) {
                 if (cargando) repeat(2) { i -> Box(Modifier.padding(bottom = 10.dp).width(if (i == 0) 380.dp else 240.dp).height(30.dp).clip(Forma.Completa).background(Pal.CardStrong)) }
                 else Text("Baja para elegir algo", style = MaterialTheme.typography.headlineMedium)
             } else {
-                Text(v.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(linea(v), color = Pal.MutedImagen, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                AnimatedContent(cual, transitionSpec = entra, label = "texto de la portada") { i ->
+                    val v = ideas.getOrNull(i) ?: return@AnimatedContent
+                    Column {
+                        Text(v.title, style = MaterialTheme.typography.headlineMedium.copy(shadow = sombra), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(linea(v), style = chica, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                // Los botones no se mueven: el foco se queda donde estaba.
+                fun Modifier.pasa(tecla: Key, paso: Int) = onPreviewKeyEvent { k ->
+                    if (k.key != tecla || ideas.size < 2) false
+                    else { if (k.type == KeyEventType.KeyDown && k.nativeKeyEvent.repeatCount == 0) elegida = (cual + paso).coerceIn(0, ideas.size - 1); true }
+                }
                 Row(Modifier.padding(top = 18.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val foco = remember { FocusRequester() }
-                    PrimaryButton("Ver ahora", AppIcons.Play, onClick = { EstadoTele.volver = foco; EstadoTele.ultimaClave = null; EstadoTele.abrir(v) }, modifier = Modifier.focusRequester(foco))
-                    if (ideas.size > 1) GhostButton("Otra idea", AppIcons.Refresh, onClick = { cual++ })
-                    GhostButton("Más", AppIcons.More, onClick = { EstadoTele.menu = v })
+                    PrimaryButton("Ver ahora", AppIcons.Play, onClick = { EstadoTele.volver = foco; EstadoTele.ultimaClave = null; EstadoTele.abrir(ideas[cual]) }, modifier = Modifier.focusRequester(foco).pasa(Key.DirectionLeft, -1))
+                    GhostButton("Más", AppIcons.More, onClick = { EstadoTele.menu = ideas[cual] }, modifier = Modifier.pasa(Key.DirectionRight, 1))
                 }
+            }
+        }
+        if (ideas.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).semantics { contentDescription = "Idea ${cual + 1} de ${ideas.size}" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ideas.indices.forEach { i ->
+                val ancho by animateDpAsState(if (i == cual) 22.dp else 6.dp, tween(if (quieta) 0 else 380), label = "punto")
+                Box(Modifier.width(ancho).height(6.dp).clip(Forma.Completa).background(Pal.Text.copy(alpha = if (i == cual) 1f else 0.35f)))
             }
         }
     }

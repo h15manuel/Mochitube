@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import com.mochi.diseno.EmptyNote
 import com.mochi.diseno.FocoSurface
 import com.mochi.diseno.Forma
+import com.mochi.diseno.focusRing
+import com.mochi.diseno.creceFoco
 import com.mochi.diseno.GhostButton
 import com.mochi.diseno.Letra
 import com.mochi.diseno.Pal
@@ -169,7 +171,7 @@ private fun Marca(v: Video, modifier: Modifier) {
 fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, tamano: Tamano = Tamano.NORMAL, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
     val source = remember { MutableInteractionSource() }
     val lista = v.kind == Video.Kind.PLAYLIST
-    Column(modifier.width(tamano.ancho).tarjeta(v, source, onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.width(tamano.ancho).creceFoco(source, 1f, tarjeta = true).tarjeta(v, source, onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = if (lista) 12.dp else 0.dp)) {
             if (lista) {
                 Box(Modifier.align(Alignment.TopCenter).offset(y = (-12).dp).fillMaxWidth(0.80f).aspectRatio(16f / 9f).clip(Forma.Portada).background(Pal.CardStrong))
@@ -192,7 +194,7 @@ fun TarjetaVideo(v: Video, modifier: Modifier = Modifier, tamano: Tamano = Taman
 @Composable
 fun CirculoCanal(v: Video, modifier: Modifier = Modifier) {
     val source = remember { MutableInteractionSource() }
-    Column(modifier.width(96.dp).tarjeta(v, source) { EstadoTele.abrir(v) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.width(96.dp).creceFoco(source, 1f).tarjeta(v, source) { EstadoTele.abrir(v) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RedImagen(v.thumb, Modifier.size(84.dp).anilloPortada(source, Forma.Completa).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
         Text(v.title, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
@@ -203,7 +205,7 @@ fun CirculoCanal(v: Video, modifier: Modifier = Modifier) {
 fun VideoDestacado(v: Video, rotulo: String, modifier: Modifier = Modifier, onClick: () -> Unit = { EstadoTele.abrir(v) }) {
     val source = remember { MutableInteractionSource() }
     val enfocado by source.collectIsFocusedAsState()
-    Row(modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(if (enfocado) Pal.CardStrong else Pal.Card).tarjeta(v, source, onClick).padding(16.dp),
+    Row(modifier.fillMaxWidth().padding(horizontal = Margen).creceFoco(source, 0.2f).clip(Forma.Tarjeta).background(com.mochi.diseno.colorFoco(if (enfocado) Pal.Alta else Pal.Card)).tarjeta(v, source, onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.width(340.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) { Miniatura(v, Modifier.fillMaxSize(), grande = true); Marca(v, Modifier.align(Alignment.BottomEnd)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +221,7 @@ fun VideoDestacado(v: Video, rotulo: String, modifier: Modifier = Modifier, onCl
 fun VideoEnLista(v: Video, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val enfocado by source.collectIsFocusedAsState()
-    Row(modifier.clip(Forma.Tarjeta).background(if (enfocado) Pal.CardStrong else androidx.compose.ui.graphics.Color.Transparent).tarjeta(v, source, onClick).padding(10.dp),
+    Row(modifier.creceFoco(source, 0.2f).clip(Forma.Tarjeta).background(com.mochi.diseno.colorFoco(if (enfocado) Pal.Alta else androidx.compose.ui.graphics.Color.Transparent)).tarjeta(v, source, onClick).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(172.dp).aspectRatio(16f / 9f).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
             Miniatura(v, Modifier.fillMaxSize()); Marca(v, Modifier.align(Alignment.BottomEnd))
@@ -258,7 +260,7 @@ private fun TarjetaShortTele(v: Video, modifier: Modifier, onClick: () -> Unit) 
         kotlinx.coroutines.delay(500) // si vas de pasada, no se pide nada
         v.id?.let { com.mochi.tube.player.Reproductor.adelantar(it) }
     }
-    Box(modifier.width(148.dp).aspectRatio(9f / 16f).tarjeta(v, source, onClick).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+    Box(modifier.width(148.dp).aspectRatio(9f / 16f).creceFoco(source, 1f, tarjeta = true).tarjeta(v, source, onClick).anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
         RedImagen(v.thumb, Modifier.fillMaxSize(), anchoMax = 480, vacio = Pal.CardStrong)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Pal.Bg)))
         Text(v.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
@@ -322,9 +324,9 @@ fun BotonRedondo(icono: ImageVector, nombre: String, onClick: () -> Unit, modifi
     val source = remember { MutableInteractionSource() }
     val enfocado by source.collectIsFocusedAsState()
     androidx.compose.material3.Surface(
-        onClick = onClick, shape = Forma.Completa, interactionSource = source, modifier = modifier.semantics { contentDescription = nombre }.then(Modifier),
-        color = if (principal) Pal.Text else if (enfocado) Pal.Elegido else if (activo) Pal.Alta else Pal.SobreImagen, contentColor = if (principal) Pal.Bg else Pal.Text,
-        border = if (enfocado) androidx.compose.foundation.BorderStroke(3.dp, if (principal) Pal.Sakura else Pal.Text) else null,
+        onClick = onClick, shape = Forma.Completa, interactionSource = source, modifier = modifier.focusRing(source, Forma.Completa).semantics { contentDescription = nombre },
+        color = com.mochi.diseno.colorFoco(if (principal) (if (enfocado) Pal.Sakura else Pal.Text) else if (enfocado) Pal.Text else if (activo) Pal.Alta else Pal.SobreImagen),
+        contentColor = com.mochi.diseno.colorFoco(if (principal || enfocado) Pal.Bg else Pal.Text),
     ) {
         Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icono, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -335,7 +337,7 @@ fun BotonRedondo(icono: ImageVector, nombre: String, onClick: () -> Unit, modifi
 
 /** Botón Atrás redondo de las páginas, como en Mochi Play. */
 @Composable
-fun BotonAtras(onClick: () -> Unit) = FocoSurface(onClick, Modifier.size(48.dp).semantics { contentDescription = "Volver" }, shape = Forma.Completa, color = Pal.Alta) {
+fun BotonAtras(onClick: () -> Unit) = FocoSurface(onClick, Modifier.size(48.dp).semantics { contentDescription = "Volver" }, shape = Forma.Completa, color = Pal.Alta, invierte = true) {
     Box(contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.Back, contentDescription = null, modifier = Modifier.size(20.dp)) }
 }
 

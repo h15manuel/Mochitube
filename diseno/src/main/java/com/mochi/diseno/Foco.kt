@@ -1,0 +1,86 @@
+package com.mochi.diseno
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+
+/** Cómo se marca en la tele lo que tiene el control encima: se agranda y brilla. Aquí se cambian sus medidas. */
+object Foco {
+    /** Cuánto crece una portada. Los botones crecen 7 de cada 10 partes de esto, y lo ancho, 2. */
+    const val CRECE = 1.16f
+    const val MS = 400
+    val Brillo = Color(0xFF666666)
+    internal val Curva = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+}
+
+@Composable
+private fun avance(enfocado: Boolean): androidx.compose.runtime.State<Float> =
+    animateFloatAsState(if (enfocado) 1f else 0f, tween(LocalMotion.current.ms(Foco.MS), easing = Foco.Curva), label = "foco")
+
+/** Un color que cambia al ritmo del foco. */
+@Composable
+fun colorFoco(c: Color): Color = if (!LocalEsTele.current) c else animateColorAsState(c, tween(LocalMotion.current.ms(Foco.MS), easing = Foco.Curva), label = "color del foco").value
+
+/**
+ * Se agranda al tener el foco, por encima de lo de al lado y sin salirse de la pantalla. [parte]: cuánto de [Foco.CRECE] usa; sin decirlo, lo
+ * ancho crece poco. [tarjeta]: crece más hacia abajo, para no tapar el título de su fila.
+ */
+@Composable
+fun Modifier.creceFoco(source: InteractionSource, parte: Float? = null, tarjeta: Boolean = false): Modifier {
+    if (!LocalEsTele.current) return this
+    val enfocado by source.collectIsFocusedAsState()
+    val p by avance(enfocado)
+    var x by remember { mutableFloatStateOf(0f) }
+    var pantalla by remember { mutableFloatStateOf(0f) }
+    return zIndex(if (enfocado) 1f else 0f)
+        .onGloballyPositioned { if (enfocado) { x = it.positionInRoot().x; pantalla = it.findRootCoordinates().size.width.toFloat() } }
+        .graphicsLayer {
+            if (p < 0.001f) return@graphicsLayer
+            val g = parte ?: if (size.width > 340.dp.toPx()) 0.2f else 0.7f
+            val s = 1f + (Foco.CRECE - 1f) * g * p
+            scaleX = s; scaleY = s
+            val lado = size.width * (s - 1f) / 2f; val borde = 4.dp.toPx()
+            if (pantalla > 0f) translationX = (if (x - lado < borde) borde - (x - lado) else if (x + size.width + lado > pantalla - borde) pantalla - borde - (x + size.width + lado) else 0f).coerceIn(-lado, lado)
+            if (tarjeta) translationY = (size.height * (s - 1f) / 2f - 10.dp.toPx()).coerceAtLeast(0f)
+        }
+}
+
+/** La luz suave alrededor de [shape]. Son líneas cada vez más tenues: un desenfoque de verdad le cuesta mucho a una tele. */
+@Composable
+fun Modifier.brilloFoco(source: InteractionSource, shape: Shape): Modifier {
+    if (!LocalEsTele.current) return this
+    val enfocado by source.collectIsFocusedAsState()
+    val p by avance(enfocado)
+    return drawBehind {
+        if (p < 0.01f) return@drawBehind
+        val r = when (val o = shape.createOutline(size, layoutDirection, this)) { is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x; else -> 0f }
+        val paso = 2.dp.toPx(); val n = 15
+        for (i in 0 until n) {
+            val e = (i + 0.5f) * paso; val t = i / n.toFloat()
+            drawRoundRect(Foco.Brillo.copy(alpha = 0.55f * (1f - t) * (1f - t) * p), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius(r + e), Stroke(paso * 1.1f))
+        }
+    }
+}

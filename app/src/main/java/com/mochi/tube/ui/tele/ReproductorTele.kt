@@ -315,7 +315,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controles(
         val foco = remember { MutableInteractionSource() }
         val enfocada by foco.collectIsFocusedAsState()
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Margen).focusRing(foco, Forma.Completa).onPreviewKeyEvent { e ->
+            Modifier.fillMaxWidth().padding(horizontal = Margen).focusRing(foco, Forma.Completa).background(com.mochi.diseno.colorFoco(if (enfocada) Color.White.copy(alpha = 0.15f) else Color.Transparent), Forma.Completa).onPreviewKeyEvent { e ->
                 // Con el foco en la barra, ← → adelanta.
                 val lado = if (e.key == Key.DirectionLeft) -1 else if (e.key == Key.DirectionRight) 1 else 0
                 if (lado == 0) false else { if (e.type == KeyEventType.KeyDown) onAdelantar(lado * Ajustes.salto); true }
