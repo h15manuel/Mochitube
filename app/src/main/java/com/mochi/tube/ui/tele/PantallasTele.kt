@@ -405,6 +405,7 @@ private fun CanalTele(c: PaginaTele.Canal) {
 @Composable
 private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean, local: String? = null) {
     val scope = rememberCoroutineScope()
+    com.mochi.tube.ui.MenuSabeDeLista(local)
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
     val abrir = { v: Video -> if (deLista) Cola.poner(titulo, p.items.toList()); EstadoTele.abrir(v) }
     TinteDe(p.items.firstOrNull()?.thumb, Tonos.Agua)
@@ -572,7 +573,10 @@ private fun TuLocal() {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(p.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (p.con.isEmpty()) "Vive solo en esta tele, sin usuario de YouTube" else "La misma que en tu celular, sin usuario de YouTube", color = Pal.Muted, fontSize = Letra.Texto)
-                        GhostButton("Cambiar de cuenta", null, onClick = { com.mochi.tube.ui.Cuentas.abierta = true }, modifier = Modifier.padding(top = 6.dp))
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GhostButton("Cambiar de cuenta", null, onClick = { com.mochi.tube.ui.Cuentas.abierta = true })
+                            GhostButton("Crear una lista", AppIcons.Plus, onClick = { com.mochi.tube.ui.Guardar.crear = true })
+                        }
                     }
                 }
             }
@@ -631,7 +635,9 @@ internal fun MenuDelVideo() {
             add(Accion("Ver a continuación", AppIcons.Avanza) { cerrar(); Cola.agregarSiguiente(v); toast(ctx, "Va después del video actual") })
             add(Accion("Agregar a la cola", AppIcons.Plus) { cerrar(); Cola.agregarAlFinal(v); toast(ctx, "Agregado al final de la cola") })
             if (Yt.conCuenta() || Yt.local) {
-                add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) { cerrar(); scope.launch { toast(ctx, if (intentar { Yt.guardarLuego(v) }.isSuccess) "Guardado en Ver más tarde" else "No pude guardarlo. Prueba de nuevo") } })
+                val quitar = com.mochi.tube.ui.EstadoMenu.quitarDe(v)
+                quitar.forEach { l -> add(Accion("Quitar de «${l.nombre}»", if (l.id == com.mochi.tube.data.Locales.LUEGO) AppIcons.Reloj else com.mochi.tube.ui.AppIcons.Lista) { cerrar(); com.mochi.tube.ui.EstadoMenu.quitar(v, l); toast(ctx, "Quitado de «${l.nombre}»") }) }
+                if (quitar.none { it.id == com.mochi.tube.data.Locales.LUEGO }) add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) { cerrar(); scope.launch { toast(ctx, if (intentar { Yt.guardarLuego(v) }.isSuccess) "Guardado en Ver más tarde" else "No pude guardarlo. Prueba de nuevo") } })
                 add(Accion("Guardar en una lista…", com.mochi.tube.ui.AppIcons.Lista) { cerrar(); com.mochi.tube.ui.Guardar.video = v })
             }
         }

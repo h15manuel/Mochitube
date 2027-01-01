@@ -18,8 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Trae a una cuenta local una copia de lo que hay en una de YouTube. A la de YouTube no se le cambia nada. */
 object Importar {
     data class Pedido(val canales: Boolean = true, val listas: Boolean = true, val historial: Boolean = true) { val algo get() = canales || listas || historial }
-    /** [faltaron]: lo que YouTube no dejó leer. */
-    data class Traido(val canales: Int, val listas: Int, val vistos: Int, val faltaron: List<String>)
+    /** [faltaron]: lo que YouTube no dejó leer. [recortes]: lo que se trajo solo en parte, por ser mucho. */
+    data class Traido(val canales: Int, val listas: Int, val vistos: Int, val faltaron: List<String>, val recortes: List<String>)
 
     /** Lo que se está trayendo, o cómo terminó. Sigue aunque se cierre la hoja o, en la tele, aunque llegue un video del celular. */
     data class Marcha(val para: String, val texto: String, val lista: Boolean = false)
@@ -34,7 +34,8 @@ object Importar {
             val fin = intentar { kotlinx.coroutines.withTimeoutOrNull(6 * 60_000L) { traer(de, a, q) { marcha = Marcha(a.id, it) } } ?: error("tardó demasiado") }.fold({ r ->
                 fun n(c: Int, uno: String, varios: String) = "$c ${if (c == 1) uno else varios}"
                 listOfNotNull(if (q.canales) n(r.canales, "canal", "canales") else null, if (q.listas) n(r.listas, "lista", "listas") else null, if (q.historial) n(r.vistos, "video del historial", "videos del historial") else null).joinToString(", ", "Traje ", ".") +
-                    if (r.faltaron.isEmpty()) "" else " Quedaron fuera ${r.faltaron.joinToString(" y ")}: no tienen videos, ya no existen o YouTube no contestó. Si traes de nuevo, no se repite nada."
+                    (if (r.faltaron.isEmpty()) "" else " Quedaron fuera ${r.faltaron.joinToString(" y ")}: no tienen videos, ya no existen o YouTube no contestó. Si traes de nuevo, no se repite nada.") +
+                    (if (r.recortes.isEmpty()) "" else r.recortes.joinToString(" ", " "))
             }, { "No pude leer tu cuenta de YouTube. Revisa el internet y prueba de nuevo." })
             marcha = Marcha(a.id, fin, lista = true)
             despues()
@@ -44,18 +45,19 @@ object Importar {
 
     private const val POR_LISTA = 300
     private const val TOPE_LISTAS = 25
+    private const val DEL_HISTORIAL = 200
 
     private suspend fun traer(de: Yt.Youtube, a: Perfil, q: Pedido, avance: (String) -> Unit): Traido {
-        val faltaron = mutableListOf<String>()
+        val faltaron = mutableListOf<String>(); val recortes = mutableListOf<String>()
         var canales = emptyList<CanalLocal>(); var listas = emptyList<ListaLocal>(); var vistos = emptyList<VideoLocal>()
         Yt.conPrestada(de) {
             // Los canales al final: son cientos de preguntas seguidas, y después de eso YouTube deja de contestar lo demás por un rato.
-            if (q.historial) { avance("Leyendo tu historial…"); intentar { vistos = vistos() }.onFailure { faltaron += "el historial" } }
-            if (q.listas) { avance("Leyendo tus listas…"); intentar { listas = listas(avance) { sinLeer -> if (sinLeer > 0) faltaron += if (sinLeer == 1) "una lista" else "$sinLeer listas" } }.onFailure { faltaron += "las listas" } }
+            if (q.historial) { avance("Leyendo tu historial…"); intentar { vistos = vistos { recortes += "Del historial, los $DEL_HISTORIAL videos más nuevos." } }.onFailure { faltaron += "el historial" } }
+            if (q.listas) { avance("Leyendo tus listas…"); intentar { listas = listas(avance, { recortes += it }) { sinLeer -> if (sinLeer > 0) faltaron += if (sinLeer == 1) "una lista" else "$sinLeer listas" } }.onFailure { faltaron += "las listas" } }
             if (q.canales) { avance("Leyendo tus canales…"); intentar { canales = canales(avance) { n -> if (n > 0) faltaron += if (n == 1) "un canal" else "$n canales" } }.onFailure { faltaron += "los canales" } }
         }
         Locales.importar(a, vistos, canales, listas)
-        return Traido(canales.size, listas.size, vistos.size, faltaron)
+        return Traido(canales.size, listas.size, vistos.size, faltaron, recortes)
     }
 
     /**
@@ -111,30 +113,32 @@ object Importar {
     /** Los «Mix» los arma YouTube solo y cambian cada vez: no son listas de nadie. */
     private fun esMix(v: Video) = v.playlistId.orEmpty().removePrefix("VL").startsWith("RD") || v.badge.equals("Mix", true)
 
-    private suspend fun listas(avance: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {
-        var malas = 0
-        val l = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }.take(TOPE_LISTAS)
+    private suspend fun listas(avance: (String) -> Unit, recorte: (String) -> Unit, sinLeer: (Int) -> Unit): List<ListaLocal> {
+        var malas = 0; val largas = mutableListOf<String>()
+        val todas = insistir { Yt.crudoListas() }.items.filter { it.kind == Video.Kind.PLAYLIST && it.raw != null && !esMix(it) }
+        val l = todas.take(TOPE_LISTAS)
+        if (todas.size > l.size) recorte("De tus ${todas.size} listas, las primeras ${l.size}.")
         val ahora = System.currentTimeMillis()
         return l.mapIndexedNotNull { n, x ->
             avance("Listas: ${n + 1} de ${l.size}")
-            suspend fun leer() = intentar { Yt.abrirGrupo(x.raw!!)?.let { hasta(it, POR_LISTA) } }.getOrNull()
+            suspend fun leer() = intentar { Yt.abrirGrupo(x.raw!!)?.let { f -> var larga = false; hasta(f, POR_LISTA) { larga = true }.also { if (larga) largas += x.title } } }.getOrNull()
             val videos = leer() ?: run { delay(2_000); leer() } ?: run { malas++; return@mapIndexedNotNull null }
             val luego = x.playlistId.orEmpty().removePrefix("VL") == "WL"
             // El id sale del de YouTube: traer dos veces no deja la lista repetida.
             val id = if (luego) Locales.LUEGO else "local:yt-" + (x.playlistId ?: return@mapIndexedNotNull null).filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(58)
             val orden = if (luego) videos.reversed() else videos
             ListaLocal(id, if (luego) Biblioteca.NOMBRE_LUEGO else Biblioteca.nombreDeLista(x.title).ifEmpty { "Lista" }, ahora, false, orden.mapIndexed { i, v -> v.copy(ms = 0, cuando = ahora - orden.size + i) })
-        }.filter { it.todos.isNotEmpty() }.also { sinLeer(malas) }
+        }.filter { it.todos.isNotEmpty() }.also { sinLeer(malas); if (largas.size == 1) recorte("De «${largas[0]}», los primeros $POR_LISTA videos.") else if (largas.isNotEmpty()) recorte("De ${largas.size} listas muy largas, los primeros $POR_LISTA videos de cada una.") }
     }
 
-    private suspend fun vistos(): List<VideoLocal> {
+    private suspend fun vistos(recorte: () -> Unit): List<VideoLocal> {
         // Van detrás de lo que ya se vio aquí: YouTube no dice a qué hora fue cada uno.
         val desde = System.currentTimeMillis() - 24 * 3600_000L
-        return hasta(insistir { Yt.crudoHistorial() }, 200).mapIndexed { i, v -> v.copy(cuando = desde - i * 1000L) }
+        return hasta(insistir { Yt.crudoHistorial() }, DEL_HISTORIAL, recorte).mapIndexed { i, v -> v.copy(cuando = desde - i * 1000L) }
     }
 
-    /** Sigue pidiendo páginas hasta juntar [tope]. */
-    private suspend fun hasta(primera: Fila?, tope: Int): List<VideoLocal> {
+    /** Sigue pidiendo páginas hasta juntar [tope]. Si quedó algo sin traer, avisa con [recorte]. */
+    private suspend fun hasta(primera: Fila?, tope: Int, recorte: () -> Unit): List<VideoLocal> {
         val l = LinkedHashMap<String, VideoLocal>(); var f = primera
         while (f != null) {
             val antes = l.size
@@ -142,6 +146,7 @@ object Importar {
             if (l.size >= tope || l.size == antes || f.raw?.nextPageKey.isNullOrBlank()) break
             f = intentar { Yt.seguir(f!!) }.getOrNull()
         }
+        if (l.size > tope || (l.size == tope && !f?.raw?.nextPageKey.isNullOrBlank())) recorte()
         return l.values.take(tope)
     }
 }

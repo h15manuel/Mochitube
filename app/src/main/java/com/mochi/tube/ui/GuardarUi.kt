@@ -28,6 +28,8 @@ object Guardar {
     var video by mutableStateOf<Video?>(null)
     /** Una lista local de la que se pidieron las opciones. */
     var lista by mutableStateOf<String?>(null)
+    /** Crear una lista vacía, sin partir de un video. */
+    var crear by mutableStateOf(false)
 }
 
 @Composable
@@ -44,10 +46,13 @@ fun HojasDeListas(onSeFue: () -> Unit) {
             // Ver más tarde está siempre, aunque todavía no tenga nada.
             val b = Locales.biblioteca
             val l = (if (b.lista(Locales.LUEGO) == null) listOf(com.mochi.tube.data.ListaLocal(Locales.LUEGO, com.mochi.tube.data.Biblioteca.NOMBRE_LUEGO)) else emptyList()) + b.listas
-            HojaMenu("Guardar en…", l.map { x -> Accion(x.nombre, if (x.id == Locales.LUEGO) AppIcons.Reloj else AppIcons.Lista, elegida = x.tiene(id), detalle = x.videos.size.takeIf { it > 0 }?.toString()) {
+            // En el celular «Crear» va primero: con muchas listas quedaba fuera de la pantalla. En la tele el foco parte en la primera lista.
+            val crear = Accion("Crear una lista", com.mochi.diseno.AppIcons.Plus) { cerrar(); nueva = v }
+            val tele = com.mochi.tube.data.Aparato.esTele
+            HojaMenu("Guardar en…", (if (tele) emptyList() else listOf(crear)) + l.map { x -> Accion(x.nombre, if (x.id == Locales.LUEGO) AppIcons.Reloj else AppIcons.Lista, elegida = x.tiene(id), detalle = x.videos.size.takeIf { it > 0 }?.toString()) {
                 Locales.ponerEn(x.id, yo, !x.tiene(id))
                 if (!x.tiene(id) && Locales.biblioteca.lista(x.id)?.tiene(id) != true) toast(ctx, "«${x.nombre}» está llena")
-            } } + Accion("Crear una lista", com.mochi.diseno.AppIcons.Plus) { cerrar(); nueva = v }, ::cerrar)
+            } } + (if (tele) listOf(crear) else emptyList()), ::cerrar)
         } else {
             var l by remember(id) { mutableStateOf<List<Yt.ListaGuardar>?>(null) }; var fallo by remember(id) { mutableStateOf(false) }
             LaunchedEffect(id) { intentar { Yt.listasPara(id) }.onSuccess { l = it }.onFailure { fallo = true } }
@@ -65,6 +70,10 @@ fun HojasDeListas(onSeFue: () -> Unit) {
         val l = Locales.crearLista(n)
         if (l == null) toast(ctx, "Ya tienes demasiadas listas: borra una para crear otra") else { Locales.ponerEn(l, VideoLocal(v.id!!, v.title, v.author, v.durationMs), true); toast(ctx, "Guardado en «${n.trim()}»") }
     } }
+    if (Guardar.crear) HojaNombre("", "Una lista nueva", "Crear", 60, { Guardar.crear = false }) { n ->
+        Guardar.crear = false
+        toast(ctx, if (Locales.crearLista(n) == null) "Ya tienes demasiadas listas: borra una para crear otra" else "Creaste «${n.trim()}». Mantén ${if (com.mochi.tube.data.Aparato.esTele) "OK" else "apretado"} en un video para guardarlo ahí")
+    }
     Guardar.lista?.let { id ->
         HojaMenu(Locales.biblioteca.lista(id)?.nombre ?: "Lista", listOf(
             Accion("Cambiar el nombre", com.mochi.diseno.AppIcons.Settings) { Guardar.lista = null; cambiar = id },

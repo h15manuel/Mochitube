@@ -45,7 +45,16 @@ import kotlinx.coroutines.launch
 /** El video del menú de toque largo (null = cerrado). */
 object EstadoMenu {
     var video by mutableStateOf<Video?>(null)
+    /** La lista local que se está viendo: desde su menú se puede quitar el video. */
+    var lista by mutableStateOf<String?>(null)
+    /** Las listas locales de donde el menú ofrece quitar [v]: Ver más tarde y la que está abierta. */
+    fun quitarDe(v: Video): List<com.mochi.tube.data.ListaLocal> = if (!Yt.local || v.id == null) emptyList() else
+        listOfNotNull(com.mochi.tube.data.Locales.LUEGO, lista).distinct().mapNotNull { com.mochi.tube.data.Locales.biblioteca.lista(it) }.filter { it.tiene(v.id) }
+    fun quitar(v: Video, l: com.mochi.tube.data.ListaLocal) = com.mochi.tube.data.Locales.ponerEn(l.id, com.mochi.tube.data.VideoLocal(v.id!!, v.title, v.author, v.durationMs), false)
 }
+
+@Composable
+fun MenuSabeDeLista(local: String?) = androidx.compose.runtime.DisposableEffect(local) { if (local != null) EstadoMenu.lista = local; onDispose { if (local != null && EstadoMenu.lista == local) EstadoMenu.lista = null } }
 
 /**
  * Menú de un video (toque largo en una tarjeta, como en YouTube), con el estilo de Mochy: la miniatura y el título
@@ -83,7 +92,9 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
                 rem.agregar(v.id, v.title, v.author); cerrar(); toast(ctx, "Agregado a la cola de la tele")
             }
             if (rem.fase == com.mochi.tube.enlace.Remoto.Fase.REMOTO && v.id != null && !v.shorts) FilaMenuVideo(AppIcons.Play, "Ver en este celular") { cerrar(); rem.soltarEnPausa(); onOpen(v) }
-            FilaMenuVideo(AppIcons.Reloj, "Guardar en Ver más tarde") {
+            val quitar = EstadoMenu.quitarDe(v)
+            quitar.forEach { l -> FilaMenuVideo(if (l.id == com.mochi.tube.data.Locales.LUEGO) AppIcons.Reloj else AppIcons.Lista, "Quitar de «${l.nombre}»") { cerrar(); EstadoMenu.quitar(v, l); toast(ctx, "Quitado de «${l.nombre}»") } }
+            if (quitar.none { it.id == com.mochi.tube.data.Locales.LUEGO }) FilaMenuVideo(AppIcons.Reloj, "Guardar en Ver más tarde") {
                 cerrar()
                 scope.launch {
                     com.mochi.tube.data.intentar { Yt.guardarLuego(v) }
