@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.rotate
@@ -823,7 +824,9 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                 modifier = Modifier.padding(top = 18.dp, bottom = 20.dp),
             )
             // Tarjeta de identidad.
-            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E2E31)).clickable(onClickLabel = "Cambiar de cuenta") { Cuentas.abierta = true }) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E2E31))
+                // El lomo llega hasta abajo, mida lo que mida la tarjeta.
+                .drawBehind { val w = 34.dp.toPx(); drawRect(Color(0xFF242427), androidx.compose.ui.geometry.Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height)) }.clickable(onClickLabel = "Cambiar de cuenta") { Cuentas.abierta = true }) {
                 Row(Modifier.weight(1f).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
                         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 240)
@@ -840,7 +843,7 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                     }
                 }
                 // El lomo vertical «TARJETA».
-                Box(Modifier.width(34.dp).heightIn(min = 120.dp).fillMaxHeight().background(Color(0xFF242427)), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(34.dp).heightIn(min = 120.dp).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) {
                     Text("TARJETA", fontFamily = Mono, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f), maxLines = 1,
                         softWrap = false, modifier = Modifier.vertical())
                 }
