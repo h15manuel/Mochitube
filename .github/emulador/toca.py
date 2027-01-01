@@ -11,4 +11,6 @@ elif q=='codigo': print(next((re.sub(r'\D','',n) for n,b,f in L if re.fullmatch(
 else:
     c=sorted([(n.lower()!=t,b,n) for n,b,f in L if t in n.lower()],key=lambda z:z[0])
     if not c: print('no está:',t); sys.exit(1)
-    if q=='toca': a=c[0][1]; sh('input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)); print('toqué',c[0][2][:60])
+    # «ultimo»: un título y su botón dicen lo mismo; el botón va después.
+    if q=='ultimo': c=[z for z in c if z[0]==c[0][0]][-1:]
+    if q in('toca','ultimo'): a=c[0][1]; sh('input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)); print('toqué',c[0][2][:60])
