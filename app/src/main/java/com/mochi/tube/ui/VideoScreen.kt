@@ -321,7 +321,7 @@ fun CuerpoVideo(
                             Reproductor.calidadActual?.takeIf { it.isNotBlank() }?.let { Insignia(it); Spacer(Modifier.width(8.dp)) }
                             val subido by androidx.compose.runtime.produceState<String?>(null, a.videoId) { value = null; value = com.mochi.tube.data.Subido.de(a.videoId)?.let { com.mochi.tube.data.Subido.texto(it) } }
                             val linea = listOfNotNull(f?.views, subido ?: f?.date).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (linea.isNotBlank()) Text(linea, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (linea.isNotBlank()) Text(linea, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     // (Para bajar el video está el ⌄ de los controles y el gesto de tirar hacia abajo: no hace falta otro botón.)
