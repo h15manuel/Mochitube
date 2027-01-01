@@ -242,7 +242,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         olvide?.let { u ->
             val falta = Candado.faltaBorrar(u.llave)
             if (falta == null) HojaConfirmar("¿Olvidaste la clave?", "La clave no se puede recuperar. Puedes pedir que la cuenta se borre, y mañana a esta hora vuelves aquí a confirmarlo. Si antes alguien entra con la clave, el pedido se cancela.", "Pedir borrarla", { olvide = null }) { Candado.pedirBorrar(u.llave); olvide = null; toast(ctx, "Listo: mañana a esta hora podrás borrarla") }
-            else Hoja(onDismissRequest = { olvide = null }, compacta = true, title = { Text("Todavía no se puede borrar") }, text = { Text("Falta${cuantoFalta(falta)}. Si alguien entra con la clave, el pedido se cancela.", color = Pal.Muted) }, confirmButton = { BotonTexto(onClick = { olvide = null }) { Text("Entendido") } })
+            else Hoja(onDismissRequest = { olvide = null }, title = { Text("Todavía no se puede borrar") }, text = { Text("Falta${cuantoFalta(falta)}. Si alguien entra con la clave, el pedido se cancela.", color = Pal.Muted) }, confirmButton = { BotonTexto(onClick = { olvide = null }) { Text("Entendido") } })
         }
         borrar?.let { u ->
             fun hecho() { borrar = null; paso = Paso.Elegir }
