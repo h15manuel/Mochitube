@@ -718,7 +718,7 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
     var verListas by remember { mutableStateOf(false) }
     if (verListas) MochiTemaCelular { com.mochi.diseno.HojaMenu("Tus listas",
         (if (Yt.local) listOf(com.mochi.diseno.Accion("Crear una lista", com.mochi.diseno.AppIcons.Plus) { verListas = false; Guardar.crear = true }) else emptyList()) +
-            e.listas.distinctBy { it.playlistId ?: it.title }.map { l -> com.mochi.diseno.Accion(l.title, AppIcons.Lista, detalle = l.badge) { verListas = false; onOpen(l) } }) { verListas = false } }
+            e.listas.distinctBy { it.playlistId ?: it.title }.map { l -> com.mochi.diseno.Accion(l.title, AppIcons.Lista, detalle = l.badge?.replace(Regex("(?<=\\d),(?=\\d{3})"), ".")) { verListas = false; onOpen(l) } }) { verListas = false } }
     LazyColumn(
         Modifier.fillMaxSize(), state = estado,
         contentPadding = PaddingValues(start = lado, end = lado, bottom = 190.dp),
@@ -859,7 +859,6 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                         // La fecha es de cuando se instaló la app: no dice nada de una cuenta sin usuario.
                         if (local == null) Text("desde el $desde", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 2.dp))
                         Text("Cambiar de cuenta", color = Pal.Sakura, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                        if (local != null) Box(Modifier.padding(top = 10.dp)) { PrimaryButton("Entrar con YouTube", AppIcons.User, onVincular) }
                     }
                 }
                 // El lomo vertical «TARJETA».
@@ -868,6 +867,8 @@ private fun HojaPerfil(onVincular: () -> Unit) {
                         softWrap = false, modifier = Modifier.vertical())
                 }
             }
+            // Debajo y a todo el ancho: al lado de la foto el texto salía cortado.
+            if (local != null) PrimaryButton("Entrar con tu cuenta de YouTube", AppIcons.User, onVincular, Modifier.fillMaxWidth().padding(top = 12.dp))
         }
     }
 }
