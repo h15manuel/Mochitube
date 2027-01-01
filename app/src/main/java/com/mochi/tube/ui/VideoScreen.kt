@@ -319,7 +319,8 @@ fun CuerpoVideo(
                             letterSpacing = (-0.04).em, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Reproductor.calidadActual?.takeIf { it.isNotBlank() }?.let { Insignia(it); Spacer(Modifier.width(8.dp)) }
-                            val linea = listOfNotNull(f?.views, f?.date).filter { it.isNotBlank() }.joinToString(" · ")
+                            val subido by androidx.compose.runtime.produceState<String?>(null, a.videoId) { value = null; value = com.mochi.tube.data.Subido.de(a.videoId)?.let { com.mochi.tube.data.Subido.texto(it) } }
+                            val linea = listOfNotNull(f?.views, subido ?: f?.date).filter { it.isNotBlank() }.joinToString(" · ")
                             if (linea.isNotBlank()) Text(linea, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -331,7 +332,7 @@ fun CuerpoVideo(
                 CanalFila(f, a.author, onCanal = { id, n -> onCanal(id, n) }, onSuscribir = { si ->
                     val id = f?.channelId ?: return@CanalFila
                     scope.launch {
-                        runCatching { Yt.suscribir(id, si) }
+                        runCatching { Yt.suscribir(id, si, f.author, f.authorImage); if (Yt.local) EstadoSubs.limpiar() }
                             .onSuccess { datos.cambiarFicha(f.copy(subscribed = si)); toast(ctx, if (si) "Te suscribiste" else "Cancelaste la suscripción") }
                             .onFailure { toast(ctx, "No pude cambiar la suscripción. Prueba de nuevo.") }
                     }
@@ -546,7 +547,7 @@ private fun Acciones(videoId: String, f: Ficha?) {
     var estado by remember(videoId, f) { mutableStateOf(f?.likeStatus ?: 0) }
     var guardar by remember { mutableStateOf(false) }
     fun cambiar(nuevo: Int) {
-        if (!Yt.conCuenta()) { toast(ctx, "Vincula tu cuenta en Biblioteca para calificar videos"); return }
+        if (!Yt.conCuenta()) { toast(ctx, Cuentas.SIN_USUARIO); return }
         val antes = estado; estado = nuevo
         scope.launch {
             runCatching {
@@ -577,10 +578,16 @@ private fun Acciones(videoId: String, f: Ficha?) {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/$videoId")
             ctx.startActivity(Intent.createChooser(i, "Compartir video"))
         }, label = "Compartir")
-        GhostButton(null, com.mochi.diseno.AppIcons.Tv, { com.mochi.tube.ui.aparatos.VerEnTele.tocar() }, label = "Ver en la tele")
+        // Quien no ha conectado una tele no ve el botón: se conecta en Configuración › Dispositivos.
+        if (com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty()) GhostButton(null, com.mochi.diseno.AppIcons.Tv, { com.mochi.tube.ui.aparatos.VerEnTele.tocar() }, label = "Ver en la tele")
         GhostButton(if (compacta) null else "Guardar", AppIcons.Guardar, {
-            if (!Yt.conCuenta()) toast(ctx, "Vincula tu cuenta en Biblioteca para guardar videos") else guardar = true
-        }, label = "Guardar")
+            if (Yt.local) {
+                val si = !com.mochi.tube.data.Locales.guardado(videoId)
+                val a = Reproductor.actual
+                com.mochi.tube.data.Locales.guardar(com.mochi.tube.data.VideoLocal(videoId, f?.title ?: a?.title.orEmpty(), f?.author ?: a?.author.orEmpty(), Reproductor.player?.duration?.coerceAtLeast(0) ?: 0), si)
+                toast(ctx, if (si) "Guardado en «Ver más tarde»" else "Lo saqué de «Ver más tarde»")
+            } else guardar = true
+        }, selected = Yt.local && com.mochi.tube.data.Locales.guardado(videoId), label = "Guardar")
     }
     if (guardar) GuardarEnLista(videoId) { guardar = false }
 }
@@ -638,7 +645,7 @@ private fun CanalFila(f: Ficha?, autor: String, onCanal: (String, String) -> Uni
             if (ff.channelId == null) return
             if (ff.subscribed) GhostButton("Suscrito", null, { onSuscribir(false) }, m, selected = true)
             else PrimaryButton("Suscribirme", null, {
-                if (!Yt.conCuenta()) toast(ctx, "Vincula tu cuenta en Biblioteca para suscribirte") else onSuscribir(true)
+                onSuscribir(true)
             }, m)
         }
         // Con letra o pantalla grandes el botón se come el nombre del canal («ja…»): entonces va abajo, a lo ancho.
@@ -882,7 +889,7 @@ private fun TarjetaComentarios(videoId: String, clave: String) {
                 else -> Text("Todavía no hay comentarios.", color = Pal.Muted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
             }
             // «Agrega un comentario…»: abre la hoja con el teclado listo.
-            Text("Agrega un comentario…", color = Pal.Muted, fontSize = 13.sp,
+            if (Yt.conCuenta()) Text("Agrega un comentario…", color = Pal.Muted, fontSize = 13.sp,
                 modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF232326)).clickable { escribir = true; hoja = true }.padding(horizontal = 14.dp, vertical = 11.dp))
         }
@@ -933,11 +940,11 @@ internal fun HojaComentarios(videoId: String, clave: String, enfocar: Boolean = 
         Text("Comentarios", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         LazyColumn(state = estado, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 560.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(c.items, key = { it.id }) { k -> FilaComentario(k, onResponder = { respondiendo = it; runCatching { foco.requestFocus() } }) }
+            items(c.items, key = { it.id }) { k -> FilaComentario(k, onResponder = if (Yt.conCuenta()) ({ respondiendo = it; runCatching { foco.requestFocus() } }) else null) }
             when {
                 c.cargando -> item { Cargando() }
                 c.fallo -> item { GhostButton("No cargaron · Reintentar", AppIcons.Refresh, { scope.launch { if (c.items.isEmpty()) { c.empezado = false; c.primera(videoId, clave) } else c.mas() } }) }
-                c.items.isEmpty() -> item { Text("Todavía no hay comentarios. ¡Sé el primero!", color = Pal.Muted, fontSize = 13.sp) }
+                c.items.isEmpty() -> item { Text(if (Yt.conCuenta()) "Todavía no hay comentarios. ¡Sé el primero!" else "Todavía no hay comentarios.", color = Pal.Muted, fontSize = 13.sp) }
             }
         }
         BarraEscribir(
@@ -947,7 +954,7 @@ internal fun HojaComentarios(videoId: String, clave: String, enfocar: Boolean = 
             respondiendoA = respondiendo?.autor?.ifBlank { "un comentario" },
             onCancelarRespuesta = { respondiendo = null },
             foco = foco,
-            aviso = if (!Yt.conCuenta()) "Vincula tu cuenta (Tú › Vincular) para comentar" else null,
+            aviso = if (!Yt.conCuenta()) "Puedes leerlos todos. Para comentar, entra con tu cuenta de YouTube" else null,
         )
     }
 }
@@ -963,7 +970,7 @@ private fun FilaComentario(k: com.mochi.tube.data.Comentario, respuesta: Boolean
     fun pedir(clave: String) {
         cargando = true
         scope.launch {
-            val p = runCatching { Yt.comentarios(clave) }.getOrNull()
+            val p = intentar { Yt.comentarios(clave) }.getOrNull()
             if (p != null) { respuestas = respuestas.orEmpty() + p.items; siguiente = p.siguiente }
             cargando = false
         }

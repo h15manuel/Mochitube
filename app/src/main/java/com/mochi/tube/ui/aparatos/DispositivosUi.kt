@@ -91,6 +91,10 @@ fun DispositivosPagina() {
             }
         }
     }
+    if (tele && d.vinculados.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(Forma.Tarjeta).background(Pal.Card).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.mochi.diseno.ToggleRow("Recibir videos con la app cerrada", "Mandas un video y Mochi Tube se pone adelante, aunque estés en otra app", d.cerrada, onChange = d::cambiarCerrada)
+        if (d.cerrada) PermisoAdelante()
+    }
     // Solo para quien tiene el conector de IA en su celular: los demás ni lo ven.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     if (remember { com.mochi.tube.data.ProveedorIA.hayPuente(ctx) }) Box(Modifier.fillMaxWidth().padding(top = 12.dp).clip(Forma.Tarjeta).background(Pal.Card).padding(horizontal = 20.dp, vertical = 14.dp)) {
@@ -104,6 +108,23 @@ fun DispositivosPagina() {
         Accion("Quitar este aparato", AppIcons.Borrar, peligro = true) { tocado = null; quitar = v })) { tocado = null } }
     quitar?.let { v -> HojaConfirmar("¿Quitar «${v.nombre}»?", "Para volver a usarlo hay que conectarlo de nuevo.", "Quitar", { quitar = null }) { d.desvincular(v.id); quitar = null } }
     if (d.anadiendo) HojaConectar()
+}
+
+/** Android solo deja que la pantalla se abra sola con el permiso «Mostrar sobre otras apps». Si ya está, no se ve nada. */
+@Composable
+internal fun PermisoAdelante() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var puede by remember { mutableStateOf(com.mochi.tube.musica.Musica.puedeAbrirse()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { puede = com.mochi.tube.musica.Musica.puedeAbrirse(); onPauseOrDispose { } }
+    if (!puede) FocoSurface({
+        runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))) }
+            .onFailure { com.mochi.diseno.toast(ctx, "Esta tele no deja cambiarlo desde aquí") }
+    }, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Que la pantalla se abra sola", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
+            Text("Android pide un permiso: activa «Mostrar sobre otras apps». Sin él, hay que abrir Mochi Tube a mano", color = Pal.Muted, fontSize = Letra.Detalle)
+        }
+    }
 }
 
 /** Encontrar el otro aparato, comparar el número y listo. */
@@ -264,7 +285,7 @@ fun BarraRemota(modifier: Modifier = Modifier) {
     if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.a(t) } }) { VerEnTele.elegir = false }
     if (r.fase == Remoto.Fase.LOCAL) return
     val e = r.estado; val nombre = r.tele?.nombre.orEmpty()
-    val texto = when { r.encendiendo -> "Encendiendo $nombre…"; r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; else -> "En $nombre" }
+    val texto = when { r.encendiendo -> "Encendiendo $nombre…"; r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; !e.vista -> "$nombre está en otra cosa"; else -> "En $nombre" }
     FocoSurface({ abierta = true }, modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
         Column {
             Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

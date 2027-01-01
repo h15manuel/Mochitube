@@ -253,11 +253,15 @@ object Musica {
     /** Muestra la pantalla de música. Con la app cerrada, Android solo deja abrirla con el permiso «Mostrar sobre otras apps». */
     fun mostrar() {
         EstadoTele.viendo = false; EstadoTele.menu = null; EstadoTele.oyendo = true
-        // También con el protector de pantalla puesto: Android lo cuenta como «encendida», pero tapa la música.
-        @Suppress("DEPRECATION") runCatching {
-            app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "MochiTube:musica").acquire(10_000L)
-        }
-        if (!EnlaceMochy.aLaVista && puedeAbrirse()) runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_MUSICA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        // Dormida, la enciende la propia pantalla al abrirse (ver [MainActivity.encenderPantalla]): hay teles que no hacen caso de esto otro.
+        val dormida = !Aparato.pantallaEncendida(app)
+        despertar()
+        if ((!EnlaceMochy.aLaVista || dormida) && puedeAbrirse()) runCatching { app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_MUSICA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** También con el protector de pantalla puesto: Android lo cuenta como «encendida», pero tapa la música y los videos. */
+    @Suppress("DEPRECATION") internal fun despertar() {
+        runCatching { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "MochiTube:musica").acquire(10_000L) }
     }
 
     fun puedeAbrirse() = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(app)

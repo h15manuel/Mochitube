@@ -64,6 +64,40 @@ final class SabrCdnSelector {
         return true;
     }
 
+    /** Whether the URL's host is one of the signed URL's, not one a redirect sent a stream to */
+    public synchronized boolean isCandidate(@Nullable String url) {
+        return findCandidateIndex(url) >= 0;
+    }
+
+    /**
+     * Where a stream goes on from a host a redirect sent it to that stopped answering (as SmartTube 33.07 does). Before, the stream stayed
+     * there: #maybeAdvance knows only the signed URL's hosts, and the same host was asked again and again. The redirect's own other host
+     * first, when it's another network that hasn't failed; else the signed URL's.
+     *
+     * @return null when the failed host is the signed URL's or isn't a media server's
+     */
+    public synchronized @Nullable String leaveRedirectTarget(@Nullable String failedUrl) {
+        String failed = GoogleVideoHosts.getNetwork(failedUrl);
+
+        if (candidateUrls.isEmpty() || failed == null || findCandidateIndex(failedUrl) >= 0) {
+            return null;
+        }
+
+        GoogleVideoHosts.markNetworkFailed(failedUrl);
+        String fallbackUrl = GoogleVideoHosts.toFallbackUrl(failedUrl);
+        String fallback = GoogleVideoHosts.getNetwork(fallbackUrl);
+
+        if (fallback != null && !fallback.equals(failed) && !GoogleVideoHosts.isNetworkFailed(fallbackUrl)) {
+            return fallbackUrl;
+        }
+
+        if (failed.equals(GoogleVideoHosts.getNetwork(candidateUrls.get(selectedIndex))) && selectedIndex + 1 < candidateUrls.size()) {
+            selectedIndex++;
+        }
+
+        return candidateUrls.get(selectedIndex);
+    }
+
     private void skipFailedNetworks() {
         // Every host failed lately (e.g. the DASH requests' marks): the first one again
         if (forgetFailuresIfAllFailed()) {

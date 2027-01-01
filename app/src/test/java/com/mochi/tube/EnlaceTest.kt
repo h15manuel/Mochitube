@@ -40,7 +40,7 @@ class EnlaceTest {
 
     @Test fun mandanUnVideoYVuelveElEstado() {
         val o = Orden.Abrir(pedido, "dQw4w9WgXcQ", 61_000, false, true, listOf(EnCola("abcdefghijk", "Otro", "Canal")))
-        val e = EstadoRemoto(pedido, "dQw4w9WgXcQ", "Título", "Autor", 61_500, 212_000, sonando = true, listo = true, volumen = 40, sigue = "Otro")
+        val e = EstadoRemoto(pedido, "dQw4w9WgXcQ", "Título", "Autor", 61_500, 212_000, sonando = true, listo = true, volumen = 40, sigue = "Otro", vista = false)
         val (x, y) = entre({ s -> llamar(s).run { mandar(Mensajes.escribir(o)); Mensajes.estado(recibir()) } }, { s -> conocido(s).run { Mensajes.orden(recibir()).also { mandar(Mensajes.escribir(e)) } } })
         assertEquals(o, y.getOrThrow()); assertEquals(e, x.getOrThrow())
     }

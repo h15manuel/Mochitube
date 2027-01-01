@@ -35,7 +35,7 @@ internal object FuenteSabr {
             .setAudioNames { codigo, tipo -> Pistas.nombreIdioma(codigo) + Pistas.tipoAudio(tipo).first }
             .parse(Solo(info, formatos))
         // Un servidor que no contesta en 4 s se cambia por otro antes de que se acabe lo cargado (como SmartTube).
-        val video = SabrMediaSource.Factory(DefaultSabrChunkSource.Factory(http(4_000)), null)
+        val video = SabrMediaSource.Factory(DefaultSabrChunkSource.Factory(FuenteMedida.Fabrica(http(4_000))), null)
             .setLoadErrorHandlingPolicy(Errores).setMediaItem(item).createMediaSource(manifiesto)
         val subtitulos = info.subtitles.orEmpty().mapNotNull { subtitulo(it) }
         return if (subtitulos.isEmpty()) video else MergingMediaSource(video, *subtitulos.toTypedArray())

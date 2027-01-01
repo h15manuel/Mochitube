@@ -141,6 +141,26 @@ public final class GoogleVideoHosts {
         }
     }
 
+    /** The media network of this URL's host, null when it isn't a media server's */
+    public static @Nullable String getNetwork(@Nullable String url) {
+        return extractNetwork(getHost(url));
+    }
+
+    /**
+     * Where a redirect goes: not back onto a network that just failed, when the redirect's URL names another that hasn't and isn't the
+     * one that redirected (as SmartTube 33.07 does)
+     */
+    public static String avoidFailed(@Nullable String fromUrl, String toUrl) {
+        if (!isNetworkFailed(toUrl)) {
+            return toUrl;
+        }
+
+        String otherUrl = toFallbackUrl(toUrl);
+        String other = getNetwork(otherUrl);
+
+        return other == null || other.equals(getNetwork(fromUrl)) || isNetworkFailed(otherUrl) ? toUrl : otherUrl;
+    }
+
     public static boolean isNetworkFailed(@Nullable String url) {
         String network = extractNetwork(getHost(url));
 

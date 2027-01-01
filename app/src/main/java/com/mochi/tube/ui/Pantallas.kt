@@ -95,6 +95,7 @@ fun AvatarCuenta(onClick: () -> Unit, tam: Dp = 44.dp) {
         contentAlignment = Alignment.Center,
     ) {
         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 200)
+        else if (Yt.local && com.mochi.tube.data.Locales.perfiles.size > 1) Text(com.mochi.tube.data.Locales.actual.nombre.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
         else Icon(AppIcons.User, null, Modifier.size(tam * 0.45f), tint = Pal.Muted)
     }
 }
@@ -154,19 +155,27 @@ object EstadoInicio {
     suspend fun cargar(forzar: Boolean = false, conservar: Boolean = false) {
         if (cargando || (cargado && !forzar)) return
         cargando = true
+        val g = generacion
         try {
             cargadoSinCuenta = !Yt.conCuenta()
             // intentar (no runCatching): si cambias de pestaña a medio cargar, Inicio no queda vacío y «cargado».
             val f = intentar { Yt.inicio() }.getOrDefault(emptyList())
+            if (g != generacion) return // cambiaste de cuenta a medio cargar
             // Al refrescar sin internet se queda lo que ya había.
             if (f.isEmpty() && conservar && filas.isNotEmpty()) return
             // Sin cuenta, el Inicio de YouTube puede venir vacío: se muestran las tendencias.
-            filas = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            val l = f.ifEmpty { intentar { Yt.tendencias() }.getOrDefault(emptyList()) }
+            if (g != generacion) return
+            filas = l
             paginas.clear(); elegida = 0; usoFilas = false
             cargado = true
-        } finally { cargando = false }
+        } finally { if (g == generacion) cargando = false }
         cargarShorts(forzar)
     }
+
+    /** Sube al cambiar de cuenta: lo que se pidió con la anterior se bota al llegar. */
+    private var generacion = 0
+    fun vaciar() { generacion++; cargando = false; cargado = false; filas = emptyList(); paginas.clear(); elegida = 0; shorts = emptyList(); filaShorts = null; pidiendoShorts = false; finShorts = false }
 
     private var usoFilas = false
 
@@ -191,20 +200,24 @@ object EstadoInicio {
     suspend fun cargarShorts(forzar: Boolean = false) {
         if (pidiendoShorts || (filaShorts != null && !forzar)) return
         pidiendoShorts = true
+        val g = generacion
         try {
             val f = EstadoShorts.tanda(null)
+            if (g != generacion) return
             if (f != null || forzar) { filaShorts = f; shorts = nuevosShorts(emptyList(), f?.items.orEmpty(), Ajustes.shortsVistos); finShorts = f?.sigue == null }
-        } finally { pidiendoShorts = false }
+        } finally { if (g == generacion) pidiendoShorts = false }
     }
 
     suspend fun masShorts() {
         val f = filaShorts ?: return cargarShorts()
         if (pidiendoShorts || finShorts) return
         pidiendoShorts = true
+        val g = generacion
         try {
             val n = EstadoShorts.tanda(f.sigue)
+            if (g != generacion) return
             if (n != null) { filaShorts = n; shorts = shorts + nuevosShorts(shorts, n.items, Ajustes.shortsVistos); finShorts = n.sigue == null }
-        } finally { pidiendoShorts = false }
+        } finally { if (g == generacion) pidiendoShorts = false }
     }
 
     /** Los chips: las filas que arma YouTube para tu cuenta y, después, las secciones generales (como la app de YouTube). */
@@ -406,13 +419,24 @@ private fun CabeceraBrillo(miniaturas: List<String>, onCuenta: () -> Unit, modif
 
 object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
-    val pagina = Pagina { Yt.suscripciones() }
+    var pagina by mutableStateOf(Pagina { Yt.suscripciones() }); private set
+    /** Cambió la cuenta o lo que sigue una cuenta local. */
+    fun limpiar() { canales = emptyList(); pagina = Pagina { Yt.suscripciones() } }
     suspend fun cargarCanales() { if (canales.isEmpty()) canales = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty() }
 }
 
 @Composable
 fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
-    if (!Yt.conCuenta()) {
+    if (Yt.local && com.mochi.tube.data.Locales.biblioteca.canales.isEmpty()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+            Encabezado("Suscripciones") { AvatarCuenta({ Cuentas.abierta = true }) }
+            EmptyNote("Todavía no sigues ningún canal", "Abre un video y toca «Suscribirme»: sus videos nuevos aparecen aquí, sin necesidad de una cuenta de YouTube.") {
+                GhostButton("Entrar con YouTube", AppIcons.User, onCuenta)
+            }
+        }
+        return
+    }
+    if (!Yt.conCuenta() && !Yt.local) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
             Encabezado("Suscripciones")
             EmptyNote("Vincula tu cuenta de YouTube", "Así ves los videos nuevos de tus canales, tu historial y tus listas. Se hace con un código, como en la tele.") {
@@ -421,7 +445,7 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
         }
         return
     }
-    LaunchedEffect(Unit) { EstadoSubs.cargarCanales() }
+    LaunchedEffect(EstadoSubs.pagina) { EstadoSubs.cargarCanales() }
     val estado = EstadoSubs.pagina.estado
     val conBarra by remember { derivedStateOf { estado.firstVisibleItemIndex > 0 } }
     Box(Modifier.fillMaxSize()) {
@@ -432,14 +456,14 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
             alRefrescar = { EstadoSubs.pagina.primera(true) },
             estilo = Ajustes.estiloInicio, arriba = 0.dp,
         ) {
-            item(key = "enc") { Box(Modifier.statusBarsPadding()) { Encabezado("Suscripciones") { AvatarCuenta(onCuenta) } } }
+            item(key = "enc") { Box(Modifier.statusBarsPadding()) { Encabezado("Suscripciones") { AvatarCuenta({ Cuentas.abierta = true }) } } }
             if (EstadoSubs.canales.isNotEmpty()) item(key = "canales") {
                 LazyRow(Modifier.sangrado(20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
                     items(EstadoSubs.canales.distinctBy { it.channelId ?: it.title }, key = { it.channelId ?: it.title }) { CanalRedondo(it, onOpen) }
                 }
             }
         }
-        BarraArriba("Suscripciones", conBarra, onCuenta)
+        BarraArriba("Suscripciones", conBarra, { Cuentas.abierta = true })
     }
 }
 
@@ -639,10 +663,15 @@ object EstadoBiblio {
     var fallo by mutableStateOf(false); private set
     /** La última carga fue sin cuenta: si la cuenta aparece después (arranque en frío), se recarga. */
     var sinCuenta = false
+    fun vaciar() { cuenta = null; historial = emptyList(); listas = emptyList() }
     suspend fun cargar(forzar: Boolean = false) {
         if (cargado && !forzar) return
         cargado = true; fallo = false
-        if (!Yt.conCuenta()) { cuenta = null; historial = emptyList(); listas = emptyList(); sinCuenta = true; return }
+        if (!Yt.conCuenta()) {
+            cuenta = null; sinCuenta = true
+            historial = if (Yt.local) Yt.historial()?.items.orEmpty() else emptyList(); listas = if (Yt.local) Yt.listas()?.items.orEmpty() else emptyList()
+            return
+        }
         sinCuenta = false
         try {
             cuenta = intentar { Yt.cuenta() }.getOrNull()
@@ -664,6 +693,8 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
     LaunchedEffect(Unit) { EstadoBiblio.cargar() }
     val conCuenta = Yt.conCuenta()
     LaunchedEffect(conCuenta) { if (conCuenta && EstadoBiblio.cargado && EstadoBiblio.sinCuenta) EstadoBiblio.cargar(true) }
+    // Lo de una cuenta local cambia aquí mismo mientras ves videos.
+    LaunchedEffect(com.mochi.tube.data.Locales.biblioteca, Yt.local) { if (Yt.local) EstadoBiblio.cargar(true) }
     val e = EstadoBiblio
     val estado = rememberLazyListState()
     val ctx = LocalContext.current
@@ -704,7 +735,7 @@ fun BibliotecaScreen(onOpen: (Video) -> Unit, onVincular: () -> Unit, onHistoria
                 }
             }
         }
-        if (e.cuenta != null) item(key = "contadores") {
+        if (e.cuenta != null || Yt.local) item(key = "contadores") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TarjetaContador("Historial", e.historial.size.toString(), e.historial.take(2).mapNotNull { it.thumb }, Modifier.weight(1f), onHistorial)
                 TarjetaContador("Tus listas", e.listas.size.toString(), e.listas.take(2).mapNotNull { it.thumb }, Modifier.weight(1f), null)
@@ -779,6 +810,7 @@ private fun NumeroGigante(n: String, unidad: String) {
 @Composable
 private fun HojaPerfil(onVincular: () -> Unit) {
     val c = EstadoBiblio.cuenta
+    val local = if (Yt.local) com.mochi.tube.data.Locales.actual else null
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp)).background(Color(0xFF1A1A1C)).grillaPuntos(),
     ) {
@@ -786,24 +818,25 @@ private fun HojaPerfil(onVincular: () -> Unit) {
         Column(Modifier.statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 28.dp)) {
             Icon(AppIcons.LogoLleno, "Mochi Tube", Modifier.size(44.dp), tint = Color.White)
             Text(
-                if (c != null) "¡Hola de nuevo, ${c.nombre.substringBefore(' ')}!" else "¡Hola! Te damos la bienvenida",
+                if (c != null) "¡Hola de nuevo, ${c.nombre.substringBefore(' ')}!" else if (local != null && local.nombre != "Invitado") "¡Hola, ${local.nombre}!" else "¡Hola! Te damos la bienvenida",
                 fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 18.dp, bottom = 20.dp),
             )
             // Tarjeta de identidad.
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E2E31))) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF2E2E31)).clickable(onClickLabel = "Cambiar de cuenta") { Cuentas.abierta = true }) {
                 Row(Modifier.weight(1f).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
                         if (c?.foto != null) RedImagen(c.foto, Modifier.fillMaxSize(), anchoMax = 240)
                         else Icon(AppIcons.User, null, Modifier.size(34.dp), tint = Pal.Muted)
                     }
                     Column(Modifier.padding(start = 16.dp)) {
-                        Text("CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-                        Text(c?.nombre ?: "Sin vincular", fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.04).em, maxLines = 1,
+                        Text(if (local != null) "SOLO EN ESTE CELULAR" else "CUENTA DE YOUTUBE", fontFamily = Mono, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                        Text(c?.nombre ?: local?.nombre ?: "Cargando…", fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.04).em, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         val desde = remember { java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date(Ajustes.desde)) }
                         Text("desde el $desde", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 2.dp))
-                        if (c == null) Box(Modifier.padding(top = 10.dp)) { PrimaryButton("Vincular", AppIcons.User, onVincular) }
+                        Text("Cambiar de cuenta", color = Pal.Sakura, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                        if (local != null) Box(Modifier.padding(top = 10.dp)) { PrimaryButton("Vincular", AppIcons.User, onVincular) }
                     }
                 }
                 // El lomo vertical «TARJETA».

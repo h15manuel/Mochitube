@@ -113,6 +113,7 @@ fun TeleApp() {
         if (conCuenta && EstadoInicio.cargadoSinCuenta) EstadoInicio.cargar(true)
         if (conCuenta && EstadoBiblio.sinCuenta) EstadoBiblio.cargar(true)
     }
+    LaunchedEffect(com.mochi.tube.data.Locales.biblioteca, Yt.local) { if (Yt.local) { e.olvidar("lista:" + com.mochi.tube.data.Locales.LUEGO); EstadoBiblio.cargar(true) } }
     val contenido = remember { FocusRequester() }
     var conFoco by remember { mutableStateOf(false) }
     var pedirMenu by remember { mutableStateOf(1) }
@@ -160,7 +161,7 @@ fun TeleApp() {
             }.focusRequester(contenido).focusGroup()) { guardados.SaveableStateProvider(pantalla) {
                 when (pagina) {
                     is PaginaTele.Canal -> CanalTele(pagina)
-                    is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { pagina.video.raw?.let { Yt.abrirGrupo(it) } } }, deLista = true)
+                    is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina) { e.pagina("lista:" + clave(pagina.video)) { Yt.abrirLista(pagina.video) } }, deLista = true)
                     is PaginaTele.Seccion -> ListaDeVideos(pagina.s.nombre, e.seccion(pagina.s).pagina, deLista = false)
                     PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
                     PaginaTele.Ajustes -> AjustesPortada()
@@ -179,6 +180,7 @@ fun TeleApp() {
         AvisoCorto(Modifier.align(Alignment.TopCenter))
     }
     MenuDelVideo()
+    com.mochi.tube.ui.HojaCuentas { EstadoTele.entrar(PaginaTele.Cuenta) }
 }
 
 /** El nombre a la izquierda, las secciones en una cápsula al centro y Ajustes a la derecha: la barra de Mochi Play. */
@@ -252,7 +254,7 @@ private fun InicioTele() {
             }
         }
         if (seguir.isNotEmpty()) item(key = "seguir") { FilaDe("Seguir viendo", seguir) }
-        if (EstadoInicio.cargado && !Yt.conCuenta()) item(key = "entra") { Invitacion("Que Inicio sea tuyo", "Entra con tu cuenta y aquí aparece lo que te gusta, tu historial y tus canales.") }
+        if (EstadoInicio.cargado && !Yt.conCuenta()) item(key = "entra") { Invitacion("Que Inicio sea tuyo", "Con tu cuenta de YouTube aparece lo que te gusta. Sin ella, Inicio aprende de lo que ves en esta tele.") }
         // Se turnan los dos tamaños, para que ninguna pantalla sea igual a la anterior.
         filas.forEachIndexed { i, f ->
             item(key = System.identityHashCode(f)) { FilaVideos(f, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
@@ -269,7 +271,7 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
     var cual by remember { mutableIntStateOf(0) }
     val v = ideas.getOrNull(cual % ideas.size.coerceAtLeast(1))
     val cal = remember { java.util.Calendar.getInstance() }
-    val nombre = Ajustes.apodo.ifBlank { EstadoBiblio.cuenta?.nombre?.substringBefore(' ').orEmpty().replaceFirstChar { it.uppercase() } }
+    val nombre = Ajustes.apodo.ifBlank { (EstadoBiblio.cuenta?.nombre ?: if (Yt.local) com.mochi.tube.data.Locales.actual.nombre.takeIf { it != "Invitado" } else null)?.substringBefore(' ').orEmpty().replaceFirstChar { it.uppercase() } }
     val (hola, frase) = saludo(cal.get(java.util.Calendar.HOUR_OF_DAY), nombre)
     val fecha = remember { java.text.SimpleDateFormat("EEEE d 'de' MMMM", java.util.Locale("es", "CL")).format(cal.time).replaceFirstChar { it.uppercase() } }
     Box(Modifier.fillMaxWidth().height(392.dp)) {
@@ -335,18 +337,18 @@ private fun tinteVivo(b: android.graphics.Bitmap, respaldo: Color): Color {
 
 @Composable
 private fun SubsTele(conCuenta: Boolean) {
-    if (!conCuenta) {
+    if (!conCuenta && (!Yt.local || com.mochi.tube.data.Locales.biblioteca.canales.isEmpty())) {
         ListaTele {
             item { TituloGrande("Suscripciones") }
-            item { Invitacion("Tus canales, todos juntos", "Entra con tu cuenta y aquí ves lo nuevo de cada uno y quién está en vivo.") }
+            item { Invitacion("Tus canales, todos juntos", "Abre un video y elige «Suscribirme»: lo nuevo de ese canal aparece aquí. O entra con tu cuenta y trae los que ya sigues.") }
             item { FilaVideos(EstadoTele.seccion(Yt.Seccion.EN_VIVO), Tamano.GRANDE) }
         }
         return
     }
     val p = EstadoSubs.pagina
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Red.vuelta) { p.primera(forzar = p.error) }
-    LaunchedEffect(Unit) { EstadoSubs.cargarCanales() }
+    LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
+    LaunchedEffect(p) { EstadoSubs.cargarCanales() }
     val vivos = p.items.filter { it.live }
     val nuevos = p.items.filter { !it.live && !it.upcoming && !it.shorts }
     TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb, Tonos.Violeta)
@@ -512,6 +514,9 @@ private fun Categorias() {
 
 @Composable
 private fun TuTele(conCuenta: Boolean) {
+    if (Yt.local) {
+        TuLocal(); return
+    }
     if (!conCuenta) {
         ListaTele {
             item { TituloGrande("Tú") }
@@ -545,6 +550,31 @@ private fun TuTele(conCuenta: Boolean) {
     }
 }
 
+/** «Tú» con una cuenta que vive solo en esta tele. */
+@Composable
+private fun TuLocal() {
+    val p = com.mochi.tube.data.Locales.actual
+    TinteDe(EstadoBiblio.historial.firstOrNull()?.thumb, Tonos.Agua)
+    ListaTele {
+        item(key = "cuenta") {
+            Box(Modifier.fillMaxWidth().padding(horizontal = Margen).clip(Forma.Tarjeta).background(Pal.Card)) {
+                Box(Modifier.matchParentSize()) { Box(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp).size(190.dp).clip(Formas.Galleta).background(EstadoTele.tinte)) }
+                Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Box(Modifier.size(88.dp).clip(Forma.Completa).background(Pal.CardStrong), contentAlignment = Alignment.Center) { Text(p.nombre.take(1).uppercase(), style = MaterialTheme.typography.headlineMedium) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(p.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Vive solo en esta tele, sin usuario de YouTube", color = Pal.Muted, fontSize = Letra.Texto)
+                        GhostButton("Cambiar de cuenta", null, onClick = { com.mochi.tube.ui.Cuentas.abierta = true }, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+        }
+        if (EstadoBiblio.historial.isEmpty() && EstadoBiblio.listas.isEmpty()) item(key = "nada") { EmptyNote("Aquí queda lo que veas", "Tu historial y lo que guardes para después aparecen en esta pantalla.", Modifier.padding(horizontal = Margen)) }
+        if (EstadoBiblio.historial.isNotEmpty()) item(key = "historial") { FilaDe("Lo que viste", EstadoBiblio.historial.take(60)) }
+        if (EstadoBiblio.listas.isNotEmpty()) item(key = "listas") { FilaDe("Tus listas", EstadoBiblio.listas, Tamano.GRANDE) }
+    }
+}
+
 /** Entrar con la cuenta de YouTube: un código que se escribe en el celular. La app nunca ve la contraseña. */
 @Composable
 private fun CuentaTele(onListo: () -> Unit) {
@@ -557,7 +587,7 @@ private fun CuentaTele(onListo: () -> Unit) {
         intentar {
             Yt.vincular().collect { c ->
                 if (c != null) { codigo = c; return@collect }
-                EstadoBiblio.cargar(true); EstadoInicio.cargar(true); EstadoSubs.pagina.primera(true)
+                com.mochi.tube.ui.Cuentas.recargar()
                 toast(ctx, "Listo, entraste con tu cuenta"); onListo()
             }
         }.onFailure { error = true }
@@ -591,9 +621,9 @@ internal fun MenuDelVideo() {
         if (v.kind == com.mochi.tube.data.Video.Kind.VIDEO && id != null) {
             add(Accion("Ver a continuación", AppIcons.Avanza) { cerrar(); Cola.agregarSiguiente(v); toast(ctx, "Va después del video actual") })
             add(Accion("Agregar a la cola", AppIcons.Plus) { cerrar(); Cola.agregarAlFinal(v); toast(ctx, "Agregado al final de la cola") })
-            if (Yt.conCuenta()) add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) {
+            if (Yt.conCuenta() || Yt.local) add(Accion("Guardar en Ver más tarde", AppIcons.Reloj) {
                 cerrar()
-                scope.launch { toast(ctx, if (intentar { Yt.guardarEn("WL", id, true) }.isSuccess) "Guardado en Ver más tarde" else "No pude guardarlo. Prueba de nuevo") }
+                scope.launch { toast(ctx, if (intentar { Yt.guardarLuego(v) }.isSuccess) "Guardado en Ver más tarde" else "No pude guardarlo. Prueba de nuevo") }
             })
         }
         val c = v.channelId

@@ -15,6 +15,7 @@ class TubeApp : Application() {
         Aparato.init(this)
         Ajustes.init(this)
         Imagenes.init(this)
+        com.mochi.tube.data.Locales.init(this)
         Yt.init(this)
         Reproductor.init(this)
         Sesion.init(this)

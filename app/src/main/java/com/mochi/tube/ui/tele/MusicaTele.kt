@@ -442,14 +442,8 @@ internal fun MochyEnLaTele() {
         if (e.celulares.isNotEmpty()) {
             ToggleRow("Dejar que la maneje", "Mandar canciones, pausar y cambiar el volumen", e.permitido, onChange = e::cambiarPermitido)
             if (e.permitido) ToggleRow("Escuchar con la app cerrada", "Mandas una canción y suena, aunque Mochi Tube no esté abierta", e.cerrada, onChange = e::cambiarCerrada)
-            if (e.permitido && e.cerrada && !Musica.puedeAbrirse()) FocoSurface({
-                runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }.onFailure { toast(ctx, "Esta tele no deja cambiarlo desde aquí. La música suena igual") }
-            }, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Pal.CardStrong) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("Que la pantalla se abra sola", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-                    Text("Android pide un permiso: activa «Mostrar sobre otras apps». Sin él, la música suena sin abrir la pantalla", color = Pal.Muted, fontSize = Letra.Detalle)
-                }
-            }
+            // Con un celular de Mochi Tube conectado, el permiso ya se ofrece arriba.
+            if (e.permitido && e.cerrada && com.mochi.tube.enlace.Dispositivos.vinculados.isEmpty()) com.mochi.tube.ui.aparatos.PermisoAdelante()
         }
     }
     if (vinculando) HojaVinculo { vinculando = false }

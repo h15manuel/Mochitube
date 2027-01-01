@@ -198,7 +198,8 @@ object Reproductor {
             if (d in -1..3 && d != 0) androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(0L, 4_000L) else null
         }
         val armador = androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(app, control)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000).build())
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(min * 1000, max * 1000, 1_500, 3_000)
+                .apply { if (com.mochi.tube.data.Aparato.esTele) setTargetBufferBytes(64 * 1024 * 1024) }.build()) // un 4K no se come la memoria de la tele
             .setTrackSelectorFactory { ctx -> DefaultTrackSelector(ctx) }
         val p = armador.buildExoPlayer(ExoPlayer.Builder(app)
             // Directos: control de velocidad propio (el de ExoPlayer no dejaba bajar de 13–17 s; ver ControlVivo).
@@ -299,7 +300,8 @@ object Reproductor {
     fun aplicarPreferencias(tambienSubtitulos: Boolean = true) {
         val p = player ?: return
         // Con datos móviles (red medida) vale el tope de datos, si se eligió uno.
-        val h = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
+        val pedida = if (Ajustes.calidadMovil >= 0 && redMedida()) Ajustes.calidadMovil else Ajustes.calidadMax
+        val h = if (topeImagen > 0 && (pedida == 0 || pedida > topeImagen)) topeImagen else pedida
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
             val tope = topeDeVideo(h, com.mochi.tube.data.Aparato.esTele, esShort)
             if (tope != null) setMaxVideoSize(tope.first, tope.second) else clearVideoSizeConstraints()
@@ -410,7 +412,7 @@ object Reproductor {
         if (musica) Sesion.alCerrar() else Sesion.alAbrir(videoId)
         // Calidad, audio o subtítulo elegidos a mano valen para ese video; el próximo vuelve a lo de Ajustes.
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().clearOverrides().build() }
-        olvidarSabr()
+        olvidarSabr(); rearmes = 0; imagen.olvidar()
         cargar(videoId, inicioPedido, nuevo = true)
     }
 
@@ -448,6 +450,8 @@ object Reproductor {
     private var recargasSabr = 0
     /** Medios segundos seguidos esperando datos, y sonando sin cortes. */
     private var esperaSabr = 0
+    /** Desde cuándo espera, por reloj: con la tele cargada, las vueltas de medio segundo duran más. */
+    private var esperaDesde = 0L
     private var sonadoSabr = 0
 
     private fun olvidarSabr() { sinSabr = null; renovado = null; bajadasSabr = 0; recargasSabr = 0; topeSabr = Int.MAX_VALUE }
@@ -470,13 +474,43 @@ object Reproductor {
         return true
     }
 
+    private val imagen = ImagenViva()
+    /** La calidad más alta que este aparato aguantó sin congelar la imagen (0 = todas). Vale hasta cerrar la app. */
+    private var topeImagen = 0
+    private var rearmes = 0
+
+    /** Cada medio segundo: si suena pero la imagen no avanza, se arma de nuevo el decodificador en el mismo punto, y en 4K o 2K baja a 1080p. */
+    private fun cuidarImagen(p: ExoPlayer) {
+        val c = p.videoDecoderCounters; val v = p.videoFormat
+        if (!p.isPlaying || cargando || musica || c == null || v == null || p.surfaceSize.width <= 0) { imagen.olvidar(); return }
+        c.ensureUpdated()
+        if (!imagen.congelada(android.os.SystemClock.elapsedRealtime(), c.renderedOutputBufferCount, p.currentPosition)) return
+        imagen.olvidar()
+        val id = actual?.videoId ?: return
+        if (++rearmes > 4) return
+        val lado = minOf(v.width, v.height)
+        android.util.Log.w("MochiTube", "Imagen congelada en ${lado}p a ${v.frameRate.toInt()} (${v.sampleMimeType}): se arma de nuevo")
+        if (lado > 1080) {
+            topeImagen = 1080
+            com.mochi.diseno.toast(app, "La imagen se pegó en ${if (lado >= 2160) "4K" else "2K"}. Sigo en 1080p")
+        }
+        val desde = if (p.isCurrentMediaItemLive) 0L else p.currentPosition
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+        aplicarPreferencias(tambienSubtitulos = false)
+        quiereSonar = true
+        p.stop() // suelta el decodificador colgado
+        cargar(id, desde)
+    }
+
     /** Cada medio segundo: si se queda esperando datos, baja la calidad; si ni así, cambia de camino. */
     private fun cuidarSabr(p: ExoPlayer) {
-        if (!conSabr || cargando || !p.playWhenReady) return
-        if (p.isPlaying) { esperaSabr = 0; sonadoSabr++; return }
-        if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) return // sin red no es culpa del formato: se espera a que vuelva
+        if (!conSabr || cargando || !p.playWhenReady) { esperaDesde = 0; return }
+        if (p.isPlaying) { esperaSabr = 0; esperaDesde = 0; sonadoSabr++; return }
+        if (p.playbackState != Player.STATE_BUFFERING || !hayRed()) { esperaDesde = 0; return } // sin red no es culpa del formato: se espera a que vuelva
         esperaSabr++
-        if (esperaSabr >= 30) { dejarSabr("15 s sin datos"); return }
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (esperaDesde == 0L) esperaDesde = t
+        if (t - esperaDesde >= 12_000) { esperaDesde = 0; dejarSabr("12 s sin datos"); return }
         val aMano = p.trackSelectionParameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }
         if ((esperaSabr == 8 || esperaSabr == 18) && bajadasSabr < 3 && !aMano) {
             val ahora = (p.videoFormat ?: elegido(p))?.bitrate?.takeIf { it > 0 } ?: return
@@ -548,7 +582,10 @@ object Reproductor {
                 info = otra
             }
             val usaSabr = info?.let { sirveSabr(videoId, it) } == true
-            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr) } }
+            // Un directo sin su lista de video: se pide aparte.
+            val hls = if (info?.isLive == true && !info.isUnplayable && !info.containsHlsUrl() && !info.containsDashUrl()) DirectoHls.pedir(videoId) else null
+            ensureActive()
+            val fuente = info?.let { runCatching { withContext(Dispatchers.IO) { fuenteDe(it, usaSabr, hls) } }
                 .onFailure { e -> android.util.Log.w("MochiTube", "No pude armar la fuente: ${Fallas.causa(e)}") }.getOrNull() }
             ensureActive()
             if (fuente == null && usaSabr) { sinSabr = videoId; Yt.probarOtroCliente(); cargar(videoId, inicioMs); return@launch }
@@ -575,7 +612,7 @@ object Reproductor {
             val vivo = info?.isLive == true
             // Miniaturas para la barra (getGroupSize prepara el tamaño que necesita getGroupUrl).
             storyboard = if (vivo) null else runCatching { info?.createStoryboard()?.also { it.groupSize } }.getOrNull()
-            conSabr = usaSabr; esperaSabr = 0; sonadoSabr = 0
+            conSabr = usaSabr; esperaSabr = 0; esperaDesde = 0; sonadoSabr = 0
             // Lo que tu internet aguanta, sin ser tímido: la primera medida suele quedarse corta. Si ya hubo que bajar, se queda abajo.
             if (bajadasSabr == 0) topeSabr = (androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate * 8 / 10)
                 .coerceIn(8_000_000L, Int.MAX_VALUE.toLong()).toInt()
@@ -639,12 +676,15 @@ object Reproductor {
         // Los directos van SIN caché: su lista de segmentos tiene siempre la misma dirección y se actualiza cada pocos
         // segundos; si la caché devolvía la copia vieja, el directo se cortaba al terminar lo que ya tenía.
         val ua = info.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: DefaultHeaders.APP_USER_AGENT
-        val http = DefaultHttpDataSource.Factory()
+        val directo = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
-        val c = cache?.takeIf { !info.isLive } ?: return http
+            // Un directo puede hacer esperar a propósito hasta que exista lo que sigue; un video, no.
+            .setConnectTimeoutMs(if (info.isLive) 15_000 else 4_000)
+            .setReadTimeoutMs(if (info.isLive) 20_000 else 8_000)
+        if (info.isLive) return directo
+        val http = FuenteConRespaldo.Fabrica(FuenteMedida.Fabrica(directo))
+        val c = cache ?: return http
         return CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(http)
             .setCacheKeyFactory(claveCache).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
@@ -819,7 +859,7 @@ object Reproductor {
     var cuadrosPerdidos by mutableStateOf(0); private set
 
     /** Arma la fuente como el reproductor de SmartTube (VideoLoaderController). */
-    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false): MediaSource? {
+    private fun fuenteDe(info: MediaItemFormatInfo, sabr: Boolean = false, hls: String? = null): MediaSource? {
         val datos = fuenteDatos(info)
         val a = actual
         val item = MediaItem.Builder()
@@ -845,6 +885,8 @@ object Reproductor {
                     .setSubtitleParserFactory(androidx.media3.exoplayer.source.SubtituloAparte.LECTORES)
                     .createMediaSource(manifest, item.setUri(Uri.EMPTY).build())
             }
+            hls != null -> HlsMediaSource.Factory(DefaultHttpDataSource.Factory().setUserAgent(DirectoHls.AGENTE).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000))
+                .createMediaSource(item.setUri(hls).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsHlsUrl() ->
                 HlsMediaSource.Factory(datos).createMediaSource(item.setUri(info.hlsManifestUrl).setLiveConfiguration(configVivo()).build())
             info.isLive && info.containsDashUrl() ->
@@ -865,7 +907,7 @@ object Reproductor {
             while (isActive) {
                 delay(500)
                 val p = player ?: continue
-                cuidarSabr(p)
+                cuidarSabr(p); cuidarImagen(p)
                 if (!p.isPlaying) continue
                 val pos = p.currentPosition
                 if (Ajustes.sponsorBlock) {
@@ -898,7 +940,9 @@ object Reproductor {
         // Los Shorts que pasas de largo no cuentan: YouTube los tomaría como que te interesan.
         if (p.repeatMode == Player.REPEAT_MODE_ONE && visto < 3_000) return
         val seg = visto / 1000f
-        scope.launch { runCatching { Yt.guardarPosicion(id, seg) } }
+        val a = actual?.takeIf { it.videoId == id && !esShort }
+        val local = a?.let { com.mochi.tube.data.VideoLocal(id, it.title, it.author, p.duration, visto) }
+        scope.launch { runCatching { Yt.guardarPosicion(id, seg, local) } }
     }
 
     /** Conecta con el servicio: así el aviso con controles aparece y sigue sonando fuera de la app. */
