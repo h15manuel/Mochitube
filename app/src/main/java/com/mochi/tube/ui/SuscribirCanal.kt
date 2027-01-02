@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.mochi.diseno.Pal
 import com.mochi.tube.data.Candado
 import com.mochi.tube.data.Ficha
+import com.mochi.tube.data.Locales
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
 import com.mochi.tube.data.intentar
@@ -32,29 +33,33 @@ import kotlinx.coroutines.launch
 
 /**
  * La suscripción a un canal desde su propia página. La página no dice si ya lo sigues: se lee de la ficha de uno de sus videos,
- * la misma que usa el botón del reproductor. Si no se sabe, no hay botón.
+ * la misma que usa el botón del reproductor. Si no se sabe, no hay botón. Una cuenta sin usuario lo sabe sola, sin preguntar.
  */
-class SuscripcionDeCanal(private val canal: String) {
-    var ficha by mutableStateOf<Ficha?>(null); private set
-    var ocupado by mutableStateOf(false); private set
+class SuscripcionDeCanal(private val canal: String, private val nombre: String) {
+    private var ficha by mutableStateOf<Ficha?>(null)
+    private var enYoutube by mutableStateOf<Boolean?>(null)
+    /** Null = no se sabe todavía. */
+    val suscrito: Boolean? get() = if (!sirve(canal)) null else if (Yt.local) Locales.sigue(canal) else enYoutube
+    val foto: String? get() = ficha?.authorImage ?: if (Yt.local) Locales.biblioteca.canales.firstOrNull { it.id == canal }?.foto else null
+    val seguidores: String? get() = ficha?.subscribers?.takeIf { it.isNotBlank() }
+    private var ocupado = false
 
     suspend fun cargar(videos: List<Video>) {
         if (ficha != null || !sirve(canal) || !Yt.conCuenta() && !Yt.local) return
         for (id in candidatos(videos)) {
             val f = intentar { Yt.ficha(id) }.getOrNull()
-            if (f?.channelId == canal) { ficha = f; return }
+            if (f?.channelId == canal) { ficha = f; enYoutube = f.subscribed; return }
         }
     }
 
     /** True si quedó hecho. */
     suspend fun cambiar(): Boolean {
-        val f = ficha ?: return false
+        val si = !(suscrito ?: return false)
         if (ocupado) return true
         ocupado = true
         try {
-            val si = !f.subscribed
-            val bien = intentar { Yt.suscribir(canal, si, f.author, f.authorImage) }.isSuccess
-            if (bien) { ficha = f.copy(subscribed = si); com.mochi.tube.player.Sesion.cambiarCanal(canal, si); if (Yt.local) EstadoSubs.limpiar() }
+            val bien = intentar { Yt.suscribir(canal, si, ficha?.author?.ifBlank { null } ?: nombre, foto) }.isSuccess
+            if (bien) { enYoutube = si; com.mochi.tube.player.Sesion.cambiarCanal(canal, si); if (Yt.local) EstadoSubs.limpiar() }
             return bien
         } finally { ocupado = false }
     }
@@ -69,8 +74,8 @@ class SuscripcionDeCanal(private val canal: String) {
 
 /** Una por canal y por cuenta: lo que sigue una no es lo que sigue la otra. */
 @Composable
-fun recordarSuscripcion(canal: String, videos: List<Video>?): SuscripcionDeCanal {
-    val s = remember(canal, Candado.llaveActiva, Yt.local) { SuscripcionDeCanal(canal) }
+fun recordarSuscripcion(canal: String, nombre: String, videos: List<Video>?): SuscripcionDeCanal {
+    val s = remember(canal, Candado.llaveActiva, Yt.local) { SuscripcionDeCanal(canal, nombre) }
     LaunchedEffect(s, videos != null) { if (videos != null) s.cargar(videos) }
     return s
 }
@@ -78,19 +83,19 @@ fun recordarSuscripcion(canal: String, videos: List<Video>?): SuscripcionDeCanal
 /** «Suscribirme» o «Suscrito», igual en el celular y en la tele. */
 @Composable
 fun BotonSuscribir(s: SuscripcionDeCanal, modifier: Modifier = Modifier) {
-    val f = s.ficha ?: return
+    val ya = s.suscrito ?: return
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val cambiar = { scope.launch { if (!s.cambiar()) toast(ctx, "No pude cambiar la suscripción. Prueba de nuevo.") }; Unit }
-    BotonAparato(if (f.subscribed) "Suscrito" else "Suscribirme", null, !f.subscribed, cambiar, modifier, elegido = f.subscribed)
+    BotonAparato(if (ya) "Suscrito" else "Suscribirme", null, !ya, cambiar, modifier, elegido = ya)
 }
 
 /** En el celular: la foto, cuántos lo siguen y el botón. */
 @Composable
 fun FilaSuscribir(s: SuscripcionDeCanal) {
-    val f = s.ficha ?: return
+    if (s.suscrito == null) return
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RedImagen(f.authorImage, Modifier.size(44.dp).clip(CircleShape), anchoMax = 200)
-        Text(f.subscribers?.takeIf { it.isNotBlank() }?.let(::suscriptores).orEmpty(), Modifier.weight(1f), color = Pal.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        RedImagen(s.foto, Modifier.size(44.dp).clip(CircleShape), anchoMax = 200)
+        Text(s.seguidores?.let(::suscriptores).orEmpty(), Modifier.weight(1f), color = Pal.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         BotonSuscribir(s)
     }
 }

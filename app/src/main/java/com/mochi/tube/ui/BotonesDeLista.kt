@@ -39,7 +39,7 @@ fun BotonesDeLista(titulo: String, p: Pagina, abrir: (Video) -> Unit, primero: M
     LaunchedEffect(p, p.listo) { if (p.listo && Partir.desde(lista()) == null) cortada = p.completar(Partir.TOPE) }
     if (l.isEmpty()) return
     val i = Partir.desde(l)
-    BotonAparato(if (i == null) "Ver desde el principio" else "Seguir", AppIcons.Play, true, {
+    BotonAparato(if (i == null) "Desde el principio" else "Seguir", AppIcons.Play, true, {
         if (i == null && cortada) toast(ctx, "Solo miré los primeros ${Partir.TOPE} videos")
         Cola.poner(titulo, l); abrir(l[i ?: 0])
     }, primero)

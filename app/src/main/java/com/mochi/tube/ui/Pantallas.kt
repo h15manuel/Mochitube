@@ -933,7 +933,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
         val busca = remember(channelId) { BuscarEnCanal(channelId) }
         BarraVolver(titulo, onBack, onBuscar = if (SuscripcionDeCanal.sirve(channelId) && !busca.abierta) busca::abrir else null)
         val f = filas
-        FilaSuscribir(recordarSuscripcion(channelId, f?.flatMap { it.items }))
+        FilaSuscribir(recordarSuscripcion(channelId, titulo, f?.flatMap { it.items }))
         if (busca.abierta) {
             val foco = remember { FocusRequester() }; val teclado = LocalSoftwareKeyboardController.current
             androidx.activity.compose.BackHandler { teclado?.hide(); busca.cerrar() }

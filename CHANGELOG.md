@@ -3,7 +3,8 @@
 ## 3.3.0 (in progress)
 - «Suscribirme» is also on the channel's own page, on the phone and on the TV.
 - Search inside a channel: the magnifier on its page shows only that channel's videos, on the phone and on the TV. Those searches aren't kept in «Recientes».
-- Lists have «Seguir», which picks up where you left off (or «Ver desde el principio»), and «Mezclar», which plays them in another order without changing the list. Long lists: the first 200 videos.
+- Lists found on a channel's page now open.
+- Lists have «Seguir», which picks up where you left off (or «Desde el principio»), and «Mezclar», which plays them in another order without changing the list. Long lists: the first 200 videos.
 
 ## 3.2.0 — 2027-01-02
 - Subtitles your way, on the phone and on the TV: three sizes, with or without a background, lower or higher, with a live sample in Settings. Each device keeps its own.
