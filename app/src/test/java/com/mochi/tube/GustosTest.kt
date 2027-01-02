@@ -89,6 +89,62 @@ class GustosTest {
         assertEquals("verlo de nuevo lo trae", 2, b.ver(v(1), 40).historial.size); assertEquals(b, b.sacarVisto("no-existe-x"))
     }
 
+    @Test fun elRespaldoDevuelveLoQuitadoDelHistorial() {
+        val a = Biblioteca().ver(v(1), 10).ver(v(2), 20); val b = a.sacarVisto(v(1).id, 30)
+        val x = b.sumarVistos(a.vistos)
+        assertEquals(setOf(v(1).id, v(2).id), x.historial.map { it.id }.toSet()); assertEquals("sin repetidos", 2, x.vistos.size)
+        assertEquals("el otro aparato no lo vuelve a quitar", 2, x.mezclar(b).historial.size)
+        assertEquals("lo que ya se ve no cambia", a, a.sumarVistos(listOf(v(1).copy(ms = 5, cuando = 99))))
+        assertEquals("lo quitado en el respaldo no quita nada", a, a.sumarVistos(b.vistos.filter { it.fuera }))
+    }
+
+    /** Lo que una versión anterior a los grupos lee y vuelve a mandar: los mismos campos de siempre, sin «gustos». */
+    private fun versionVieja(b: Biblioteca): Biblioteca {
+        val j = JSONObject(b.aJson().toString()); assertEquals("la versión vieja la acepta", 2, j.getInt("v"))
+        val x = JSONObject(); listOf("v", "vistos", "canales", "listas").forEach { x.put(it, j.get(it)) }
+        return Biblioteca.leer(x)
+    }
+
+    @Test fun conUnaVersionViejaNoSePierdeNada() {
+        val a = Biblioteca().ver(v(1), 10).ver(v(2), 20).sacarVisto(v(1).id, 30).seguir(CanalLocal(canal, "Canal", null), true, 40)
+            .let { it.copy(gustos = it.gustos.ocultar(video, "Un video", true).ponerGrupo(g1, 50)) }
+        val vieja = versionVieja(a)
+        assertTrue(vieja.gustos.ocultos.isEmpty() && vieja.gustos.grupos.isEmpty())
+        val vuelta = a.mezclar(vieja.ver(v(3), 60))
+        assertEquals("los grupos y lo oculto siguen", a.gustos, vuelta.gustos)
+        assertEquals("llega lo que vio la otra", listOf(v(3).id, v(2).id), vuelta.historial.map { it.id }); assertEquals(a.canales, vuelta.canales)
+        assertEquals("las huellas se igualan y dejan de mandarse cosas", vuelta.huella(), versionVieja(vuelta).huella())
+    }
+
+    @Test fun loQueSeBuscaEnUnCanalNoRompeElPedido() {
+        for (q in listOf("educación", "dice \"hola\"", "a\\b", "50% real")) assertEquals(q, JSONObject("{\"query\":\"${com.mochi.tube.data.Enlaces.sinRomper(q)}\"}").getString("query"))
+        assertEquals("sin saltos", "ab", com.mochi.tube.data.Enlaces.sinRomper(" a\nb ")); assertEquals(100, com.mochi.tube.data.Enlaces.sinRomper("x".repeat(300)).length)
+    }
+
+    @Test fun seguirUnaLista() {
+        val p = com.mochi.tube.data.Partir; val min = 60_000L
+        fun l(vararg visto: Int) = visto.mapIndexed { i, x -> v(i).aVideo().copy(durationMs = 10 * min, watched = x) }
+        assertEquals("el que quedó a medias", 2, p.desde(l(100, 0, 40, 0))); assertEquals("el que viene tras el último visto", 2, p.desde(l(100, 97, 0, 0)))
+        assertNull("sin empezar", p.desde(l(0, 0))); assertNull("todos vistos", p.desde(l(100, 100))); assertNull(p.desde(emptyList()))
+        val local = p.conAvance(listOf(v(1).aVideo(), v(2).aVideo()), listOf(v(2).copy(durMs = 10 * min, ms = 5 * min), v(1).copy(durMs = min, ms = min, fuera = true)))
+        assertEquals("el avance sale del historial; lo quitado no cuenta", listOf(0, 50), local.map { it.watched }); assertEquals(1, p.desde(local))
+    }
+
+    @Test fun mezclarNoPierdeNiRepite() {
+        val p = com.mochi.tube.data.Partir; val l = List(20) { v(it).aVideo() }
+        for (s in 0..30) { val m = p.mezclar(l, kotlin.random.Random(s)); assertEquals(l.map { it.id }.toSet(), m.map { it.id }.toSet()); assertEquals(20, m.size); assertNotEquals(l.first().id, m.first().id) }
+        assertEquals("ni directos, ni estrenos, ni Shorts", listOf(l[3].id), p.mezclar(listOf(l[0].copy(live = true), l[1].copy(upcoming = true), l[2].copy(shorts = true), l[3])).map { it.id })
+        assertEquals(p.TOPE, p.mezclar(List(300) { v(it).aVideo() }).size)
+    }
+
+    @Test fun laSuscripcionSeLeeDeLosVideosDelCanal() {
+        val s = com.mochi.tube.ui.SuscripcionDeCanal
+        assertTrue(s.sirve(canal)); assertFalse("una lista no se sigue", s.sirve("VLPL123"))
+        val l = List(5) { v(it).aVideo() }
+        assertEquals("hasta tres, sin repetir", l.take(3).map { it.id }, s.candidatos(listOf(l[0]) + l))
+        assertTrue(s.candidatos(listOf(l[0].copy(kind = com.mochi.tube.data.Video.Kind.PLAYLIST))).isEmpty())
+    }
+
     @Test fun conElHistorialLlenoLasHuellasSeIgualan() {
         val lleno = (1..Biblioteca.TOPE_VISTOS).fold(Biblioteca()) { b, i -> b.ver(v(i), 1_000L + i) }
         val b = lleno.sacarVisto(v(5).id, 9_000); assertEquals(Biblioteca.TOPE_VISTOS, b.vistos.size)
@@ -100,5 +156,12 @@ class GustosTest {
         assertEquals(l.map { it.id }, com.mochi.tube.data.Cola.leer(s, 1_000 + 7 * dia).map { it.id })
         assertTrue(com.mochi.tube.data.Cola.leer(s, 1_001 + 7 * dia).isEmpty()); assertTrue("reloj para atrás", com.mochi.tube.data.Cola.leer(s, 999).isEmpty())
         for (x in listOf(null, "", "{", "{\"c\":1000}", "{\"c\":1000,\"v\":[{\"id\":\"<x>\"}]}")) assertTrue("$x", com.mochi.tube.data.Cola.leer(x, 1_000).isEmpty())
+    }
+
+    @Test fun laListaDeUnaCuentaNoSigueEnOtra() {
+        val c = com.mochi.tube.data.Cola
+        c.poner("Lista de A", listOf(v(1).aVideo(), v(2).aVideo())); c.alAbrir(v(1).id); c.agregarAlFinal(v(3).aVideo())
+        c.soltarTodo(); c.alAbrir(v(1).id) // la otra cuenta abre el mismo video desde Inicio
+        assertTrue(c.videos.isEmpty()); assertTrue(c.agregados.isEmpty()); assertEquals("", c.nombre)
     }
 }

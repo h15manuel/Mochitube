@@ -182,6 +182,7 @@ object AppIcons {
     val Back = icon("back", "M15 5l-7 7 7 7")
     val Close = icon("close", "M6 6l12 12M18 6L6 18")
     val Play = icon("play", "M7 4v16l13-8z", filled = true)
+    val Mezclar = icon("mezclar", "M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22M18 2l4 4-4 4M2 6h1.9c1.5 0 2.9.9 3.6 2.2M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8M18 14l4 4-4 4")
     val Pause = icon("pause", "M7 4h3v16H7zM14 4h3v16h-3z", filled = true)
     val Like = icon("like", "M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 3 2l-1 5h5.5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.3 20H7")
     val NoMeGusta = icon("nomegusta", "M17 13V4h3v9zM17 13l-4 8a2 2 0 0 1-3-2l1-5H5.5a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 6.7 4H17")

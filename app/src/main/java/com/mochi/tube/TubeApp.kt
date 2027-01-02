@@ -16,7 +16,7 @@ class TubeApp : Application() {
         Ajustes.init(this)
         Imagenes.init(this)
         com.mochi.tube.data.Locales.init(this)
-        com.mochi.tube.data.Candado.init(this)
+        com.mochi.tube.data.Candado.init(this); Ajustes.repartirBusquedas()
         com.mochi.tube.data.MisGustos.init(this)
         com.mochi.tube.data.Cola.init(this)
         com.mochi.tube.enlace.Sincro.init()

@@ -149,6 +149,8 @@ object Locales {
         } else if (suya.isNotEmpty() && p.clave.isEmpty()) anotar(perfiles.map { if (it.id == id) it.copy(clave = suya, cuando = p.cuando + 1) else it })
         val b = de(p); val m = b.mezclar(otra)
         if (m.huella() != b.huella() || m.gustos.huella() != b.gustos.huella()) escribir(p, m)
+        // Lo quitaron en el otro aparato mientras suena aquí: el próximo guardado no lo devuelve.
+        if (p.id == actual.id && Yt.local) com.mochi.tube.player.Reproductor.actual?.videoId?.let { v -> if (m.vistos.any { it.id == v && it.fuera } && b.vistos.any { it.id == v && !it.fuera }) com.mochi.tube.player.Reproductor.noAnotar(v, true) }
     }
 
     // ---------- Lo que guarda la cuenta puesta ----------
@@ -174,13 +176,13 @@ object Locales {
     /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. Devuelve cuántas listas no cupieron. */
     fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>, gustos: Gustos = Gustos()): Int {
         val b = de(p)
-        val ya = b.vistos.mapTo(hashSetOf()) { it.id }; val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
+        val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
         var n = canales.filter { it.id !in sigo }.fold(b) { x, c -> x.seguir(c, true) }
         listas.forEach { l ->
             if (n.lista(l.id) == null && l.id != LUEGO) n = n.crearLista(l.id, l.nombre, Biblioteca.despues(n.todasListas.firstOrNull { it.id == l.id }?.cuando, System.currentTimeMillis()))
             l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
         }
-        n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya && !it.fuera }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
+        n = n.sumarVistos(vistos)
         gustos.ocultos.filter { o -> n.gustos.ocultos.none { it.id == o.id } }.forEach { o -> n = n.copy(gustos = n.gustos.ocultar(o.id, o.nombre, true)) }
         gustos.grupos.filter { g -> n.gustos.grupos.none { it.id == g.id } }.forEach { g -> n = n.copy(gustos = n.gustos.ponerGrupo(g)) }
         if (n != b) { escribir(p, n); alCambiar?.invoke(p) }
@@ -205,12 +207,17 @@ object Locales {
      * Lo nuevo de los canales que sigue la cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
      * [TANDA]: primero los que más se ven aquí, y al bajar los demás. Cada pantalla lleva su propia cuenta de por dónde va.
      */
-    class Novedades {
+    class Novedades(
+        /** Solo estos canales (un grupo), con la cuenta que sea; null = los que sigue la cuenta local. */
+        private val solo: List<CanalLocal>? = null,
+        /** Lo de un canal del que YouTube no dijo el id, por su nombre; null = no está entre los que se siguen. */
+        private val sinId: suspend (String) -> Fila? = { null },
+    ) {
         private var porVer: List<CanalLocal> = emptyList()
 
         suspend fun primera(): Fila {
             val vistos = biblioteca.historial.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
-            porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
+            porVer = (solo ?: biblioteca.canales).sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
             return mas() ?: Fila("", emptyList(), null)
         }
 
@@ -221,10 +228,11 @@ object Locales {
             val porCanal = coroutineScope {
                 val turno = Semaphore(8)
                 van.map { c -> async { turno.withPermit {
-                    val ya = ultimos[c.id]?.takeIf { ahora - it.cuando < 20 * 60_000L }
-                    if (ya != null) Result.success(ya.videos) else intentar { Yt.canal(c.id) }.map { f ->
+                    val llave = c.id.ifEmpty { "n:" + c.nombre.lowercase() }
+                    val ya = ultimos[llave]?.takeIf { ahora - it.cuando < 20 * 60_000L }
+                    if (ya != null) Result.success(ya.videos) else intentar { if (c.id.isNotEmpty()) Yt.canal(c.id) else listOfNotNull(sinId(c.nombre)) }.map { f ->
                         f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
-                            .also { ultimos[c.id] = Ultimos(ahora, it) }
+                            .also { if (c.id.isNotEmpty() || f.isNotEmpty()) ultimos[llave] = Ultimos(ahora, it) } // no haberlo encontrado no es «sin videos»
                     }
                 } } }.awaitAll()
             }

@@ -81,6 +81,7 @@ import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Fila
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -426,13 +427,30 @@ object EstadoSubs {
     /** El grupo que se está mirando; null = todos los canales. Si se borró (o cambió la cuenta), vuelve a todos. */
     val grupo get() = elegido?.let { id -> com.mochi.tube.data.MisGustos.actuales.grupos.firstOrNull { it.id == id } }
     fun verGrupo(id: String?) { elegido = id }
+
+    private val deGrupo = HashMap<String, Pagina>()
+    /** Lo que se muestra: todo, o lo nuevo de los canales del grupo, preguntado canal por canal (filtrar lo ya cargado dejaba afuera a los demás). */
+    val aLaVista: Pagina get() {
+        val g = grupo ?: return pagina
+        return deGrupo.getOrPut("${Yt.local} ${g.id} ${g.cuando}") {
+            val n = com.mochi.tube.data.Locales.Novedades(g.canales.map { com.mochi.tube.data.CanalLocal(it.id, it.nombre, null) }) { nombre ->
+                cargarCanales(); if (canales.isEmpty()) throw java.io.IOException("Sin la lista de canales") // sin ella no se sabe cuál es: se pide de nuevo
+                canales.firstOrNull { it.title.trim().equals(nombre, true) }?.raw?.let { Yt.abrirGrupo(it) }
+            }
+            Pagina(renovar = { n.mas() }) { n.primera() }
+        }
+    }
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0
-    fun limpiar() { generacion++; canales = emptyList(); pagina = nueva() }
+    fun limpiar() { generacion++; canales = emptyList(); pagina = nueva(); deGrupo.clear() }
+    private val cargando = kotlinx.coroutines.sync.Mutex()
     suspend fun cargarCanales() {
         if (canales.isNotEmpty()) return
-        val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
-        if (g == generacion) canales = l
+        cargando.withLock {
+            if (canales.isNotEmpty()) return
+            val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
+            if (g == generacion) canales = l
+        }
     }
 }
 
@@ -457,15 +475,16 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
         return
     }
     LaunchedEffect(EstadoSubs.pagina) { EstadoSubs.cargarCanales() }
-    val estado = EstadoSubs.pagina.estado
-    val conBarra by remember { derivedStateOf { estado.firstVisibleItemIndex > 0 } }
+    val vista = EstadoSubs.aLaVista
+    val estado = vista.estado
+    val conBarra by remember(vista) { derivedStateOf { estado.firstVisibleItemIndex > 0 } }
     Box(Modifier.fillMaxSize()) {
         FeedVertical(
-            EstadoSubs.pagina, onOpen,
-            vacio = { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece aquí.") },
+            vista, onOpen,
+            vacio = { EstadoSubs.grupo.let { g -> EmptyNote(if (g == null) "Todavía no hay videos nuevos" else "Nada nuevo en ${g.nombre}", if (g == null) "Cuando tus canales suban algo, aparece aquí." else "Cuando suban algo esos canales, aparece aquí.") } },
             modifier = Modifier.fillMaxSize(),
-            alRefrescar = { EstadoSubs.pagina.primera(true) },
-            estilo = Ajustes.estiloInicio, arriba = 0.dp, filtro = EstadoSubs.grupo?.let { g -> { v: Video -> g.tiene(v) } },
+            alRefrescar = { vista.primera(true) },
+            estilo = Ajustes.estiloInicio, arriba = 0.dp,
         ) {
             item(key = "enc") { Box(Modifier.statusBarsPadding()) { Encabezado("Suscripciones") { AvatarCuenta({ Cuentas.abierta = true }) } } }
             if (EstadoSubs.canales.isNotEmpty()) item(key = "canales") {
@@ -507,6 +526,31 @@ private val Categorias = listOf(
     Triple("Podcasts", Color(0xFF4E5E6E), AppIcons.Micro),
 )
 
+/** Campo de búsqueda en píldora (#141416), como en Mochy: el de Buscar y el de la página de un canal. [acciones]: lo que va después de «Borrar». */
+@Composable
+private fun CampoBusqueda(texto: String, onTexto: (String) -> Unit, ayuda: String, onBuscar: () -> Unit, foco: FocusRequester, modifier: Modifier = Modifier, acciones: @Composable () -> Unit = {}) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(Pal.Card).padding(start = 20.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (texto.isEmpty()) Text(ayuda, color = Pal.Placeholder, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Si el texto cambia desde afuera (una sugerencia, la voz), la marquita queda al final y no donde ibas escribiendo.
+            var campo by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
+            BasicTextField(
+                campo.takeIf { it.text == texto } ?: alFinal(texto), { campo = it; onTexto(it.text) }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onBuscar() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(foco),
+            )
+        }
+        if (texto.isNotEmpty()) RoundIconButton(AppIcons.Close, "Borrar", { onTexto(""); runCatching { foco.requestFocus() } }, Color.Transparent, 40.dp)
+        acciones()
+    }
+}
+
 @Composable
 fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
     val e = EstadoBuscar
@@ -530,27 +574,8 @@ fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
     LaunchedEffect(e.pedirFoco) { if (e.pedirFoco > 0) runCatching { foco.requestFocus(); teclado?.show() } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.padding(horizontal = 20.dp)) { Encabezado("Buscar") { AvatarCuenta(onCuenta) } }
-        // Campo de búsqueda en píldora de 48 dp (#141416), como en Mochy.
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
-                .background(Pal.Card).padding(start = 20.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                if (e.texto.isEmpty()) Text("Videos, canales, música…", color = Pal.Placeholder, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                // Si el texto cambia desde afuera (una sugerencia, la voz), la marquita queda al final y no donde ibas escribiendo.
-                var campo by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
-                BasicTextField(
-                    campo.takeIf { it.text == e.texto } ?: alFinal(e.texto), { campo = it; e.texto = it.text }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(Color.White),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { buscar(e.texto) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(foco),
-                )
-            }
-            if (e.texto.isNotEmpty()) RoundIconButton(AppIcons.Close, "Borrar", { e.texto = ""; runCatching { foco.requestFocus() } }, Color.Transparent, 40.dp)
-            else if (dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, Color.Transparent, 40.dp)
+        CampoBusqueda(e.texto, { e.texto = it }, "Videos, canales, música…", { buscar(e.texto) }, foco, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            if (e.texto.isEmpty() && dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, Color.Transparent, 40.dp)
             // Con una tele conectada, lo escrito se puede buscar allá.
             if (e.texto.isNotBlank() && com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty())
                 RoundIconButton(com.mochi.diseno.AppIcons.Tv, "Buscar en la tele", { teclado?.hide(); com.mochi.tube.ui.aparatos.BuscarEnTele.mandar(e.texto) }, Color.Transparent, 40.dp)
@@ -905,9 +930,23 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
     val paginas = remember(channelId) { HashMap<Int, Pagina>() }
     LaunchedEffect(channelId) { filas = runCatching { Yt.canal(channelId) }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BarraVolver(titulo, onBack)
+        val busca = remember(channelId) { BuscarEnCanal(channelId) }
+        BarraVolver(titulo, onBack, onBuscar = if (SuscripcionDeCanal.sirve(channelId) && !busca.abierta) busca::abrir else null)
         val f = filas
+        FilaSuscribir(recordarSuscripcion(channelId, f?.flatMap { it.items }))
+        if (busca.abierta) {
+            val foco = remember { FocusRequester() }; val teclado = LocalSoftwareKeyboardController.current
+            androidx.activity.compose.BackHandler { teclado?.hide(); busca.cerrar() }
+            LaunchedEffect(Unit) { if (busca.pagina == null) runCatching { foco.requestFocus(); teclado?.show() } }
+            CampoBusqueda(busca.texto, { busca.texto = it }, "Buscar en $titulo", { teclado?.hide(); busca.buscar() }, foco, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                if (busca.texto.isEmpty()) RoundIconButton(AppIcons.Close, "Cerrar la búsqueda", { teclado?.hide(); busca.cerrar() }, Color.Transparent, 40.dp)
+            }
+        }
+        val halladas = busca.pagina
         when {
+            halladas != null -> androidx.compose.runtime.key(halladas) {
+                FeedVertical(halladas, onOpen, vacio = { EmptyNote("No encontré nada con «${busca.buscado}»", "Prueba con otras palabras.") }, modifier = Modifier.weight(1f), estilo = Ajustes.estiloInicio)
+            }
             f == null -> Siluetas(Ajustes.estiloInicio, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Prueba de nuevo en un ratito.") }
             else -> {
@@ -916,6 +955,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
                 androidx.compose.runtime.key(elegida) {
                     // Una lista (ID «VL…», como llegan las listas de Buscar) sigue en orden con la reproducción automática.
                     val esLista = channelId.startsWith("VL")
+                    if (esLista) FilaBotonesDeLista(titulo, p, onOpen)
                     FeedVertical(p, { v -> if (esLista) com.mochi.tube.data.Cola.poner(titulo, p.items.toList()); onOpen(v) },
                         vacio = { EmptyNote("Nada por aquí", "Este canal no tiene videos en esta sección.") }, modifier = Modifier.weight(1f),
                         estilo = Ajustes.estiloInicio)
@@ -926,7 +966,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 }
 
 @Composable
-fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen aquí.", local: String? = null, onBack: () -> Unit) {
+fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen aquí.", local: String? = null, partir: Boolean = false, onBack: () -> Unit) {
     // Una lista de la cuenta local cambia aquí mismo.
     MenuSabeDeLista(local)
     val suya = local?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }
@@ -935,19 +975,27 @@ fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> U
     val pagina = remember(titulo, suya, sacados) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(suya?.nombre ?: titulo, onBack, if (local != null && local != com.mochi.tube.data.Locales.LUEGO) ({ Guardar.lista = local }) else null)
+        if (partir) FilaBotonesDeLista(suya?.nombre ?: titulo, pagina, onOpen)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).
         FeedVertical(pagina, { v -> com.mochi.tube.data.Cola.poner(titulo, pagina.items.toList()); onOpen(v) },
             vacio = { EmptyNote("Esta lista está vacía", vacio) }, modifier = Modifier.weight(1f), estilo = 1)
     }
 }
 
+/** «Seguir» y «Mezclar» bajo el título; con letra grande, el segundo baja. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FilaBotonesDeLista(titulo: String, p: Pagina, onOpen: (Video) -> Unit) = androidx.compose.foundation.layout.FlowRow(
+    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { BotonesDeLista(titulo, p, onOpen) }
+
 /** Botón atrás redondo de Mochy y el título grande al lado. */
 @Composable
-fun BarraVolver(titulo: String, onBack: () -> Unit, onMas: (() -> Unit)? = null) {
+fun BarraVolver(titulo: String, onBack: () -> Unit, onMas: (() -> Unit)? = null, onBuscar: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BotonAtras(onBack)
         Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 14.dp).weight(1f))
+        if (onBuscar != null) RoundIconButton(AppIcons.Search, "Buscar en este canal", onBuscar, Pal.CardStrong)
         if (onMas != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Pal.CardStrong).clickable(onClickLabel = "Opciones de la lista", onClick = onMas), contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.More, "Opciones", Modifier.size(20.dp)) }
     }
 }

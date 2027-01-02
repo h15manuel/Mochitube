@@ -60,6 +60,9 @@ object Enlaces {
         return (duracionMs * porcentaje / 100 - 5_000).coerceAtLeast(0)
     }
 
+    /** El motor pone el texto tal cual dentro de un JSON: unas comillas lo romperían. */
+    internal fun sinRomper(q: String) = q.filter { !it.isISOControl() }.trim().take(100).replace("\\", "\\\\").replace("\"", "\\\"")
+
     /** Un tramo tocable de una descripción: un tiempo («1:23» → ms) o un enlace. [desde]..[hasta] en el texto. */
     data class Tramo(val desde: Int, val hasta: Int, val ms: Long? = null, val url: String? = null)
 
@@ -182,9 +185,11 @@ object Cola {
         val l = (agregados + pendientes).distinctBy { it.id }
         p?.edit()?.apply { if (l.isEmpty()) remove(cuenta) else putString(cuenta, escribir(l)) }?.apply()
     }
+    /** Ni lo agregado ni la lista de la que venía el video: lo de una cuenta no sigue sonando en otra. */
+    internal fun soltarTodo() { agregados = emptyList(); videos = emptyList(); nombre = ""; recienPuesta = false }
     /** Cambió la cuenta puesta: la cola de una no pasa a la otra. */
-    fun alCambiarCuenta(llave: String) { if (llave == cuenta || p == null) return; cuenta = llave; agregados = emptyList(); cargar(); alCambiar?.invoke() }
-    fun olvidar(llave: String) { p?.edit()?.remove(llave)?.apply(); if (llave == cuenta) pendientes = emptyList() }
+    fun alCambiarCuenta(llave: String) { if (llave == cuenta || p == null) return; cuenta = llave; soltarTodo(); cargar(); alCambiar?.invoke() }
+    fun olvidar(llave: String) { p?.edit()?.remove(llave)?.apply(); if (llave == cuenta) { soltarTodo(); pendientes = emptyList() } }
     /** La retoma: devuelve el primero para abrirlo; los demás quedan agregados. */
     fun seguir(): Video? { val l = pendientes; pendientes = emptyList(); agregados = (agregados + l.drop(1)).distinctBy { it.id }; cambio(); return l.firstOrNull() }
     fun vaciarPendientes() { pendientes = emptyList(); cambio() }

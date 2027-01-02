@@ -166,6 +166,12 @@ object Yt {
 
     suspend fun buscar(q: String): List<Fila> = io { sm.contentService.getSearch(q).orEmpty().mapNotNull { it.toFila() } }
 
+    /** Busca solo entre los videos de un canal. Vacía = no hay; si YouTube no contestó, falla. */
+    suspend fun buscarEnCanal(canal: String, q: String): Fila = io {
+        val g = sm.contentService.getChannelSearch(canal, Enlaces.sinRomper(q)) ?: throw java.io.IOException("Sin respuesta")
+        g.toFila()?.let { f -> f.copy(items = f.items.filter { it.channelId == null || it.channelId == canal }) } ?: Fila("", emptyList(), null)
+    }
+
     /** Búsqueda filtrada por YouTube (tipo canal, lista, en vivo…; ver SearchOptions del motor). */
     suspend fun buscar(q: String, opciones: Int): List<Fila> =
         if (opciones == 0) buscar(q) else io {

@@ -90,6 +90,9 @@ object Sesion {
     /** Me gusta o suscripción cambiados: la ficha guardada también, para que al reabrir no vuelva lo viejo. */
     fun cambiarFicha(videoId: String, cambio: (Ficha) -> Ficha) { if (fichaDe == videoId) ficha = ficha?.let(cambio) }
 
+    /** Se siguió o se dejó un canal desde su página: el video abierto, si es suyo, también lo muestra. */
+    fun cambiarCanal(canal: String, si: Boolean) { if (ficha?.channelId == canal) ficha = ficha?.copy(subscribed = si) }
+
     // ---------- Avisos del reproductor ----------
 
     internal fun alAbrir(videoId: String) {

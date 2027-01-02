@@ -178,7 +178,7 @@ fun TeleApp() {
                     is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina, pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }) {
                         // Una lista local cambia mientras se mira: con otro contenido es otra página.
                         e.pagina("lista:" + clave(pagina.video) + (pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }?.let { ":" + it.hashCode() } ?: "")) { Yt.abrirLista(pagina.video) }
-                    }, deLista = true, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
+                    }, deLista = true, partir = pagina.video.kind == Video.Kind.PLAYLIST, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
                     is PaginaTele.Seccion -> ListaDeVideos(pagina.s.nombre, e.seccion(pagina.s).pagina, deLista = false)
                     PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
                     PaginaTele.Ajustes -> AjustesPortada()
@@ -432,14 +432,13 @@ private fun SubsTele(conCuenta: Boolean) {
         }
         return
     }
-    val p = EstadoSubs.pagina
+    val p = EstadoSubs.aLaVista
     val scope = rememberCoroutineScope()
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
     LaunchedEffect(p) { EstadoSubs.cargarCanales() }
     val grupo = EstadoSubs.grupo
-    val deGrupo = if (grupo == null) p.items.toList() else p.items.filter(grupo::tiene)
-    val vivos = deGrupo.filter { it.live }
-    val nuevos = deGrupo.filter { !it.live && !it.upcoming && !it.shorts }
+    val vivos = p.items.filter { it.live }
+    val nuevos = p.items.filter { !it.live && !it.upcoming && !it.shorts }
     TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb, Tonos.Violeta)
     ListaTele {
         item(key = "titulo") { TituloGrande("Suscripciones") }
@@ -452,7 +451,6 @@ private fun SubsTele(conCuenta: Boolean) {
             val ids = listOf<String?>(null) + grupos.map { it.id }
             FilaTelePura("grupo-", espacio = 8.dp) { m -> items(ids, key = { "grupo-${it.orEmpty()}" }) { id -> Pill(grupos.firstOrNull { it.id == id }?.nombre ?: "Todos", grupo?.id == id, onClick = { EstadoSubs.verGrupo(id) }, modifier = Modifier.enFila(m, "grupo-${id.orEmpty()}")) } }
         }
-        if (grupo != null && p.items.isNotEmpty() && deGrupo.isEmpty()) item(key = "vacio-grupo") { EmptyNote("Nada nuevo en ${grupo.nombre}", "Cuando suban algo esos canales, aparece aquí.", Modifier.padding(horizontal = Margen)) }
         when {
             p.items.isEmpty() && p.error -> item(key = "nota") { EmptyNote("No pude cargar tus canales", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) } }
             p.items.isEmpty() && !p.listo -> item(key = "carga") { FilaCargando("lo nuevo", Tamano.GRANDE) }
@@ -476,16 +474,48 @@ private fun CanalTele(c: PaginaTele.Canal) {
     val foto = EstadoSubs.canales.firstOrNull { it.channelId == c.id || it.title == c.nombre }?.thumb
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
     TinteDe(foto ?: primero?.thumb, Tonos.Azul)
+    val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, filas?.flatMap { it.pagina.items })
+    val busca = remember(c.id) { com.mochi.tube.ui.BuscarEnCanal(c.id) }
+    val lupa = remember { FocusRequester() }; val scope = rememberCoroutineScope()
+    val cerrar = { busca.cerrar(); scope.launch { delay(60); runCatching { lupa.requestFocus() } }; Unit }
+    androidx.activity.compose.BackHandler(busca.abierta) { cerrar() }
+    val halladas = busca.pagina
+    LaunchedEffect(halladas, Red.vuelta) { halladas?.let { p -> p.primera(forzar = p.error); p.items.firstOrNull()?.let { EstadoTele.recuperar = clave(it) } } }
     ListaTele(arriba = 28.dp) {
         item(key = "nombre") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 BotonAtras { EstadoTele.atras() }
                 if (foto != null || primero != null) RedImagen(foto ?: primero?.thumb, Modifier.size(84.dp).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
-                Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                com.mochi.tube.ui.BotonSuscribir(suscripcion)
+                if (com.mochi.tube.ui.SuscripcionDeCanal.sirve(c.id)) BotonRedondo(AppIcons.Search, "Buscar en este canal", { if (busca.abierta) cerrar() else busca.abrir() }, Modifier.focusRequester(lupa), activo = busca.abierta)
+            }
+        }
+        if (busca.abierta) item(key = "campo") {
+            val dictar = com.mochi.tube.ui.rememberDictado { busca.texto = it; busca.buscar() }
+            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CampoTele(busca.texto, "Buscar en ${c.nombre}", { busca.texto = it.replace('\n', ' ').take(100) }, Modifier.weight(1f), AppIcons.Search, ImeAction.Search) { busca.buscar() }
+                if (dictar != null) BotonRedondo(com.mochi.tube.ui.AppIcons.Micro, "Buscar por voz", dictar)
             }
         }
         val f = filas
-        if (f == null) item(key = "carga") { FilaCargando("los videos", Tamano.GRANDE) }
+        if (halladas != null) {
+            if (halladas.items.isEmpty()) item(key = "nada") {
+                when {
+                    halladas.error -> EmptyNote("No pude buscar en este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { halladas.primera(true) } }) }
+                    halladas.listo -> EmptyNote("No encontré nada con «${busca.buscado}»", "Prueba con otras palabras.", Modifier.padding(horizontal = Margen))
+                    else -> FilaCargando("los videos", Tamano.GRANDE)
+                }
+            }
+            val pares = halladas.items.chunked(2)
+            itemsIndexed(pares, key = { _, par -> "h" + clave(par.first()) }) { i, par ->
+                if (i >= pares.size - 2) LaunchedEffect(halladas.items.size) { halladas.mas() }
+                Row(Modifier.fillMaxWidth().padding(horizontal = Margen - 10.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    par.forEach { v -> VideoEnLista(v, Modifier.weight(1f)) { EstadoTele.abrir(v) } }
+                    if (par.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+        } else if (f == null) item(key = "carga") { FilaCargando("los videos", Tamano.GRANDE) }
         else if (f.isEmpty()) item(key = "nota") {
             EmptyNote("No pude cargar este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { intento++ }) }
         } else itemsIndexed(f, key = { _, x -> System.identityHashCode(x) }) { i, x -> FilaVideos(x, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }
@@ -493,7 +523,7 @@ private fun CanalTele(c: PaginaTele.Canal) {
 }
 
 @Composable
-private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean, local: String? = null) {
+private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean, local: String? = null, partir: Boolean = false) {
     val scope = rememberCoroutineScope()
     com.mochi.tube.ui.MenuSabeDeLista(local)
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
@@ -507,6 +537,12 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
                 if (local != null && local != com.mochi.tube.data.Locales.LUEGO) GhostButton("Opciones", AppIcons.More, onClick = { com.mochi.tube.ui.Guardar.lista = local })
             }
         }
+        if (partir && p.items.isNotEmpty()) item(key = "partir") {
+            // Al entrar, el foco va a «Seguir»; al volver de un video, donde estaba.
+            val foco = remember { FocusRequester() }; var puesto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(Unit) { if (!puesto) { puesto = true; delay(150); runCatching { foco.requestFocus() } } }
+            Row(Modifier.padding(horizontal = Margen), horizontalArrangement = Arrangement.spacedBy(12.dp)) { com.mochi.tube.ui.BotonesDeLista(titulo, p, { EstadoTele.abrir(it) }, Modifier.focusRequester(foco)) }
+        }
         if (p.items.isEmpty()) item(key = "nota") {
             when {
                 p.error -> EmptyNote("No pude cargar los videos", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) }
@@ -514,7 +550,7 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
                 else -> FilaCargando(titulo, Tamano.GRANDE)
             }
         }
-        p.items.firstOrNull()?.let { v -> item(key = "primero") { VideoDestacado(v, if (deLista) "Parte por aquí" else "Lo primero", onClick = { abrir(v) }) } }
+        p.items.firstOrNull()?.let { v -> item(key = "primero") { VideoDestacado(v, if (partir) "El primero" else if (deLista) "Parte por aquí" else "Lo primero", onClick = { abrir(v) }) } }
         val resto = p.items.drop(1).chunked(2)
         itemsIndexed(resto, key = { _, par -> clave(par.first()) }) { i, par ->
             if (i >= resto.size - 2) LaunchedEffect(p.items.size) { p.mas() }
