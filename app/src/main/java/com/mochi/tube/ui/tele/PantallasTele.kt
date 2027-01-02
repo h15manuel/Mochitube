@@ -432,14 +432,13 @@ private fun SubsTele(conCuenta: Boolean) {
         }
         return
     }
-    val p = EstadoSubs.pagina
+    val p = EstadoSubs.aLaVista
     val scope = rememberCoroutineScope()
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
     LaunchedEffect(p) { EstadoSubs.cargarCanales() }
     val grupo = EstadoSubs.grupo
-    val deGrupo = if (grupo == null) p.items.toList() else p.items.filter(grupo::tiene)
-    val vivos = deGrupo.filter { it.live }
-    val nuevos = deGrupo.filter { !it.live && !it.upcoming && !it.shorts }
+    val vivos = p.items.filter { it.live }
+    val nuevos = p.items.filter { !it.live && !it.upcoming && !it.shorts }
     TinteDe((vivos.firstOrNull() ?: nuevos.firstOrNull())?.thumb, Tonos.Violeta)
     ListaTele {
         item(key = "titulo") { TituloGrande("Suscripciones") }
@@ -452,7 +451,6 @@ private fun SubsTele(conCuenta: Boolean) {
             val ids = listOf<String?>(null) + grupos.map { it.id }
             FilaTelePura("grupo-", espacio = 8.dp) { m -> items(ids, key = { "grupo-${it.orEmpty()}" }) { id -> Pill(grupos.firstOrNull { it.id == id }?.nombre ?: "Todos", grupo?.id == id, onClick = { EstadoSubs.verGrupo(id) }, modifier = Modifier.enFila(m, "grupo-${id.orEmpty()}")) } }
         }
-        if (grupo != null && p.items.isNotEmpty() && deGrupo.isEmpty()) item(key = "vacio-grupo") { EmptyNote("Nada nuevo en ${grupo.nombre}", "Cuando suban algo esos canales, aparece aquí.", Modifier.padding(horizontal = Margen)) }
         when {
             p.items.isEmpty() && p.error -> item(key = "nota") { EmptyNote("No pude cargar tus canales", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) } }
             p.items.isEmpty() && !p.listo -> item(key = "carga") { FilaCargando("lo nuevo", Tamano.GRANDE) }

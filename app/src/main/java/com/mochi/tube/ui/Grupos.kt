@@ -62,15 +62,21 @@ private fun HojaGrupo(g: GrupoCanales?, onCerrar: () -> Unit) {
     var nombre by remember { mutableStateOf(g?.nombre.orEmpty()) }
     var elegidos by remember { mutableStateOf(g?.canales.orEmpty()) }
     var borrar by remember { mutableStateOf(false) }
+    var buscar by remember { mutableStateOf("") }
     // Los que ya estaban van aunque hoy no aparezcan entre tus suscripciones.
-    val canales = remember { (EstadoSubs.canales.filter { it.title.isNotBlank() }.map { CanalDeGrupo(it.channelId.orEmpty(), it.title) } + g?.canales.orEmpty()).distinctBy { it.clave }.sortedBy { it.nombre.lowercase() } }
+    val canales = remember { (EstadoSubs.canales.filter { it.title.isNotBlank() }.map { CanalDeGrupo(it.channelId.orEmpty(), com.mochi.tube.data.Gustos.limpio(it.title, 80)) }.filter { it.nombre.isNotEmpty() } + g?.canales.orEmpty()).distinctBy { it.clave }.sortedBy { it.nombre.lowercase() } }
     if (borrar && g != null) return HojaConfirmar("¿Borrar el grupo «${g.nombre}»?", "Sigues suscrito a todos sus canales.", "Borrar", { borrar = false }) { MisGustos.borrarGrupo(g.id); onCerrar() }
     Hoja(onDismissRequest = onCerrar, compacta = false, title = { Text(if (g == null) "Nuevo grupo" else "Cambiar grupo") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextField(nombre, { nombre = it.replace('\n', ' ').take(30) }, singleLine = true, placeholder = { Text("Nombre, como «Noticias»") }, keyboardOptions = tecladoOpciones(ImeAction.Done),
                 modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(canales, key = { it.clave }) { c ->
+            // Con muchos canales, encontrarlos bajando es eterno. Los elegidos van primero.
+            if (canales.size > 12) TextField(buscar, { buscar = it.replace('\n', ' ').take(40) }, singleLine = true, placeholder = { Text("Buscar entre ${canales.size} canales") }, leadingIcon = { Icon(com.mochi.diseno.AppIcons.Search, null, Modifier.size(18.dp)) },
+                keyboardOptions = tecladoOpciones(ImeAction.Done), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada)
+            val inicial = remember { g?.canales.orEmpty().mapTo(hashSetOf()) { it.clave } }
+            val lista = canales.filter { buscar.isBlank() || it.nombre.contains(buscar.trim(), true) }.sortedByDescending { it.clave in inicial }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (canales.size > 12) 280.dp else 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(lista, key = { it.clave }) { c ->
                     val si = elegidos.any { it.clave == c.clave }
                     FocoSurface({ elegidos = if (si) elegidos.filter { it.clave != c.clave } else elegidos + c }, Modifier.fillMaxWidth().semantics { contentDescription = c.nombre + if (si) ", elegido" else "" }, shape = Forma.Portada, color = if (si) Colores.Alta else Colores.CardStrong) {
                         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

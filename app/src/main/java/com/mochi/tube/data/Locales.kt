@@ -207,12 +207,17 @@ object Locales {
      * Lo nuevo de los canales que sigue la cuenta, de lo más nuevo a lo más viejo. Hay que preguntar canal por canal, así que con muchos va de a
      * [TANDA]: primero los que más se ven aquí, y al bajar los demás. Cada pantalla lleva su propia cuenta de por dónde va.
      */
-    class Novedades {
+    class Novedades(
+        /** Solo estos canales (un grupo), con la cuenta que sea; null = los que sigue la cuenta local. */
+        private val solo: List<CanalLocal>? = null,
+        /** Lo de un canal del que YouTube no dijo el id, por su nombre. */
+        private val sinId: suspend (String) -> Fila? = { null },
+    ) {
         private var porVer: List<CanalLocal> = emptyList()
 
         suspend fun primera(): Fila {
             val vistos = biblioteca.historial.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
-            porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
+            porVer = (solo ?: biblioteca.canales).sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
             return mas() ?: Fila("", emptyList(), null)
         }
 
@@ -223,10 +228,11 @@ object Locales {
             val porCanal = coroutineScope {
                 val turno = Semaphore(8)
                 van.map { c -> async { turno.withPermit {
-                    val ya = ultimos[c.id]?.takeIf { ahora - it.cuando < 20 * 60_000L }
-                    if (ya != null) Result.success(ya.videos) else intentar { Yt.canal(c.id) }.map { f ->
+                    val llave = c.id.ifEmpty { "n:" + c.nombre.lowercase() }
+                    val ya = ultimos[llave]?.takeIf { ahora - it.cuando < 20 * 60_000L }
+                    if (ya != null) Result.success(ya.videos) else intentar { if (c.id.isNotEmpty()) Yt.canal(c.id) else listOfNotNull(sinId(c.nombre)) }.map { f ->
                         f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
-                            .also { ultimos[c.id] = Ultimos(ahora, it) }
+                            .also { ultimos[llave] = Ultimos(ahora, it) }
                     }
                 } } }.awaitAll()
             }

@@ -426,9 +426,21 @@ object EstadoSubs {
     /** El grupo que se está mirando; null = todos los canales. Si se borró (o cambió la cuenta), vuelve a todos. */
     val grupo get() = elegido?.let { id -> com.mochi.tube.data.MisGustos.actuales.grupos.firstOrNull { it.id == id } }
     fun verGrupo(id: String?) { elegido = id }
+
+    private val deGrupo = HashMap<String, Pagina>()
+    /** Lo que se muestra: todo, o lo nuevo de los canales del grupo, preguntado canal por canal (filtrar lo ya cargado dejaba afuera a los demás). */
+    val aLaVista: Pagina get() {
+        val g = grupo ?: return pagina
+        return deGrupo.getOrPut("${Yt.local} ${g.id} ${g.cuando}") {
+            val n = com.mochi.tube.data.Locales.Novedades(g.canales.map { com.mochi.tube.data.CanalLocal(it.id, it.nombre, null) }) { nombre ->
+                canales.firstOrNull { it.title.trim().equals(nombre, true) }?.raw?.let { Yt.abrirGrupo(it) }
+            }
+            Pagina(renovar = { n.mas() }) { n.primera() }
+        }
+    }
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0
-    fun limpiar() { generacion++; canales = emptyList(); pagina = nueva() }
+    fun limpiar() { generacion++; canales = emptyList(); pagina = nueva(); deGrupo.clear() }
     suspend fun cargarCanales() {
         if (canales.isNotEmpty()) return
         val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
@@ -457,15 +469,16 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
         return
     }
     LaunchedEffect(EstadoSubs.pagina) { EstadoSubs.cargarCanales() }
-    val estado = EstadoSubs.pagina.estado
-    val conBarra by remember { derivedStateOf { estado.firstVisibleItemIndex > 0 } }
+    val vista = EstadoSubs.aLaVista
+    val estado = vista.estado
+    val conBarra by remember(vista) { derivedStateOf { estado.firstVisibleItemIndex > 0 } }
     Box(Modifier.fillMaxSize()) {
         FeedVertical(
-            EstadoSubs.pagina, onOpen,
-            vacio = { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece aquí.") },
+            vista, onOpen,
+            vacio = { EstadoSubs.grupo.let { g -> EmptyNote(if (g == null) "Todavía no hay videos nuevos" else "Nada nuevo en ${g.nombre}", if (g == null) "Cuando tus canales suban algo, aparece aquí." else "Cuando suban algo esos canales, aparece aquí.") } },
             modifier = Modifier.fillMaxSize(),
-            alRefrescar = { EstadoSubs.pagina.primera(true) },
-            estilo = Ajustes.estiloInicio, arriba = 0.dp, filtro = EstadoSubs.grupo?.let { g -> { v: Video -> g.tiene(v) } },
+            alRefrescar = { vista.primera(true) },
+            estilo = Ajustes.estiloInicio, arriba = 0.dp,
         ) {
             item(key = "enc") { Box(Modifier.statusBarsPadding()) { Encabezado("Suscripciones") { AvatarCuenta({ Cuentas.abierta = true }) } } }
             if (EstadoSubs.canales.isNotEmpty()) item(key = "canales") {
