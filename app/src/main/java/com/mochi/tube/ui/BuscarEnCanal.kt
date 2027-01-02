@@ -20,4 +20,10 @@ class BuscarEnCanal(private val canal: String) {
         val t = texto.trim(); if (t.isEmpty() || t == buscado && pagina?.error != true) return
         buscado = t; pagina = Pagina { Yt.buscarEnCanal(canal, t) }
     }
+
+    companion object {
+        private val abiertas = LinkedHashMap<String, BuscarEnCanal>()
+        /** La de ese canal: si abres una lista desde los resultados y vuelves, siguen ahí. Salir del canal con Atrás la cierra antes. */
+        fun de(canal: String): BuscarEnCanal = abiertas.getOrPut(canal) { BuscarEnCanal(canal) }.also { if (abiertas.size > 8) abiertas.remove(abiertas.keys.first { k -> k != canal }) }
+    }
 }

@@ -224,6 +224,7 @@ object Yt {
     suspend fun guardarPosicion(videoId: String, segundos: Float, visto: VideoLocal? = null) {
         if (prestada) return
         if (local) { visto?.let { Locales.vio(it) }; return }
+        visto?.let { Partir.anotar(Candado.llaveActiva, it) }
         if (!conCuenta()) return
         io { sm.mediaItemService.updateHistoryPosition(videoId, segundos) }
     }
@@ -318,9 +319,14 @@ object Yt {
     /** «Ver más tarde»: en tu lista de YouTube o en la cuenta local. */
     suspend fun guardarLuego(v: Video) { val id = v.id ?: return; if (local) Locales.guardar(VideoLocal(id, v.title, v.author, v.durationMs), true) else guardarEn("WL", id, true) }
 
-    suspend fun suscribir(channelId: String, si: Boolean, nombre: String = "", foto: String? = null) = if (local) Locales.seguir(CanalLocal(channelId, nombre, foto), si) else io {
-        if (si) sm.mediaItemService.subscribe(channelId) else sm.mediaItemService.unsubscribe(channelId)
+    suspend fun suscribir(channelId: String, si: Boolean, nombre: String = "", foto: String? = null) {
+        if (local) { Locales.seguir(CanalLocal(channelId, nombre, foto), si); return }
+        val cuenta = Candado.llaveActiva
+        io { if (si) sm.mediaItemService.subscribe(channelId) else sm.mediaItemService.unsubscribe(channelId) }
+        siguiendo[cuenta to channelId] = si
     }
+    /** Lo que cambiaste en esta sesión, por cuenta y canal: la página del canal y la del video dicen lo mismo. */
+    val siguiendo = androidx.compose.runtime.mutableStateMapOf<Pair<String, String>, Boolean>()
 
     // ---------- Cuenta ----------
 

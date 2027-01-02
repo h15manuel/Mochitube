@@ -475,16 +475,16 @@ private fun CanalTele(c: PaginaTele.Canal) {
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
     TinteDe(foto ?: primero?.thumb, Tonos.Azul)
     val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, c.nombre, filas?.flatMap { it.pagina.items })
-    val busca = remember(c.id) { com.mochi.tube.ui.BuscarEnCanal(c.id) }
+    val busca = remember(c.id) { com.mochi.tube.ui.BuscarEnCanal.de(c.id) }
     val lupa = remember { FocusRequester() }; val scope = rememberCoroutineScope()
     val cerrar = { busca.cerrar(); scope.launch { delay(60); runCatching { lupa.requestFocus() } }; Unit }
     androidx.activity.compose.BackHandler(busca.abierta) { cerrar() }
     val halladas = busca.pagina
-    LaunchedEffect(halladas, Red.vuelta) { halladas?.let { p -> p.primera(forzar = p.error); p.items.firstOrNull()?.let { EstadoTele.recuperar = clave(it) } } }
+    LaunchedEffect(halladas, Red.vuelta) { halladas?.let { p -> val nueva = !p.listo || p.error; p.primera(forzar = p.error); if (nueva) p.items.firstOrNull()?.let { EstadoTele.recuperar = clave(it) } } } // al volver, el foco va a donde estaba
     ListaTele(arriba = 28.dp) {
         item(key = "nombre") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                BotonAtras { EstadoTele.atras() }
+                BotonAtras { if (busca.abierta) cerrar() else EstadoTele.atras() }
                 if (foto != null || primero != null) RedImagen(foto ?: primero?.thumb, Modifier.size(84.dp).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
                 Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 com.mochi.tube.ui.BotonSuscribir(suscripcion)

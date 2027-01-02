@@ -14,6 +14,11 @@ object Partir {
         return l.map { v -> m[v.id]?.aVideo()?.let { v.copy(watched = it.watched, durationMs = if (v.durationMs > 0) v.durationMs else it.durationMs) } ?: v }
     }
 
+    private val sesion = androidx.compose.runtime.mutableStateMapOf<Pair<String, String>, VideoLocal>()
+    /** Lo visto en esta sesión con una cuenta de YouTube: una lista ya cargada trae el avance de antes. */
+    fun anotar(cuenta: String, v: VideoLocal) { sesion[cuenta to v.id] = v }
+    fun vistosDe(cuenta: String): List<VideoLocal> = sesion.filterKeys { it.first == cuenta }.values.toList()
+
     /**
      * El primero a medias (con la regla de [Enlaces.inicioPorVisto]: casi terminado es terminado). Si no hay, el que viene después del último
      * que terminaste. Null = desde el principio.
