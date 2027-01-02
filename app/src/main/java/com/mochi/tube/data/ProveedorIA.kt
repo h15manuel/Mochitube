@@ -22,13 +22,14 @@ import java.util.concurrent.TimeUnit
 /**
  * La puerta de Mochi Puente para que tus IA manejen Mochi Tube en el celular. Es opcional y parte apagada. Solo entra Mochi Puente
  * (permiso de firma y paquete), solo con el interruptor encendido y solo a esta lista: qué suena, controles, cola y tele. Nada de tu
- * cuenta (historial, listas, me gusta), ni conectar aparatos, instalar o cambiar ajustes.
+ * cuenta (historial, listas, me gusta), ni conectar aparatos, instalar o cambiar ajustes, salvo el volumen estable, los subtítulos, lo que no
+ * te recomienda y tus grupos de canales.
  */
 class ProveedorIA : ContentProvider() {
     companion object {
         private const val PERMISO = "com.mochi.tube.permission.PUENTE"
         private const val PUENTE = "com.mochi.puente"
-        private val METODOS = setOf("estado", "control", "cola", "tele")
+        private val METODOS = setOf("estado", "control", "cola", "tele", "gustos", "ocultos", "grupos")
         private val envios = ArrayDeque<Long>()
 
         /** Sin Mochi Puente en el celular, el ajuste ni aparece. */
@@ -61,7 +62,7 @@ class ProveedorIA : ContentProvider() {
             val t = FutureTask {
                 if (Aparato.esTele || !Ajustes.ia) throw SecurityException("En Mochi Tube › Configuración › Dispositivos, activa «Permitir que la IA controle esta app»")
                 if (a.optBoolean("sinTele") && method != "estado" && (method == "tele" || Remoto.fase != Remoto.Fase.LOCAL)) throw SecurityException("Las teles están apagadas para esta IA en Mochi Puente")
-                when (method) { "control" -> control(a); "cola" -> cola(a); "tele" -> tele(a); else -> estado() }
+                when (method) { "control" -> control(a); "cola" -> cola(a); "tele" -> tele(a); "gustos" -> gustos(a); "ocultos" -> ocultos(a); "grupos" -> grupos(a); else -> estado() }
             }
             Handler(Looper.getMainLooper()).post(t)
             // Si no alcanza, se cancela: que no se cumpla tarde y repetido.
@@ -104,6 +105,44 @@ class ProveedorIA : ContentProvider() {
             else -> throw IllegalArgumentException("No conozco esa acción")
         }
         return JSONObject().put("ok", true).put("donde", if (remoto) "tele" else "celular")
+    }
+
+    /** Volumen estable y aspecto de los subtítulos en el celular. Lo que no viene queda como está. */
+    private fun gustos(a: JSONObject): JSONObject {
+        fun cual(k: String, vararg valen: String) = if (!a.has(k)) null else valen.indexOf(a.optString(k)).takeIf { it >= 0 } ?: throw IllegalArgumentException("$k: " + valen.joinToString())
+        val t = cual("tamano", "chicos", "normales", "grandes"); val f = cual("fondo", "con", "sin"); val h = cual("altura", "abajo", "arriba")
+        if (a.has("volumen_estable")) {
+            if (!Reproductor.admiteVolumenEstable) throw IllegalStateException("Este aparato no permite el volumen estable")
+            Ajustes.cambiarVolumenEstable(a.getBoolean("volumen_estable")); Reproductor.aplicarVolumenEstable()
+        }
+        t?.let(Ajustes::cambiarSubTamano); f?.let(Ajustes::cambiarSubFondo); h?.let(Ajustes::cambiarSubAltura)
+        return JSONObject().put("volumen_estable", Ajustes.volumenEstable).put("tamano", listOf("chicos", "normales", "grandes")[Ajustes.subTamano]).put("fondo", listOf("con", "sin")[Ajustes.subFondo]).put("altura", listOf("abajo", "arriba")[Ajustes.subAltura])
+    }
+
+    /** Ocultar o perdonar un video o un canal, por id. No cuenta la lista: lo que alguien no quiere ver es cosa suya. */
+    private fun ocultos(a: JSONObject): JSONObject {
+        val id = a.optString("id").takeIf { Mensajes.idValido(it) || Gustos.CANAL.matches(it) } ?: throw IllegalArgumentException("Falta el id del video o del canal")
+        when (a.optString("accion")) {
+            "ocultar" -> { MisGustos.ocultar(id, Gustos.limpio(a.optString("nombre"), 80)); com.mochi.tube.ui.Pagina.sacarOcultos() }
+            "perdonar" -> MisGustos.perdonar(id)
+            else -> throw IllegalArgumentException("No conozco esa acción")
+        }
+        return JSONObject().put("ok", true)
+    }
+
+    /** Tus grupos de canales: verlos, y sumar o sacar un canal de uno. Crear y borrar grupos, solo en la app. */
+    private fun grupos(a: JSONObject): JSONObject {
+        val accion = a.optString("accion")
+        if (accion.isNotEmpty()) {
+            val g = MisGustos.actuales.grupos.firstOrNull { it.nombre.equals(a.optString("grupo").trim(), true) } ?: throw IllegalArgumentException("No hay un grupo con ese nombre")
+            val c = a.optString("canal").takeIf(Gustos.CANAL::matches) ?: throw IllegalArgumentException("Falta el id del canal")
+            when (accion) {
+                "agregar" -> MisGustos.ponerGrupo(g.copy(canales = g.canales + CanalDeGrupo(c, Gustos.limpio(a.optString("nombre"), 80))))
+                "sacar" -> MisGustos.ponerGrupo(g.copy(canales = g.canales.filter { it.id != c }))
+                else -> throw IllegalArgumentException("No conozco esa acción")
+            }
+        }
+        return JSONObject().put("grupos", JSONArray(MisGustos.actuales.grupos.map { g -> JSONObject().put("nombre", g.nombre).put("canales", JSONArray(g.canales.take(60).map { it.nombre })) }))
     }
 
     private fun video(a: JSONObject): EnCola = EnCola(a.optString("id").takeIf(Mensajes::idValido) ?: throw IllegalArgumentException("Falta el id del video"), Mensajes.limpio(a.optString("titulo"), 90), Mensajes.limpio(a.optString("canal"), 40))
