@@ -176,13 +176,13 @@ object Locales {
     /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. Devuelve cuántas listas no cupieron. */
     fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>, gustos: Gustos = Gustos()): Int {
         val b = de(p)
-        val ya = b.vistos.mapTo(hashSetOf()) { it.id }; val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
+        val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
         var n = canales.filter { it.id !in sigo }.fold(b) { x, c -> x.seguir(c, true) }
         listas.forEach { l ->
             if (n.lista(l.id) == null && l.id != LUEGO) n = n.crearLista(l.id, l.nombre, Biblioteca.despues(n.todasListas.firstOrNull { it.id == l.id }?.cuando, System.currentTimeMillis()))
             l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
         }
-        n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya && !it.fuera }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
+        n = n.sumarVistos(vistos)
         gustos.ocultos.filter { o -> n.gustos.ocultos.none { it.id == o.id } }.forEach { o -> n = n.copy(gustos = n.gustos.ocultar(o.id, o.nombre, true)) }
         gustos.grupos.filter { g -> n.gustos.grupos.none { it.id == g.id } }.forEach { g -> n = n.copy(gustos = n.gustos.ponerGrupo(g)) }
         if (n != b) { escribir(p, n); alCambiar?.invoke(p) }

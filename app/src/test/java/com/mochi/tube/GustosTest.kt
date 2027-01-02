@@ -89,6 +89,15 @@ class GustosTest {
         assertEquals("verlo de nuevo lo trae", 2, b.ver(v(1), 40).historial.size); assertEquals(b, b.sacarVisto("no-existe-x"))
     }
 
+    @Test fun elRespaldoDevuelveLoQuitadoDelHistorial() {
+        val a = Biblioteca().ver(v(1), 10).ver(v(2), 20); val b = a.sacarVisto(v(1).id, 30)
+        val x = b.sumarVistos(a.vistos)
+        assertEquals(setOf(v(1).id, v(2).id), x.historial.map { it.id }.toSet()); assertEquals("sin repetidos", 2, x.vistos.size)
+        assertEquals("el otro aparato no lo vuelve a quitar", 2, x.mezclar(b).historial.size)
+        assertEquals("lo que ya se ve no cambia", a, a.sumarVistos(listOf(v(1).copy(ms = 5, cuando = 99))))
+        assertEquals("lo quitado en el respaldo no quita nada", a, a.sumarVistos(b.vistos.filter { it.fuera }))
+    }
+
     @Test fun conElHistorialLlenoLasHuellasSeIgualan() {
         val lleno = (1..Biblioteca.TOPE_VISTOS).fold(Biblioteca()) { b, i -> b.ver(v(i), 1_000L + i) }
         val b = lleno.sacarVisto(v(5).id, 9_000); assertEquals(Biblioteca.TOPE_VISTOS, b.vistos.size)
