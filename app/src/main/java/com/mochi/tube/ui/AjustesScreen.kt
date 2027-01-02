@@ -89,6 +89,7 @@ private val Buscables = listOf(
     Hallazgo("Formato nuevo de YouTube", "sabr calidad 360p cortes", SeccionAjustes.REPRODUCCION),
     Hallazgo("Modo ambiente", "luz colores fondo", SeccionAjustes.REPRODUCCION),
     Hallazgo("Audio original", "idioma doblaje sonido", SeccionAjustes.REPRODUCCION),
+    Hallazgo("Cómo se ven los subtítulos", "tamaño letra fondo altura", SeccionAjustes.REPRODUCCION),
     Hallazgo("Volumen estable", "sonido parejo", SeccionAjustes.REPRODUCCION),
     Hallazgo("Subtítulos al empezar", "texto letras", SeccionAjustes.REPRODUCCION),
     Hallazgo("Gestos de brillo y volumen", "deslizar", SeccionAjustes.REPRODUCCION),
@@ -309,8 +310,11 @@ private fun Reproduccion(onSeccion: (SeccionAjustes) -> Unit) {
         FilaInterruptorMochy(AppIcons.Calidad, "Formato nuevo de YouTube", "Más calidad en los videos que solo vienen así. Apágalo si alguno se corta", Ajustes.sabr, Ajustes::cambiarSabr)
         FilaInterruptorMochy(AppIcons.Ambiente, "Modo ambiente", "Una luz con los colores del video detrás del reproductor", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
         FilaInterruptorMochy(AppIcons.Audio, "Audio original", "El idioma del creador, sin doblajes automáticos", Ajustes.audioOriginal) { Ajustes.cambiarAudioOriginal(it); Reproductor.aplicarPreferencias() }
-        FilaInterruptorMochy(AppIcons.Estable, "Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
+        if (Reproductor.admiteVolumenEstable) FilaInterruptorMochy(AppIcons.Estable, "Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
         FilaInterruptorMochy(AppIcons.Subtitulos, "Subtítulos al empezar", "En tu idioma, si el video los tiene", Ajustes.subtitulos) { Ajustes.cambiarSubtitulos(it); Reproductor.aplicarPreferencias() }
+    }
+    GrupoAjustes("Cómo se ven los subtítulos") {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) { MuestraSubtitulo(); Spacer(Modifier.height(12.dp)); OpcionesSubtitulos() }
     }
     GrupoAjustes("Control por gestos") {
         FilaInterruptorMochy(AppIcons.Sol, "Brillo y volumen", "En pantalla completa, desliza arriba o abajo por el borde izquierdo o derecho", Ajustes.gestosBrilloVolumen, Ajustes::cambiarGestosBrilloVolumen)

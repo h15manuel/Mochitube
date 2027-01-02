@@ -36,6 +36,10 @@ object Ajustes {
     var audioOriginal by mutableStateOf(true); private set
     var subtitulos by mutableStateOf(false); private set
     var volumenEstable by mutableStateOf(false); private set
+    /** Aspecto de los subtítulos: posiciones de las listas de EstiloSubtitulos. */
+    var subTamano by mutableStateOf(1); private set
+    var subFondo by mutableStateOf(0); private set
+    var subAltura by mutableStateOf(0); private set
     /** En pantalla completa, deslizar por el borde izquierdo cambia el brillo y por el derecho el volumen. */
     var gestosBrilloVolumen by mutableStateOf(true); private set
     /** Deslizar de lado a lado sobre el video para adelantar o retroceder. */
@@ -102,6 +106,9 @@ object Ajustes {
         audioOriginal = p.getBoolean("audio_orig", true)
         subtitulos = p.getBoolean("subs", false)
         volumenEstable = p.getBoolean("vol_estable", false)
+        subTamano = p.getInt("sub_tamano", 1).takeIf { it in 0..2 } ?: 1
+        subFondo = p.getInt("sub_fondo", 0).takeIf { it in 0..1 } ?: 0
+        subAltura = p.getInt("sub_altura", 0).takeIf { it in 0..1 } ?: 0
         gestosBrilloVolumen = p.getBoolean("gestos_brillo_vol", true)
         gestosAdelantar = p.getBoolean("gestos_adelantar", true)
         shortsEnInicio = p.getBoolean("shorts_inicio", true)
@@ -139,6 +146,9 @@ object Ajustes {
     fun cambiarVelocidad(v: Float) { velocidad = v; p.edit().putFloat("vel", v).apply() }
     fun cambiarAudioOriginal(v: Boolean) { audioOriginal = v; p.edit().putBoolean("audio_orig", v).apply() }
     fun cambiarSubtitulos(v: Boolean) { subtitulos = v; p.edit().putBoolean("subs", v).apply() }
+    fun cambiarSubTamano(v: Int) { if (v in 0..2) { subTamano = v; p.edit().putInt("sub_tamano", v).apply() } }
+    fun cambiarSubFondo(v: Int) { if (v in 0..1) { subFondo = v; p.edit().putInt("sub_fondo", v).apply() } }
+    fun cambiarSubAltura(v: Int) { if (v in 0..1) { subAltura = v; p.edit().putInt("sub_altura", v).apply() } }
     fun cambiarVersionesPrueba(v: Boolean) { versionesPrueba = v; p.edit().putBoolean("versiones_prueba", v).apply() }
     fun cambiarVolumenEstable(v: Boolean) { volumenEstable = v; p.edit().putBoolean("vol_estable", v).apply() }
     fun cambiarGestosBrilloVolumen(v: Boolean) { gestosBrilloVolumen = v; p.edit().putBoolean("gestos_brillo_vol", v).apply() }

@@ -439,10 +439,19 @@ private fun Hojas(cual: String, ir: (String) -> Unit) {
         return
     }
     val o = opcionesDeVideo(p, p.currentTracks)
+    val e = com.mochi.tube.ui.EstiloSubtitulos
+    if (cual == e.NOMBRE) {
+        HojaMenu(e.NOMBRE, e.TAMANOS.mapIndexed { i, n -> Accion(n, elegida = Ajustes.subTamano == i) { Ajustes.cambiarSubTamano(i) } } +
+            Accion("Fondo", detalle = e.FONDOS[Ajustes.subFondo]) { Ajustes.cambiarSubFondo(1 - Ajustes.subFondo) } +
+            Accion("Altura", detalle = e.ALTURAS[Ajustes.subAltura]) { Ajustes.cambiarSubAltura(1 - Ajustes.subAltura) }) { ir("Subtítulos") }
+        return
+    }
     val paginas = listOf("Calidad" to o.calidades, "Subtítulos" to o.subtitulos, "Pista de audio" to o.audios, "Velocidad" to o.velocidades, "Temporizador" to o.dormir)
     val abierta = paginas.firstOrNull { it.first == cual }
-    if (abierta != null) HojaMenu(abierta.first, abierta.second.map { x -> Accion(x.nombre, elegida = x.elegida) { x.aplicar(); ir("") } }) { ir("opciones") }
+    if (abierta != null) HojaMenu(abierta.first, abierta.second.map { x -> Accion(x.nombre, elegida = x.elegida) { x.aplicar(); ir("") } } +
+        (if (cual == "Subtítulos" && o.hayTexto) listOf(Accion(e.NOMBRE, detalle = e.TAMANOS[Ajustes.subTamano]) { ir(e.NOMBRE) }) else emptyList())) { ir("opciones") }
     else HojaMenu("Opciones", paginas.filter { it.second.size > 1 && !(it.first == "Velocidad" && p.isCurrentMediaItemLive) }
         .map { (n, l) -> Accion(n, detalle = l.firstOrNull { it.elegida }?.nombre.orEmpty()) { ir(n) } } +
+        (if (r.admiteVolumenEstable) listOf(Accion("Volumen estable", elegida = Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(!Ajustes.volumenEstable); r.aplicarVolumenEstable() }) else emptyList()) +
         Accion("Repetir este video", elegida = r.repetir) { r.cambiarRepetir(!r.repetir); ir("") }) { ir("") }
 }

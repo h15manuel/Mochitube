@@ -193,12 +193,26 @@ private fun Saltar() {
 }
 
 @Composable
-private fun Audio() = Columnas({
+private fun Audio() {
+    var hoja by remember { mutableStateOf("") }
+    val e = com.mochi.tube.ui.EstiloSubtitulos
+    Columnas({
     Bloque("Sonido") {
         ToggleRow("Audio original", "En vez del doblaje automático", Ajustes.audioOriginal, onChange = Ajustes::cambiarAudioOriginal)
-        Raya(); ToggleRow("Volumen parejo", "Sube lo bajo y baja lo fuerte", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
+        if (Reproductor.admiteVolumenEstable) Raya()
+        if (Reproductor.admiteVolumenEstable) ToggleRow("Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
     }
-}, { Bloque("Texto") { ToggleRow("Subtítulos", "Mostrarlos cuando el video los tenga", Ajustes.subtitulos, onChange = Ajustes::cambiarSubtitulos) } })
+}, {
+        Bloque("Subtítulos") {
+            ToggleRow("Subtítulos", "Mostrarlos cuando el video los tenga", Ajustes.subtitulos, onChange = Ajustes::cambiarSubtitulos)
+            Raya(); com.mochi.tube.ui.MuestraSubtitulo()
+            FilaValor("Tamaño", null, e.TAMANOS[Ajustes.subTamano]) { hoja = "tamano" }
+            Raya(); FilaValor("Fondo", null, e.FONDOS[Ajustes.subFondo]) { Ajustes.cambiarSubFondo(1 - Ajustes.subFondo) }
+            Raya(); FilaValor("Altura", null, e.ALTURAS[Ajustes.subAltura]) { Ajustes.cambiarSubAltura(1 - Ajustes.subAltura) }
+        }
+    })
+    if (hoja == "tamano") HojaMenu("Tamaño", e.TAMANOS.mapIndexed { i, n -> Accion(n, elegida = Ajustes.subTamano == i) { Ajustes.cambiarSubTamano(i); hoja = "" } }) { hoja = "" }
+}
 
 @Composable
 private fun Personal() {

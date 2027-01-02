@@ -723,8 +723,10 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                     "calidad" -> PaginaOpciones("Calidad", calidades, { pagina = "" }, ::elegir,
                         nota = if (calidades.size <= 2) "YouTube dio una sola calidad para este video." else "Automática elige según tu conexión. El tope por defecto está en Ajustes › Reproducción.")
                     "velocidad" -> PaginaOpciones("Velocidad", velocidades, { pagina = "" }, ::elegir)
-                    "subtitulos" -> PaginaOpciones("Subtítulos", subtitulos, { pagina = "" }, ::elegir,
-                        nota = if (!o.hayTexto) "Este video no tiene subtítulos." else null)
+                    "subtitulos" -> {
+                        PaginaOpciones("Subtítulos", subtitulos, { pagina = "" }, ::elegir, nota = if (!o.hayTexto) "Este video no tiene subtítulos." else null)
+                        if (o.hayTexto) Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) { OpcionesSubtitulos() }
+                    }
                     "latencia" -> PaginaOpciones("Latencia del directo", opcionesLatencia(), { pagina = "" }, ::elegir,
                         nota = "Baja va lo más cerca posible del streamer, pero necesita buena conexión: si se corta seguido, usa Normal o Alta. " +
                             "Alta va unos 30 s atrás con todo eso cargado, así aguanta cortes de red. El cambio vuelve a abrir el directo.")
@@ -753,7 +755,7 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
                         FilaMenu(AppIcons.Luna, "Temporizador", textoDormir()) { pagina = "dormir" }
                         if (pantallaCompleta) FilaMenu(AppIcons.Candado, "Bloquear pantalla", "Evita toques sin querer") { Bloqueo.activo = true; onCerrar() }
                         if (!p.isCurrentMediaItemLive && !Reproductor.esShort) FilaInterruptor(AppIcons.Refresh, "Repetir video", "Vuelve a empezar al terminar", Reproductor.repetir) { Reproductor.cambiarRepetir(it) }
-                        FilaInterruptor(AppIcons.Estable, "Volumen estable", "Empareja lo fuerte y lo bajo", Ajustes.volumenEstable) {
+                        if (Reproductor.admiteVolumenEstable) FilaInterruptor(AppIcons.Estable, "Volumen estable", "Empareja lo fuerte y lo bajo", Ajustes.volumenEstable) {
                             Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable()
                         }
                         FilaInterruptor(AppIcons.Ambiente, "Modo ambiente", "Luz con los colores del video", Ajustes.modoAmbiente, Ajustes::cambiarModoAmbiente)
@@ -763,6 +765,14 @@ private fun AjustesVideo(pantallaCompleta: Boolean, onCerrar: () -> Unit) {
             }
         }
     }
+}
+
+/** Tamaño, fondo y altura: lo mismo en Ajustes y en el menú del video; se ve al momento. */
+@Composable
+internal fun OpcionesSubtitulos() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Segmentado(EstiloSubtitulos.TAMANOS, Ajustes.subTamano, Ajustes::cambiarSubTamano, Modifier.fillMaxWidth())
+    Segmentado(EstiloSubtitulos.FONDOS, Ajustes.subFondo, Ajustes::cambiarSubFondo, Modifier.fillMaxWidth())
+    Segmentado(EstiloSubtitulos.ALTURAS, Ajustes.subAltura, Ajustes::cambiarSubAltura, Modifier.fillMaxWidth())
 }
 
 @Composable

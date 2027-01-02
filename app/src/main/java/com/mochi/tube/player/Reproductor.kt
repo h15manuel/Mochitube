@@ -332,11 +332,13 @@ object Reproductor {
     // ---------- Volumen estable (compresor del sistema sobre el audio del video) ----------
 
     private var dinamica: DynamicsProcessing? = null
+    /** ¿Este aparato lo permite? Si dice que no, la opción deja de mostrarse. */
+    var admiteVolumenEstable by mutableStateOf(Build.VERSION.SDK_INT >= 28); private set
 
     fun aplicarVolumenEstable() {
         runCatching { dinamica?.release() }; dinamica = null
         val p = player ?: return
-        if (!Ajustes.volumenEstable || Build.VERSION.SDK_INT < 28) return
+        if (!Ajustes.volumenEstable || Build.VERSION.SDK_INT < 28 || !admiteVolumenEstable) return
         val sesion = p.audioSessionId
         if (sesion == C.AUDIO_SESSION_ID_UNSET || sesion == 0) return
         dinamica = runCatching {
@@ -350,7 +352,7 @@ object Reproductor {
                 setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1.5f, 0f))
                 enabled = true
             }
-        }.onFailure { android.util.Log.w("MochiTube", "Volumen estable no disponible: ${Fallas.causa(it)}") }.getOrNull()
+        }.onFailure { admiteVolumenEstable = false; android.util.Log.w("MochiTube", "Volumen estable no disponible: ${Fallas.causa(it)}") }.getOrNull()
     }
 
     // ---------- Abrir videos ----------

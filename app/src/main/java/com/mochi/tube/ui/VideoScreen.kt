@@ -86,8 +86,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.SubtitleView
 import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Ficha
 import com.mochi.tube.data.Video
@@ -106,6 +104,7 @@ fun VistaVideo(modifier: Modifier, @Suppress("UNUSED_PARAMETER") controles: Bool
                /** Otro reproductor en vez del principal (el video mudo de una canción). */
                de: androidx.media3.common.Player? = null, onVista: (PlayerView?) -> Unit = {}) {
     val player = de ?: Reproductor.player ?: Reproductor.asegurarPlayer()
+    val subTamano = com.mochi.tube.data.Ajustes.subTamano; val subFondo = com.mochi.tube.data.Ajustes.subFondo; val subAltura = com.mochi.tube.data.Ajustes.subAltura
     // [textura]: TextureView para lo que se anima (hoja, Shorts); SurfaceView (con HDR) en pantalla completa y flotante.
     androidx.compose.runtime.key(textura) { AndroidView(
         factory = { ctx ->
@@ -117,14 +116,6 @@ fun VistaVideo(modifier: Modifier, @Suppress("UNUSED_PARAMETER") controles: Bool
                 setShowSubtitleButton(true)
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setBackgroundColor(if (transparente) android.graphics.Color.TRANSPARENT else android.graphics.Color.BLACK)
-                // Subtítulos legibles: letra blanca sobre una franja oscura suave, un poco más arriba del borde.
-                subtitleView?.apply {
-                    setApplyEmbeddedStyles(false)
-                    setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0xA6101018.toInt(), android.graphics.Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_NONE, android.graphics.Color.BLACK, android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)))
-                    setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.08f)
-                    setBottomPaddingFraction(0.07f)
-                }
                 this.player = player
                 onVista(this)
             }
@@ -134,6 +125,7 @@ fun VistaVideo(modifier: Modifier, @Suppress("UNUSED_PARAMETER") controles: Bool
             v.resizeMode = if (rellenar) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             v.player = player
             v.useController = false
+            v.subtitleView?.let { EstiloSubtitulos.vestir(it, subTamano, subFondo, subAltura) }
         },
         modifier = if (transparente) modifier else modifier.background(Color.Black),
     ) }
