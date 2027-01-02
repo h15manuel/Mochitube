@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogWindowProvider
 import com.mochi.diseno.Accion
 import com.mochi.diseno.BotonTexto
@@ -346,7 +347,7 @@ private fun Burbuja(nombre: String, voz: String, lugar: Int, tam: androidx.compo
             FocoSurface(onClick, modifier.size(tam).semantics { contentDescription = voz; selected = elegida }, border = if (elegida) androidx.compose.foundation.BorderStroke(3.dp, Pal.Text) else null, shape = CircleShape, color = Pal.CardStrong) {
                 Box(Modifier.fillMaxSize().padding(if (elegida) 6.dp else 0.dp).clip(CircleShape)) { dentro() }
             }
-            if (sello != null) Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(tam * 0.27f).clip(CircleShape).background(Pal.Text), contentAlignment = Alignment.Center) { Icon(sello, null, Modifier.size(tam * 0.14f), tint = Color.Black) }
+            if (sello != null) Box(Modifier.zIndex(2f).align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(tam * 0.27f).clip(CircleShape).background(Pal.Text), contentAlignment = Alignment.Center) { Icon(sello, null, Modifier.size(tam * 0.14f), tint = Color.Black) }
         }
         // El nombre también se toca. No es otra parada del control ni del lector de pantalla: el círculo ya lo dice.
         Text(nombre, Modifier.pointerInput(onClick) { detectTapGestures { onClick() } }.clearAndSetSemantics { }, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
