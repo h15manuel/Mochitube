@@ -193,7 +193,13 @@ object Yt {
     suspend fun abrirGrupo(item: MediaItem): Fila? = io { sm.contentService.getGroup(item)?.toFila() }
 
     /** Una lista o un canal sin id: lo del motor, o «Ver más tarde» de una cuenta local. */
-    suspend fun abrirLista(v: Video): Fila? = if (Locales.esLista(v.playlistId)) Locales.abrirLista(v.playlistId!!) else v.raw?.let { abrirGrupo(it) }
+    suspend fun abrirLista(v: Video): Fila? {
+        val lista = v.playlistId?.takeIf { it.isNotBlank() }
+        if (Locales.esLista(lista)) return Locales.abrirLista(lista!!)
+        // Las de la página de un canal vienen sin la clave con que se cargan las demás: se piden por su id.
+        val conClave = v.raw?.takeIf { v.kind != Video.Kind.PLAYLIST || lista == null || it.reloadPageKey != null }
+        return conClave?.let { abrirGrupo(it) } ?: lista?.takeIf { v.kind == Video.Kind.PLAYLIST }?.let { canal("VL" + it.removePrefix("VL")).firstOrNull() }
+    }
 
     /** Página siguiente de una fila. */
     suspend fun seguir(fila: Fila): Fila? = io { fila.raw?.let { sm.contentService.continueGroup(it) }?.toFila() }
