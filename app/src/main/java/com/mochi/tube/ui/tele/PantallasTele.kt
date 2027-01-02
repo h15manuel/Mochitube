@@ -538,10 +538,10 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
             }
         }
         if (partir && p.items.isNotEmpty()) item(key = "partir") {
-            // Al entrar, el foco va a «Seguir»; al volver de un video, donde estaba.
+            // Al entrar, el foco va a «Seguir»; al volver de un video abierto desde aquí, también.
             val foco = remember { FocusRequester() }; var puesto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) { if (!puesto) { puesto = true; delay(150); runCatching { foco.requestFocus() } } }
-            Row(Modifier.padding(horizontal = Margen), horizontalArrangement = Arrangement.spacedBy(12.dp)) { com.mochi.tube.ui.BotonesDeLista(titulo, p, { EstadoTele.abrir(it) }, Modifier.focusRequester(foco)) }
+            Row(Modifier.padding(horizontal = Margen), horizontalArrangement = Arrangement.spacedBy(12.dp)) { com.mochi.tube.ui.BotonesDeLista(titulo, p, { EstadoTele.volver = foco; EstadoTele.abrir(it) }, Modifier.focusRequester(foco)) }
         }
         if (p.items.isEmpty()) item(key = "nota") {
             when {
