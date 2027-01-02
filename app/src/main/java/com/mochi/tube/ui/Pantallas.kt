@@ -928,7 +928,8 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
     var filas by remember(channelId) { mutableStateOf<List<Fila>?>(null) }
     var elegida by remember(channelId) { mutableStateOf(0) }
     val paginas = remember(channelId) { HashMap<Int, Pagina>() }
-    LaunchedEffect(channelId) { filas = runCatching { Yt.canal(channelId) }.getOrDefault(emptyList()) }
+    var intento by remember(channelId) { mutableStateOf(0) }
+    LaunchedEffect(channelId, intento) { filas = null; filas = intentar { Yt.canal(channelId) }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val busca = remember(channelId) { BuscarEnCanal.de(channelId) }
         BarraVolver(titulo, { if (busca.abierta) busca.cerrar() else onBack() }, onBuscar = if (SuscripcionDeCanal.sirve(channelId) && !busca.abierta) busca::abrir else null)
@@ -948,7 +949,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
                 FeedVertical(halladas, onOpen, vacio = { EmptyNote("No encontré nada con «${busca.buscado}»", "Prueba con otras palabras.") }, modifier = Modifier.weight(1f), estilo = Ajustes.estiloInicio)
             }
             f == null -> Siluetas(Ajustes.estiloInicio, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Prueba de nuevo en un ratito.") }
+            f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Revisa la conexión y prueba de nuevo.") { GhostButton("Reintentar", AppIcons.Refresh, { intento++ }) } }
             else -> {
                 if (f.size > 1) BandejaChips(f.map { it.title.ifBlank { "Videos" } }, elegida, { elegida = it }, padding = PaddingValues(horizontal = 20.dp, vertical = 6.dp))
                 val p = paginas.getOrPut(elegida) { val fila = f[elegida]; Pagina { fila } }

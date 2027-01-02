@@ -578,10 +578,12 @@ private fun BuscarTele() {
     var filas by remember { mutableStateOf<List<FilaTele>?>(emptyList()) }
     var primero by remember { mutableStateOf<Video?>(null) }
     var sugerencias by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(b.buscado, Red.vuelta) {
+    var fallo by remember { mutableStateOf(false) }; var intento by remember { mutableIntStateOf(0) }
+    LaunchedEffect(b.buscado, intento, Red.vuelta) {
+        fallo = false
         if (b.buscado.isEmpty()) { filas = emptyList(); primero = null; return@LaunchedEffect }
         filas = null; primero = null
-        val r = intentar { Yt.buscar(b.buscado) }.getOrDefault(emptyList())
+        val r = intentar { Yt.buscar(b.buscado) }.getOrElse { fallo = true; emptyList() }
         primero = r.firstOrNull()?.items?.firstOrNull { it.kind == Video.Kind.VIDEO && !it.shorts }
         // El primero ya va en grande arriba: no se repite abajo. Y el título largo de YouTube sobra.
         filas = EstadoTele.aFilas(r.mapIndexed { i, f -> if (i == 0) f.copy(title = "Más resultados", items = f.items.filter { it.id == null || it.id != primero?.id }) else f }, "Más resultados")
@@ -614,7 +616,12 @@ private fun BuscarTele() {
         when {
             b.buscado.isEmpty() -> item(key = "categorias") { Categorias() }
             f == null -> item(key = "carga") { FilaCargando("resultados", Tamano.GRANDE) }
-            f.isEmpty() -> item(key = "nada") { EmptyNote("No encontré nada con «${b.buscado}»", "Prueba con otras palabras o revisa el internet.", Modifier.padding(horizontal = Margen)) }
+            fallo -> item(key = "fallo") {
+                val foco = remember { FocusRequester() }
+                LaunchedEffect(Unit) { delay(150); runCatching { foco.requestFocus() } }
+                EmptyNote("YouTube no responde ahora", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, modifier = Modifier.focusRequester(foco), onClick = { intento++ }) }
+            }
+            f.isEmpty() -> item(key = "nada") { EmptyNote("No encontré nada con «${b.buscado}»", "Prueba con otras palabras.", Modifier.padding(horizontal = Margen)) }
             else -> {
                 primero?.let { v -> item(key = "primero") { VideoDestacado(v, "Lo que más se parece") } }
                 itemsIndexed(f, key = { _, x -> System.identityHashCode(x) }) { i, x -> FilaVideos(x, if (i % 2 == 0) Tamano.NORMAL else Tamano.GRANDE) }
