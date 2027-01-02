@@ -49,6 +49,14 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
         return copy(vistos = (vistos.filter { it.id != id } + VideoLocal(id, "", "", cuando = despues(antes.cuando, ahora), fuera = true)).sortedByDescending { it.cuando }.take(TOPE_VISTOS))
     }
 
+    /** Suma [otros] sin tocar lo que ya se ve. Uno que se había quitado vuelve con una hora posterior: si no, al sincronizar se iría otra vez. */
+    fun sumarVistos(otros: List<VideoLocal>): Biblioteca {
+        val aqui = vistos.associateBy { it.id }
+        val vuelven = otros.filter { !it.fuera && aqui[it.id]?.fuera != false }.distinctBy { it.id }.map { v -> aqui[v.id]?.let { v.copy(cuando = despues(it.cuando, v.cuando)) } ?: v }
+        val ids = vuelven.mapTo(hashSetOf()) { it.id }
+        return copy(vistos = (vistos.filter { it.id !in ids } + vuelven).sortedByDescending { it.cuando }.take(TOPE_VISTOS))
+    }
+
     fun seguir(c: CanalLocal, si: Boolean, ahora: Long = System.currentTimeMillis()): Biblioteca {
         val antes = todosCanales.firstOrNull { it.id == c.id }
         if (!si && antes == null) return this
