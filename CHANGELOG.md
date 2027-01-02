@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.0 (in progress)
+## 3.2.0 — 2027-01-02
 - Subtitles your way, on the phone and on the TV: three sizes, with or without a background, lower or higher, with a live sample in Settings. Each device keeps its own.
 - «Volumen estable» has the same name everywhere, is also in the TV player's options, and is hidden on devices that can't do it.
 - Hold a video and choose «No me interesa» or «No recomendar este canal»: it leaves Home and what comes next, with «Deshacer». Search, the channel itself and your subscriptions still show it. YouTube isn't told. Settings → Personalización lists what you hid, to bring it back.
@@ -11,6 +11,7 @@
 - What you add to the queue survives closing the app: next time it offers to go on, and nothing plays by itself. Each account has its own, for a week.
 - Recent searches belong to each account: nobody else sees them, and they go away with the account. The ones you already had stay with the account in use.
 - Update the phone and the TV together: an older version doesn't sync groups or hidden items.
+- Not tried yet on a real TV, only on a virtual one: subtitles, groups, hidden items and recent searches per account. Groups with a YouTube account weren't tried on a real phone after their last fix.
 - AI (off by default): it can also change subtitles and stable volume, hide or forgive a video or channel, and add or remove a channel from a group. Never with a locked account.
 - New animations on the phone: channels, lists and settings grow from the card you tapped, with the page behind stepping back; going back with your finger returns the page to its card. Tabs slide one after the other, sheets bend their handle and bounce, and big titles shrink into the bar.
 - Send a video to the TV while another app is open there: Mochi Tube comes to the front with the video (it needs Android's «Display over other apps» permission; you can turn it off). Pressing play on the phone brings a paused video back too.
@@ -31,7 +32,7 @@
 - Comments can now be read on the TV too.
 - More live streams open: some only give their video to Android phones and others only to iPhones, so the app now asks both ways.
 
-## 3.1.0 (in progress)
+## 3.1.0 — released as part of 3.2.0
 - On the TV: Mochi Tube can now receive music from Mochy Music on your phone, so you don't need Mochy Music installed on the TV. The TV shows up as a device in your phone's Mochy Music: send songs, play next, queue, shuffle, repeat, volume, sleep timer and files from the phone. If you ask for the video there, the TV finds the official music video and plays it muted over the song, with the lyrics on top. What you hear is always the album version, and the video follows it, even when it has an intro or a scene in the middle.
 - A music screen for the TV: big cover, colors from the album, the queue with the remote, and lyrics that fill in word by word as they're sung, with lines that flow one after another (from Better Lyrics and LrcLib; when only the line is timed, the words are estimated). Up shows who sings: photo, story, release date, genre and credits. Going back keeps the music playing.
 - On the TV, a YouTube Music link now opens as music, with its lyrics and similar songs after it, instead of as a video.
