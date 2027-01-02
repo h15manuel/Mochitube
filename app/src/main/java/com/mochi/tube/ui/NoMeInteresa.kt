@@ -38,7 +38,7 @@ object NoMeInteresa {
     /** Un canal que sigues se deja de seguir; no se esconde. */
     fun sirveCanal(v: Video) = sirve(v) && !(Yt.local && Locales.sigue(v.channelId))
 
-    fun video(v: Video) = ocultar(v.id ?: return, v.title, "No te lo vuelvo a recomendar")
+    fun video(v: Video) { ocultar(v.id ?: return, v.title, "No te lo vuelvo a recomendar") }
 
     /** false = no se supo de qué canal es. */
     suspend fun canal(v: Video): Boolean {
