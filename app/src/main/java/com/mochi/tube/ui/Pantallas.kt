@@ -926,6 +926,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(titulo, onBack)
         val f = filas
+        FilaSuscribir(recordarSuscripcion(channelId, f?.flatMap { it.items }))
         when {
             f == null -> Siluetas(Ajustes.estiloInicio, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Prueba de nuevo en un ratito.") }

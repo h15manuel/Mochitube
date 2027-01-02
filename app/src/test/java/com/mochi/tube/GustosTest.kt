@@ -116,6 +116,14 @@ class GustosTest {
         assertEquals("las huellas se igualan y dejan de mandarse cosas", vuelta.huella(), versionVieja(vuelta).huella())
     }
 
+    @Test fun laSuscripcionSeLeeDeLosVideosDelCanal() {
+        val s = com.mochi.tube.ui.SuscripcionDeCanal
+        assertTrue(s.sirve(canal)); assertFalse("una lista no se sigue", s.sirve("VLPL123"))
+        val l = List(5) { v(it).aVideo() }
+        assertEquals("hasta tres, sin repetir", l.take(3).map { it.id }, s.candidatos(listOf(l[0]) + l))
+        assertTrue(s.candidatos(listOf(l[0].copy(kind = com.mochi.tube.data.Video.Kind.PLAYLIST))).isEmpty())
+    }
+
     @Test fun conElHistorialLlenoLasHuellasSeIgualan() {
         val lleno = (1..Biblioteca.TOPE_VISTOS).fold(Biblioteca()) { b, i -> b.ver(v(i), 1_000L + i) }
         val b = lleno.sacarVisto(v(5).id, 9_000); assertEquals(Biblioteca.TOPE_VISTOS, b.vistos.size)

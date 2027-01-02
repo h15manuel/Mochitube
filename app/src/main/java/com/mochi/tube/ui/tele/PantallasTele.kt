@@ -474,12 +474,14 @@ private fun CanalTele(c: PaginaTele.Canal) {
     val foto = EstadoSubs.canales.firstOrNull { it.channelId == c.id || it.title == c.nombre }?.thumb
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
     TinteDe(foto ?: primero?.thumb, Tonos.Azul)
+    val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, filas?.flatMap { it.pagina.items })
     ListaTele(arriba = 28.dp) {
         item(key = "nombre") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 BotonAtras { EstadoTele.atras() }
                 if (foto != null || primero != null) RedImagen(foto ?: primero?.thumb, Modifier.size(84.dp).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
-                Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                com.mochi.tube.ui.BotonSuscribir(suscripcion)
             }
         }
         val f = filas

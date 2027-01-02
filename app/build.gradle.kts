@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "3.2.1"
+        versionName = "3.3.0"
         // ARM de 64 bits (teléfonos) y de 32 (la mayoría de las teles y TV Box) en una sola APK; ABIS permite otras.
         ndk { abiFilters += (System.getenv("ABIS") ?: "arm64-v8a,armeabi-v7a").split(",").map { it.trim() } }
     }
