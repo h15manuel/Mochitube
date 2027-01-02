@@ -11,10 +11,11 @@ import org.json.JSONObject
 /** Algo que no quieres que te recomienden: un video, o un canal entero. [fuera]: lo perdonaste. */
 data class Oculto(val id: String, val nombre: String, val cuando: Long = 0, val fuera: Boolean = false) { val canal get() = Gustos.CANAL.matches(id) }
 
-data class CanalDeGrupo(val id: String, val nombre: String)
+/** [id] vacío: YouTube no siempre dice el id de los canales que sigues; entonces se reconoce por su nombre. */
+data class CanalDeGrupo(val id: String, val nombre: String) { val clave get() = id.ifEmpty { nombre.lowercase() } }
 /** Canales juntos con un nombre («Noticias»): sirven de filtro en Suscripciones. Un canal puede estar en varios. */
 data class GrupoCanales(val id: String, val nombre: String, val canales: List<CanalDeGrupo> = emptyList(), val cuando: Long = 0, val fuera: Boolean = false) {
-    fun tiene(v: Video) = canales.any { it.id == v.channelId || v.channelId == null && v.author.isNotBlank() && it.nombre.equals(v.author.trim(), true) }
+    fun tiene(v: Video) = canales.any { if (it.id.isNotEmpty() && v.channelId != null) it.id == v.channelId else v.author.isNotBlank() && it.nombre.equals(v.author.trim(), true) }
 }
 
 /** Lo que una cuenta eligió no ver y cómo ordenó sus canales. Como en [Biblioteca], en cada cosa manda el último cambio. */
@@ -31,7 +32,7 @@ data class Gustos(val todosOcultos: List<Oculto> = emptyList(), val todosGrupos:
     fun ponerGrupo(g: GrupoCanales, ahora: Long = System.currentTimeMillis()): Gustos {
         val antes = todosGrupos.firstOrNull { it.id == g.id }
         if (antes == null && grupos.size >= TOPE_GRUPOS || g.nombre.isBlank()) return this
-        return copy(todosGrupos = todosGrupos.filter { it.id != g.id } + g.copy(nombre = limpio(g.nombre, 30), canales = g.canales.distinctBy { it.id }.take(TOPE_CANALES), cuando = Biblioteca.despues(antes?.cuando, ahora)))
+        return copy(todosGrupos = todosGrupos.filter { it.id != g.id } + g.copy(nombre = limpio(g.nombre, 30), canales = g.canales.distinctBy { it.clave }.take(TOPE_CANALES), cuando = Biblioteca.despues(antes?.cuando, ahora)))
     }
     fun borrarGrupo(id: String) = todosGrupos.firstOrNull { it.id == id }?.let { ponerGrupo(it.copy(fuera = true, canales = emptyList())) } ?: this
 
@@ -41,7 +42,7 @@ data class Gustos(val todosOcultos: List<Oculto> = emptyList(), val todosGrupos:
     )
 
     fun huella(): String {
-        val t = (todosOcultos.map { "o ${it.id} ${it.cuando} ${it.fuera}" } + todosGrupos.map { g -> "g ${g.id} ${g.cuando} ${g.fuera} ${g.nombre} ${g.canales.joinToString(",") { it.id }}" }).sorted().joinToString("\n")
+        val t = (todosOcultos.map { "o ${it.id} ${it.cuando} ${it.fuera}" } + todosGrupos.map { g -> "g ${g.id} ${g.cuando} ${g.fuera} ${g.nombre} ${g.canales.joinToString(",") { it.clave }}" }).sorted().joinToString("\n")
         return java.security.MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
     }
 
@@ -65,7 +66,7 @@ data class Gustos(val todosOcultos: List<Oculto> = emptyList(), val todosGrupos:
             return Gustos(
                 objetos(o?.optJSONArray("o"), TOPE).filter { j -> j.optString("id").let { CANAL.matches(it) || VIDEO.matches(it) } }.map { Oculto(it.optString("id"), limpio(it.optString("n"), 80), hora(it), it.optBoolean("x")) }.distinctBy { it.id },
                 objetos(o?.optJSONArray("g"), TOPE_GRUPOS * 2).filter { GRUPO.matches(it.optString("id")) }.map { j ->
-                    GrupoCanales(j.optString("id"), limpio(j.optString("n"), 30).ifEmpty { "Grupo" }, objetos(j.optJSONArray("k"), TOPE_CANALES).filter { CANAL.matches(it.optString("id")) }.map { CanalDeGrupo(it.optString("id"), limpio(it.optString("n"), 80)) }.distinctBy { it.id }, hora(j), j.optBoolean("x"))
+                    GrupoCanales(j.optString("id"), limpio(j.optString("n"), 30).ifEmpty { "Grupo" }, objetos(j.optJSONArray("k"), TOPE_CANALES).map { CanalDeGrupo(it.optString("id").takeIf(CANAL::matches).orEmpty(), limpio(it.optString("n"), 80)) }.filter { it.clave.isNotEmpty() }.distinctBy { it.clave }, hora(j), j.optBoolean("x"))
                 }.distinctBy { it.id },
             )
         }

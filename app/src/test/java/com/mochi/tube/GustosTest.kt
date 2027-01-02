@@ -50,6 +50,13 @@ class GustosTest {
         assertEquals("lo mío no se pierde al juntarme con ella", 1, viejo.mezclar(suya).gustos.ocultos.size)
     }
 
+    @Test fun unGrupoReconoceSusVideos() {
+        val v = VideoLocal(video, "t", "Otro").aVideo()
+        assertTrue("por id, aunque el nombre cambie", g1.tiene(v.copy(channelId = canal)))
+        assertFalse(g1.tiene(v)); assertTrue("sin id, por nombre", g1.tiene(v.copy(author = " canal ")))
+        assertFalse("otro canal con el mismo nombre no entra", g1.tiene(v.copy(author = "Canal", channelId = "UC" + "b".repeat(22))))
+    }
+
     @Test fun borrarUnGrupoLoDejaSinCanales() {
         val x = Gustos().ponerGrupo(g1, 10).borrarGrupo(g1.id)
         assertTrue(x.grupos.isEmpty()); assertTrue(x.todosGrupos.single().canales.isEmpty())

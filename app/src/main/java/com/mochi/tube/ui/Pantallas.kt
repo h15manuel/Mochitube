@@ -422,6 +422,10 @@ object EstadoSubs {
     var canales by mutableStateOf<List<Video>>(emptyList())
     private fun nueva(): Pagina { val n = com.mochi.tube.data.Locales.Novedades(); return Pagina(renovar = { if (Yt.local) n.mas() else null }) { if (Yt.local) n.primera() else Yt.suscripciones() } }
     var pagina by mutableStateOf(nueva()); private set
+    private var elegido by mutableStateOf<String?>(null)
+    /** El grupo que se está mirando; null = todos los canales. Si se borró (o cambió la cuenta), vuelve a todos. */
+    val grupo get() = elegido?.let { id -> com.mochi.tube.data.MisGustos.actuales.grupos.firstOrNull { it.id == id } }
+    fun verGrupo(id: String?) { elegido = id }
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0
     fun limpiar() { generacion++; canales = emptyList(); pagina = nueva() }
@@ -461,14 +465,15 @@ fun SuscripcionesScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit) {
             vacio = { EmptyNote("Todavía no hay videos nuevos", "Cuando tus canales suban algo, aparece aquí.") },
             modifier = Modifier.fillMaxSize(),
             alRefrescar = { EstadoSubs.pagina.primera(true) },
-            estilo = Ajustes.estiloInicio, arriba = 0.dp,
+            estilo = Ajustes.estiloInicio, arriba = 0.dp, filtro = EstadoSubs.grupo?.let { g -> { v: Video -> g.tiene(v) } },
         ) {
             item(key = "enc") { Box(Modifier.statusBarsPadding()) { Encabezado("Suscripciones") { AvatarCuenta({ Cuentas.abierta = true }) } } }
             if (EstadoSubs.canales.isNotEmpty()) item(key = "canales") {
                 LazyRow(Modifier.sangrado(20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
-                    items(EstadoSubs.canales.distinctBy { it.channelId ?: it.title }, key = { it.channelId ?: it.title }) { CanalRedondo(it, onOpen) }
+                    items(EstadoSubs.canales.distinctBy { it.channelId ?: it.title }.filter { c -> EstadoSubs.grupo?.canales?.any { it.id.isNotEmpty() && it.id == c.channelId || it.nombre.equals(c.title, true) } ?: true }, key = { it.channelId ?: it.title }) { CanalRedondo(it, onOpen) }
                 }
             }
+            if (EstadoSubs.canales.isNotEmpty()) item(key = "grupos") { MochiTemaCelular { GruposChips(Modifier.sangrado(20.dp)) } }
         }
         BarraArriba("Suscripciones", conBarra, { Cuentas.abierta = true })
     }
