@@ -73,6 +73,7 @@ fun HojaOcultos(onCerrar: () -> Unit) {
     val l = MisGustos.actuales.ocultos
     com.mochi.diseno.Hoja(onDismissRequest = onCerrar, compacta = false, title = { Text("Lo que no te recomiendo") }, text = {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            item { Text("Vale solo en Mochi Tube: a YouTube no se le avisa.", color = Colores.Muted, fontSize = Letra.Detalle) }
             if (l.isEmpty()) item { Text("Nada por ahora. Mantén apretado un video y elige «No me interesa».", color = Colores.Muted, fontSize = Letra.Texto) }
             items(l.size, key = { l[it].id }) { i ->
                 FocoSurface({ MisGustos.perdonar(l[i].id) }, Modifier.fillMaxWidth(), shape = Forma.Portada, color = Colores.CardStrong) {

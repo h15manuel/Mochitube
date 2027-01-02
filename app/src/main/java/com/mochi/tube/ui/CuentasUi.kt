@@ -187,6 +187,8 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
     var leido by remember { mutableStateOf<com.mochi.tube.data.Respaldo.Leido?>(null) }
     val crearRespaldo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val p = guardarEn; guardarEn = null
+        // Se cerró la cuenta (o Android la app) mientras elegías dónde: el archivo quedaría vacío y parecería un respaldo.
+        if (uri != null && p == null) { runCatching { android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, uri) }; toast(ctx, "No se guardó el respaldo. Prueba de nuevo") }
         if (uri != null && p != null) scope.launch {
             val x = com.mochi.tube.data.Respaldo.escribir(p, Locales.de(p))
             val bien = intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(x) } } }.isSuccess
@@ -301,7 +303,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         unir?.let { p -> HojaUnir(p) { unir = null } }
         guardarEn?.let { p -> Preguntar("Respaldo de ${p.nombre}", "Lleva lo que vio, sus canales, sus listas y sus grupos. No lleva la clave. Cualquiera que tenga el archivo puede leerlo: guárdalo en un lugar tuyo.", "Elegir dónde", { guardarEn = null }) { crearRespaldo.launch(com.mochi.tube.data.Respaldo.archivo(p)) } }
         val l = leido; val a = traerA
-        if (l != null && a != null) Preguntar("¿Sumarlo a ${a.nombre}?", "Es de ${l.nombre}, del ${java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "CL")).format(java.util.Date(l.cuando))}: ${l.resumen}. Vuelve lo que falta y no se borra nada de lo que ya hay.", "Sumar", { leido = null; traerA = null }) {
+        if (l != null && a != null) Preguntar("¿Sumarlo a ${a.nombre}?", "Es de ${l.nombre}, del ${java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "CL")).format(java.util.Date(l.cuando))}: ${l.resumen}. No se borra nada de lo que ya hay, pero pueden volver canales y videos que habías quitado.", "Sumar", { leido = null; traerA = null }) {
             leido = null; traerA = null
             val sinLugar = com.mochi.tube.data.Respaldo.sumar(a, l); EstadoSubs.limpiar(); EstadoBiblio.vaciar()
             toast(ctx, if (sinLugar == 0) "Listo: el respaldo ya está en ${a.nombre}" else "Listo, pero $sinLugar listas no cupieron")

@@ -62,6 +62,12 @@ class ProveedorIA : ContentProvider() {
             val t = FutureTask {
                 if (Aparato.esTele || !Ajustes.ia) throw SecurityException("En Mochi Tube › Configuración › Dispositivos, activa «Permitir que la IA controle esta app»")
                 if (a.optBoolean("sinTele") && method != "estado" && (method == "tele" || Remoto.fase != Remoto.Fase.LOCAL)) throw SecurityException("Las teles están apagadas para esta IA en Mochi Puente")
+                // Lo de una cuenta con clave no se toca ni se cuenta mientras nadie la haya escrito.
+                if (method == "ocultos" || method == "grupos") {
+                    Candado.mirar(Reproductor.reproduciendo)
+                    if (!Yt.seSabe) throw IllegalStateException("Mochi Tube está partiendo: prueba de nuevo en unos segundos")
+                    if (Candado.cerrado) throw SecurityException("La cuenta tiene clave: ábrela primero en Mochi Tube")
+                }
                 when (method) { "control" -> control(a); "cola" -> cola(a); "tele" -> tele(a); "gustos" -> gustos(a); "ocultos" -> ocultos(a); "grupos" -> grupos(a); else -> estado() }
             }
             Handler(Looper.getMainLooper()).post(t)
@@ -135,14 +141,19 @@ class ProveedorIA : ContentProvider() {
         val accion = a.optString("accion")
         if (accion.isNotEmpty()) {
             val g = MisGustos.actuales.grupos.firstOrNull { it.nombre.equals(a.optString("grupo").trim(), true) } ?: throw IllegalArgumentException("No hay un grupo con ese nombre")
-            val c = a.optString("canal").takeIf(Gustos.CANAL::matches) ?: throw IllegalArgumentException("Falta el id del canal")
+            val c = a.optString("canal").takeIf(Gustos.CANAL::matches).orEmpty(); val n = Gustos.limpio(a.optString("nombre"), 80)
             when (accion) {
-                "agregar" -> MisGustos.ponerGrupo(g.copy(canales = g.canales + CanalDeGrupo(c, Gustos.limpio(a.optString("nombre"), 80))))
-                "sacar" -> MisGustos.ponerGrupo(g.copy(canales = g.canales.filter { it.id != c }))
+                "agregar" -> { if (c.isEmpty()) throw IllegalArgumentException("Falta el id del canal"); MisGustos.ponerGrupo(g.copy(canales = g.canales + CanalDeGrupo(c, n))) }
+                "sacar" -> {
+                    // Hay canales que YouTube entrega sin id: esos se sacan por su nombre exacto.
+                    val quedan = g.canales.filterNot { if (c.isNotEmpty() && it.id.isNotEmpty()) it.id == c else n.isNotEmpty() && it.nombre.equals(n, true) }
+                    if (quedan.size == g.canales.size) throw IllegalArgumentException("Ese canal no está en el grupo")
+                    MisGustos.ponerGrupo(g.copy(canales = quedan))
+                }
                 else -> throw IllegalArgumentException("No conozco esa acción")
             }
         }
-        return JSONObject().put("grupos", JSONArray(MisGustos.actuales.grupos.map { g -> JSONObject().put("nombre", g.nombre).put("canales", JSONArray(g.canales.take(60).map { it.nombre })) }))
+        return JSONObject().put("grupos", JSONArray(MisGustos.actuales.grupos.map { g -> JSONObject().put("nombre", g.nombre).put("canales", JSONArray(g.canales.take(60).map { JSONObject().put("id", it.id).put("nombre", it.nombre) })) }))
     }
 
     private fun video(a: JSONObject): EnCola = EnCola(a.optString("id").takeIf(Mensajes::idValido) ?: throw IllegalArgumentException("Falta el id del video"), Mensajes.limpio(a.optString("titulo"), 90), Mensajes.limpio(a.optString("canal"), 40))
