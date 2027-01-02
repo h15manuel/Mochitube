@@ -86,7 +86,9 @@ object Ajustes {
         shortsVistos = (shortsVistos + id).toList().takeLast(400).toSet()
         p.edit().putString("shorts_vistos", shortsVistos.joinToString(" ")).apply()
     }
-    var busquedas by mutableStateOf<List<String>>(emptyList()); private set
+    /** Las búsquedas recientes de cada cuenta ([Candado.llaveActiva]), en este aparato. Sin cuenta conocida, la llave es vacía. */
+    private var busquedasDe by mutableStateOf<Map<String, List<String>>>(emptyMap())
+    val busquedas: List<String> get() = if (Candado.cerrado) emptyList() else busquedasDe[Candado.llaveActiva].orEmpty()
 
     /**
      * Segundos de video cargados por adelantado (mínimo, máximo) según [buffer]: se pide más cuando queda el mínimo. No cambia cuánto tarda en
@@ -131,7 +133,7 @@ object Ajustes {
         vistosLocales = p.all.mapNotNull { (k, v) -> if (k.startsWith("seg_vistos ") && v is Long) k.removePrefix("seg_vistos ") to v else null }.toMap()
         desde = p.getLong("desde", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { p.edit().putLong("desde", it).apply() }
         shortsVistos = p.getString("shorts_vistos", "").orEmpty().split(' ').filter { it.isNotBlank() }.toSet()
-        busquedas = p.getString("busquedas", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        busquedasDe = p.all.mapNotNull { (k, v) -> if (v is String && (k == "busquedas" || k.startsWith("busquedas "))) k.removePrefix("busquedas").trim() to v.split('\n').filter { it.isNotBlank() } else null }.toMap()
     }
 
     fun cambiarSponsorBlock(v: Boolean) { sponsorBlock = v; p.edit().putBoolean("sb", v).apply() }
@@ -170,11 +172,23 @@ object Ajustes {
     fun recordarBusqueda(q: String) {
         val t = q.trim().replace('\n', ' ')
         if (t.isEmpty()) return
-        busquedas = Busquedas.agregar(busquedas, t)
-        p.edit().putString("busquedas", busquedas.joinToString("\n")).apply()
+        val c = Candado.llaveActiva; ponerBusquedas(c, Busquedas.agregar(busquedasDe[c].orEmpty(), t))
     }
-    fun olvidarBusqueda(q: String) { busquedas = busquedas - q; p.edit().putString("busquedas", busquedas.joinToString("\n")).apply() }
-    fun borrarBusquedas() { busquedas = emptyList(); p.edit().remove("busquedas").apply() }
+    fun olvidarBusqueda(q: String) { val c = Candado.llaveActiva; ponerBusquedas(c, busquedasDe[c].orEmpty() - q) }
+    fun borrarBusquedas() = ponerBusquedas(Candado.llaveActiva, emptyList())
+    /** Se borró la cuenta [llave]: sus búsquedas también. */
+    fun olvidarBusquedas(llave: String) = ponerBusquedas(llave, emptyList())
+    /** Antes había una sola lista para todas las cuentas: pasa a la que está puesta. Lo mismo con lo buscado antes de saber cuál era. */
+    fun repartirBusquedas() {
+        val c = Candado.llaveActiva; val sueltas = busquedasDe[""].orEmpty()
+        if (c.isEmpty() || sueltas.isEmpty()) return
+        ponerBusquedas(c, Busquedas.juntar(busquedasDe[c].orEmpty(), sueltas)); ponerBusquedas("", emptyList())
+    }
+    private fun ponerBusquedas(c: String, l: List<String>) {
+        busquedasDe = if (l.isEmpty()) busquedasDe - c else busquedasDe + (c to l)
+        val k = "busquedas $c".trim()
+        p.edit().apply { if (l.isEmpty()) remove(k) else putString(k, l.joinToString("\n")) }.apply()
+    }
     fun cambiarSalto(v: Int) { salto = v; p.edit().putInt("salto", v).apply() }
     fun cambiarEstiloInicio(v: Int) { estiloInicio = v; p.edit().putInt("estilo_inicio", v).apply() }
     fun cambiarEsquinas(v: Int) { esquinas = v; p.edit().putInt("esquinas", v).apply() }
@@ -200,4 +214,5 @@ object Busquedas {
     const val MAX = 12
     fun agregar(lista: List<String>, q: String): List<String> =
         (listOf(q) + lista.filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+    fun juntar(mias: List<String>, otras: List<String>): List<String> = (mias + otras).distinctBy { it.lowercase() }.take(MAX)
 }

@@ -98,6 +98,24 @@ class GustosTest {
         assertEquals("lo quitado en el respaldo no quita nada", a, a.sumarVistos(b.vistos.filter { it.fuera }))
     }
 
+    /** Lo que una versión anterior a los grupos lee y vuelve a mandar: los mismos campos de siempre, sin «gustos». */
+    private fun versionVieja(b: Biblioteca): Biblioteca {
+        val j = JSONObject(b.aJson().toString()); assertEquals("la versión vieja la acepta", 2, j.getInt("v"))
+        val x = JSONObject(); listOf("v", "vistos", "canales", "listas").forEach { x.put(it, j.get(it)) }
+        return Biblioteca.leer(x)
+    }
+
+    @Test fun conUnaVersionViejaNoSePierdeNada() {
+        val a = Biblioteca().ver(v(1), 10).ver(v(2), 20).sacarVisto(v(1).id, 30).seguir(CanalLocal(canal, "Canal", null), true, 40)
+            .let { it.copy(gustos = it.gustos.ocultar(video, "Un video", true).ponerGrupo(g1, 50)) }
+        val vieja = versionVieja(a)
+        assertTrue(vieja.gustos.ocultos.isEmpty() && vieja.gustos.grupos.isEmpty())
+        val vuelta = a.mezclar(vieja.ver(v(3), 60))
+        assertEquals("los grupos y lo oculto siguen", a.gustos, vuelta.gustos)
+        assertEquals("llega lo que vio la otra", listOf(v(3).id, v(2).id), vuelta.historial.map { it.id }); assertEquals(a.canales, vuelta.canales)
+        assertEquals("las huellas se igualan y dejan de mandarse cosas", vuelta.huella(), versionVieja(vuelta).huella())
+    }
+
     @Test fun conElHistorialLlenoLasHuellasSeIgualan() {
         val lleno = (1..Biblioteca.TOPE_VISTOS).fold(Biblioteca()) { b, i -> b.ver(v(i), 1_000L + i) }
         val b = lleno.sacarVisto(v(5).id, 9_000); assertEquals(Biblioteca.TOPE_VISTOS, b.vistos.size)
