@@ -475,6 +475,12 @@ private fun CanalTele(c: PaginaTele.Canal) {
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
     TinteDe(foto ?: primero?.thumb, Tonos.Azul)
     val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, filas?.flatMap { it.pagina.items })
+    val busca = remember(c.id) { com.mochi.tube.ui.BuscarEnCanal(c.id) }
+    val lupa = remember { FocusRequester() }; val scope = rememberCoroutineScope()
+    val cerrar = { busca.cerrar(); scope.launch { delay(60); runCatching { lupa.requestFocus() } }; Unit }
+    androidx.activity.compose.BackHandler(busca.abierta) { cerrar() }
+    val halladas = busca.pagina
+    LaunchedEffect(halladas, Red.vuelta) { halladas?.let { p -> p.primera(forzar = p.error); p.items.firstOrNull()?.let { EstadoTele.recuperar = clave(it) } } }
     ListaTele(arriba = 28.dp) {
         item(key = "nombre") {
             Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -482,10 +488,34 @@ private fun CanalTele(c: PaginaTele.Canal) {
                 if (foto != null || primero != null) RedImagen(foto ?: primero?.thumb, Modifier.size(84.dp).clip(Forma.Completa), anchoMax = 240, vacio = Pal.CardStrong)
                 Text(c.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 com.mochi.tube.ui.BotonSuscribir(suscripcion)
+                if (com.mochi.tube.ui.SuscripcionDeCanal.sirve(c.id)) BotonRedondo(AppIcons.Search, "Buscar en este canal", { if (busca.abierta) cerrar() else busca.abrir() }, Modifier.focusRequester(lupa), activo = busca.abierta)
+            }
+        }
+        if (busca.abierta) item(key = "campo") {
+            val dictar = com.mochi.tube.ui.rememberDictado { busca.texto = it; busca.buscar() }
+            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CampoTele(busca.texto, "Buscar en ${c.nombre}", { busca.texto = it.replace('\n', ' ').take(100) }, Modifier.weight(1f), AppIcons.Search, ImeAction.Search) { busca.buscar() }
+                if (dictar != null) BotonRedondo(com.mochi.tube.ui.AppIcons.Micro, "Buscar por voz", dictar)
             }
         }
         val f = filas
-        if (f == null) item(key = "carga") { FilaCargando("los videos", Tamano.GRANDE) }
+        if (halladas != null) {
+            if (halladas.items.isEmpty()) item(key = "nada") {
+                when {
+                    halladas.error -> EmptyNote("No pude buscar en este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { halladas.primera(true) } }) }
+                    halladas.listo -> EmptyNote("No encontré nada con «${busca.buscado}»", "Prueba con otras palabras.", Modifier.padding(horizontal = Margen))
+                    else -> FilaCargando("los videos", Tamano.GRANDE)
+                }
+            }
+            val pares = halladas.items.chunked(2)
+            itemsIndexed(pares, key = { _, par -> "h" + clave(par.first()) }) { i, par ->
+                if (i >= pares.size - 2) LaunchedEffect(halladas.items.size) { halladas.mas() }
+                Row(Modifier.fillMaxWidth().padding(horizontal = Margen - 10.dp).quedaEnLaFila(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    par.forEach { v -> VideoEnLista(v, Modifier.weight(1f)) { EstadoTele.abrir(v) } }
+                    if (par.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+        } else if (f == null) item(key = "carga") { FilaCargando("los videos", Tamano.GRANDE) }
         else if (f.isEmpty()) item(key = "nota") {
             EmptyNote("No pude cargar este canal", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { intento++ }) }
         } else itemsIndexed(f, key = { _, x -> System.identityHashCode(x) }) { i, x -> FilaVideos(x, if (i % 2 == 0) Tamano.GRANDE else Tamano.NORMAL) }

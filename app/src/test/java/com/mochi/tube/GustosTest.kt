@@ -116,6 +116,11 @@ class GustosTest {
         assertEquals("las huellas se igualan y dejan de mandarse cosas", vuelta.huella(), versionVieja(vuelta).huella())
     }
 
+    @Test fun loQueSeBuscaEnUnCanalNoRompeElPedido() {
+        for (q in listOf("educación", "dice \"hola\"", "a\\b", "50% real")) assertEquals(q, JSONObject("{\"query\":\"${com.mochi.tube.data.Enlaces.sinRomper(q)}\"}").getString("query"))
+        assertEquals("sin saltos", "ab", com.mochi.tube.data.Enlaces.sinRomper(" a\nb ")); assertEquals(100, com.mochi.tube.data.Enlaces.sinRomper("x".repeat(300)).length)
+    }
+
     @Test fun seguirUnaLista() {
         val p = com.mochi.tube.data.Partir; val min = 60_000L
         fun l(vararg visto: Int) = visto.mapIndexed { i, x -> v(i).aVideo().copy(durationMs = 10 * min, watched = x) }

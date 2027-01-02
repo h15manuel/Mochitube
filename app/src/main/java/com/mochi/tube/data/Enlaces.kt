@@ -60,6 +60,9 @@ object Enlaces {
         return (duracionMs * porcentaje / 100 - 5_000).coerceAtLeast(0)
     }
 
+    /** El motor pone el texto tal cual dentro de un JSON: unas comillas lo romperían. */
+    internal fun sinRomper(q: String) = q.filter { !it.isISOControl() }.trim().take(100).replace("\\", "\\\\").replace("\"", "\\\"")
+
     /** Un tramo tocable de una descripción: un tiempo («1:23» → ms) o un enlace. [desde]..[hasta] en el texto. */
     data class Tramo(val desde: Int, val hasta: Int, val ms: Long? = null, val url: String? = null)
 

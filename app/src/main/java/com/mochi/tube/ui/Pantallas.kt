@@ -526,6 +526,31 @@ private val Categorias = listOf(
     Triple("Podcasts", Color(0xFF4E5E6E), AppIcons.Micro),
 )
 
+/** Campo de búsqueda en píldora (#141416), como en Mochy: el de Buscar y el de la página de un canal. [acciones]: lo que va después de «Borrar». */
+@Composable
+private fun CampoBusqueda(texto: String, onTexto: (String) -> Unit, ayuda: String, onBuscar: () -> Unit, foco: FocusRequester, modifier: Modifier = Modifier, acciones: @Composable () -> Unit = {}) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(Pal.Card).padding(start = 20.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (texto.isEmpty()) Text(ayuda, color = Pal.Placeholder, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Si el texto cambia desde afuera (una sugerencia, la voz), la marquita queda al final y no donde ibas escribiendo.
+            var campo by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
+            BasicTextField(
+                campo.takeIf { it.text == texto } ?: alFinal(texto), { campo = it; onTexto(it.text) }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onBuscar() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(foco),
+            )
+        }
+        if (texto.isNotEmpty()) RoundIconButton(AppIcons.Close, "Borrar", { onTexto(""); runCatching { foco.requestFocus() } }, Color.Transparent, 40.dp)
+        acciones()
+    }
+}
+
 @Composable
 fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
     val e = EstadoBuscar
@@ -549,27 +574,8 @@ fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
     LaunchedEffect(e.pedirFoco) { if (e.pedirFoco > 0) runCatching { foco.requestFocus(); teclado?.show() } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.padding(horizontal = 20.dp)) { Encabezado("Buscar") { AvatarCuenta(onCuenta) } }
-        // Campo de búsqueda en píldora de 48 dp (#141416), como en Mochy.
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape)
-                .background(Pal.Card).padding(start = 20.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                if (e.texto.isEmpty()) Text("Videos, canales, música…", color = Pal.Placeholder, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                // Si el texto cambia desde afuera (una sugerencia, la voz), la marquita queda al final y no donde ibas escribiendo.
-                var campo by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
-                BasicTextField(
-                    campo.takeIf { it.text == e.texto } ?: alFinal(e.texto), { campo = it; e.texto = it.text }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(Color.White),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { buscar(e.texto) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(foco),
-                )
-            }
-            if (e.texto.isNotEmpty()) RoundIconButton(AppIcons.Close, "Borrar", { e.texto = ""; runCatching { foco.requestFocus() } }, Color.Transparent, 40.dp)
-            else if (dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, Color.Transparent, 40.dp)
+        CampoBusqueda(e.texto, { e.texto = it }, "Videos, canales, música…", { buscar(e.texto) }, foco, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            if (e.texto.isEmpty() && dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, Color.Transparent, 40.dp)
             // Con una tele conectada, lo escrito se puede buscar allá.
             if (e.texto.isNotBlank() && com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty())
                 RoundIconButton(com.mochi.diseno.AppIcons.Tv, "Buscar en la tele", { teclado?.hide(); com.mochi.tube.ui.aparatos.BuscarEnTele.mandar(e.texto) }, Color.Transparent, 40.dp)
@@ -924,10 +930,23 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
     val paginas = remember(channelId) { HashMap<Int, Pagina>() }
     LaunchedEffect(channelId) { filas = runCatching { Yt.canal(channelId) }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BarraVolver(titulo, onBack)
+        val busca = remember(channelId) { BuscarEnCanal(channelId) }
+        BarraVolver(titulo, onBack, onBuscar = if (SuscripcionDeCanal.sirve(channelId) && !busca.abierta) busca::abrir else null)
         val f = filas
         FilaSuscribir(recordarSuscripcion(channelId, f?.flatMap { it.items }))
+        if (busca.abierta) {
+            val foco = remember { FocusRequester() }; val teclado = LocalSoftwareKeyboardController.current
+            androidx.activity.compose.BackHandler { teclado?.hide(); busca.cerrar() }
+            LaunchedEffect(Unit) { if (busca.pagina == null) runCatching { foco.requestFocus(); teclado?.show() } }
+            CampoBusqueda(busca.texto, { busca.texto = it }, "Buscar en $titulo", { teclado?.hide(); busca.buscar() }, foco, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                if (busca.texto.isEmpty()) RoundIconButton(AppIcons.Close, "Cerrar la búsqueda", { teclado?.hide(); busca.cerrar() }, Color.Transparent, 40.dp)
+            }
+        }
+        val halladas = busca.pagina
         when {
+            halladas != null -> androidx.compose.runtime.key(halladas) {
+                FeedVertical(halladas, onOpen, vacio = { EmptyNote("No encontré nada con «${busca.buscado}»", "Prueba con otras palabras.") }, modifier = Modifier.weight(1f), estilo = Ajustes.estiloInicio)
+            }
             f == null -> Siluetas(Ajustes.estiloInicio, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             f.isEmpty() -> Box(Modifier.padding(20.dp)) { EmptyNote("No pude abrir el canal", "Prueba de nuevo en un ratito.") }
             else -> {
@@ -971,11 +990,12 @@ private fun FilaBotonesDeLista(titulo: String, p: Pagina, onOpen: (Video) -> Uni
 
 /** Botón atrás redondo de Mochy y el título grande al lado. */
 @Composable
-fun BarraVolver(titulo: String, onBack: () -> Unit, onMas: (() -> Unit)? = null) {
+fun BarraVolver(titulo: String, onBack: () -> Unit, onMas: (() -> Unit)? = null, onBuscar: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BotonAtras(onBack)
         Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.05).em, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 14.dp).weight(1f))
+        if (onBuscar != null) RoundIconButton(AppIcons.Search, "Buscar en este canal", onBuscar, Pal.CardStrong)
         if (onMas != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Pal.CardStrong).clickable(onClickLabel = "Opciones de la lista", onClick = onMas), contentAlignment = Alignment.Center) { Icon(com.mochi.diseno.AppIcons.More, "Opciones", Modifier.size(20.dp)) }
     }
 }
