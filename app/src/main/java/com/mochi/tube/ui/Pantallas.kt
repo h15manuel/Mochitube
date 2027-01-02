@@ -986,7 +986,7 @@ fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> U
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FilaBotonesDeLista(titulo: String, p: Pagina, onOpen: (Video) -> Unit) = androidx.compose.foundation.layout.FlowRow(
-    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { BotonesDeLista(titulo, p, onOpen) }
+    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { BotonesDeLista(titulo, p, onOpen) }
 
 /** Botón atrás redondo de Mochy y el título grande al lado. */
 @Composable
