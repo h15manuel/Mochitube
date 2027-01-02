@@ -23,5 +23,5 @@ di "$(t toca 'Buscar en este canal')"; sleep 2; t toca 'Buscar en Google'; sleep
 inicio; t toca Buscar; sleep 3; cap recientes; di "lo del canal no quedó en recientes: $(t hay qzxwvkjh >/dev/null && echo 'MAL, quedó' || echo bien)"
 # una lista
 inicio; orden '{"c":"buscar","texto":"android basics playlist"}'; sleep 7; for i in 1 2 3 4 5 6; do k 20; done; cap buscar-lista; di "lista: $(t toca 'videos')"; sleep 8; cap lista
-di "botones: $(t hay 'Ver desde el principio'; t hay Seguir; t hay Mezclar) | foco: $(foco)"; di "$(t toca 'Mezclar')"; sleep 9; cap mezclada; k 4; sleep 2; k 4; sleep 3; cap vuelta; di "foco al volver: $(foco)"
+di "botones: $(t hay 'Desde el principio'; t hay Seguir; t hay Mezclar) | foco: $(foco)"; di "$(t toca 'Mezclar')"; sleep 9; cap mezclada; k 4; sleep 3; cap vuelta; di "foco al volver: $(foco)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -400 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
