@@ -7,7 +7,7 @@ di(){ echo "[$(date +%T)] $*" | tee -a "$R"; }
 k(){ for x in "$@"; do s input keyevent "$x"; sleep 0.7; done; }
 t(){ timeout 60 python3 $D/toca.py "$@"; }
 inicio(){ s am force-stop $P; s am start -n $P/.MainActivity >/dev/null; sleep 9; }
-foco(){ t ver | grep '\] \*' | head -2 | tr '\n' ' '; }
+foco(){ t enfocado; }
 orden(){ timeout 60 python3 $D/tubo.py orden "$1" 2>&1 | tail -1; }
 adb install -r "$APK" 2>&1 | tail -1; s pm path $P | grep -q package || { di "NO SE INSTALÓ: nada de lo que sigue vale"; exit 1; }; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 adb emu redir add tcp:47821:47821; inicio; t toca Ajustes; sleep 2.5; t ultimo 'Conectar un celular'; sleep 2.5; t ultimo 'Conectar un celular'; sleep 3
@@ -24,4 +24,7 @@ inicio; t toca Buscar; sleep 3; cap recientes; di "lo del canal no quedó en rec
 # una lista
 inicio; orden '{"c":"buscar","texto":"android basics playlist"}'; sleep 7; for i in 1 2 3 4 5 6; do k 20; done; cap buscar-lista; di "lista: $(t toca 'videos')"; sleep 8; cap lista
 di "botones: $(t hay 'Desde el principio'; t hay Seguir; t hay Mezclar) | foco: $(foco)"; di "$(t toca 'Mezclar')"; sleep 9; cap mezclada; k 4; sleep 3; cap vuelta; di "foco al volver: $(foco)"
+# lo mismo, pero solo con el control
+inicio; orden '{"c":"buscar","texto":"android basics playlist"}'; sleep 7; k 20 20 20 20 20 20 19; for i in 1 2 3 4 5 6 7 8; do x=$(foco); di "voy en: $x"; echo "$x" | grep -qE '[0-9]+ (videos|lessons)' && break; k 22; done
+k 23; sleep 9; cap lista-control; di "al entrar, el foco va a: $(foco)"; k 22; di "a la derecha: $(foco)"; k 23; sleep 8; k 4; sleep 4; cap vuelta-control; di "al volver de un video: $(foco)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -400 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
