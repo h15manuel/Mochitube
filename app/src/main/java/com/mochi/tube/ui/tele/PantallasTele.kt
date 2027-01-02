@@ -474,7 +474,7 @@ private fun CanalTele(c: PaginaTele.Canal) {
     val foto = EstadoSubs.canales.firstOrNull { it.channelId == c.id || it.title == c.nombre }?.thumb
     val primero = filas?.firstOrNull()?.pagina?.items?.firstOrNull()
     TinteDe(foto ?: primero?.thumb, Tonos.Azul)
-    val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, filas?.flatMap { it.pagina.items })
+    val suscripcion = com.mochi.tube.ui.recordarSuscripcion(c.id, c.nombre, filas?.flatMap { it.pagina.items })
     val busca = remember(c.id) { com.mochi.tube.ui.BuscarEnCanal(c.id) }
     val lupa = remember { FocusRequester() }; val scope = rememberCoroutineScope()
     val cerrar = { busca.cerrar(); scope.launch { delay(60); runCatching { lupa.requestFocus() } }; Unit }

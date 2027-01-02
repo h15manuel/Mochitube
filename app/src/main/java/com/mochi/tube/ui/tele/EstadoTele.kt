@@ -132,7 +132,8 @@ object EstadoTele {
                 Sesion.abrir(v)
                 viendo = true
             }
-            Video.Kind.CHANNEL -> { val c = v.channelId; entrar(if (c != null) PaginaTele.Canal(c, v.title) else PaginaTele.Lista(v)); viendo = false }
+            // Las listas de Buscar llegan con pinta de canal («VL…»): se abren como lista, con «Seguir» y «Mezclar».
+            Video.Kind.CHANNEL -> { val c = v.channelId; entrar(if (c?.startsWith("VL") == true) PaginaTele.Lista(v.copy(kind = Video.Kind.PLAYLIST, playlistId = c)) else if (c != null) PaginaTele.Canal(c, v.title) else PaginaTele.Lista(v)); viendo = false }
             Video.Kind.PLAYLIST -> { entrar(PaginaTele.Lista(v)); viendo = false }
         }
     }
