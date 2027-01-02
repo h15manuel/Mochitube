@@ -26,7 +26,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlin.math.sqrt
 
 /** Cómo se marca en la tele lo que tiene el control encima: se agranda y brilla. Aquí se cambian sus medidas. */
 object Foco {
@@ -93,11 +92,12 @@ fun Modifier.brilloFoco(source: InteractionSource, shape: Shape): Modifier {
         val r = when (val o = shape.createOutline(size, layoutDirection, this)) { is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x; else -> 0f }
         // Lo ancho suele estar dentro de una lista o una hoja: con una luz corta no se ve cortada en sus bordes.
         val largo = (if (size.width > 340.dp.toPx() && size.height < 100.dp.toPx()) 12.dp else 30.dp).toPx()
-        val dentro = 4.dp.toPx(); val n = 12
+        val dentro = 4.dp.toPx(); val n = 15
         for (k in 0 until n) {
-            val fuera = largo * (1f - sqrt(k / n.toFloat()))
+            // La de más afuera casi no se ve y cada una hacia adentro pesa más: así la luz termina sin un borde.
+            val fuera = largo * (1f - k / n.toFloat()); val peso = (2 * k + 1) / (n * n).toFloat()
             val ancho = fuera + dentro; val e = (fuera - dentro) / 2f
-            drawRoundRect(Foco.Brillo.copy(alpha = 0.55f / n * p * 1.25f), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius((r + e).coerceAtLeast(0f)), Stroke(ancho))
+            drawRoundRect(Foco.Brillo.copy(alpha = 0.65f * peso * p), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius((r + e).coerceAtLeast(0f)), Stroke(ancho))
         }
     }
 }

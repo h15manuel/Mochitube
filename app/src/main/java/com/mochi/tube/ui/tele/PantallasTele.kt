@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -317,7 +318,14 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
                 drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.78f), 0.3f to Color.Black.copy(alpha = 0.62f), 0.56f to Color.Transparent))
                 drawRect(Brush.horizontalGradient(0f to Color.Transparent, BORDE_IMAGEN / (1f - INICIO_IMAGEN) to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-            }, entra, label = "imagen de la portada") { i -> ideas.getOrNull(i)?.let { v -> Miniatura(v, Modifier.fillMaxSize(), grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) } } }
+            }, entra, label = "imagen de la portada") { i -> ideas.getOrNull(i)?.let { v ->
+                // Muchas imágenes traen sus propias franjas negras arriba y abajo: se agranda lo justo para dejarlas fuera.
+                var agranda by remember(v.id) { mutableFloatStateOf(1f) }
+                Miniatura(v, Modifier.fillMaxSize().graphicsLayer { scaleX = agranda; scaleY = agranda }, grande = true) { b ->
+                    EstadoTele.tinte = tinteVivo(b, Tonos.Rosa)
+                    agranda = sinFranjas(b.width, b.height, 749f / 372f) { x, y -> b.getPixel(x, y) }
+                }
+            } }
         Column(Modifier.padding(start = Margen, top = BajoLaBarra).widthIn(max = 450.dp)) {
             // La imagen llega hasta detrás del texto: una sombra suave lo mantiene legible sobre una clara.
             val sombra = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 14f)
@@ -356,6 +364,24 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
             ideas.indices.forEach { i -> Punto(i == cual, quieta) }
         }
     }
+}
+
+/**
+ * Cuánto agrandar una imagen de [ancho]×[alto], puesta en un marco de proporción [marco], para que no se vean sus franjas negras de arriba y
+ * abajo. 1 si no tiene. Una franja son filas enteras casi negras, parecidas en los dos lados; una imagen oscura entera no cuenta.
+ */
+internal fun sinFranjas(ancho: Int, alto: Int, marco: Float, pixel: (Int, Int) -> Int): Float {
+    if (ancho < 32 || alto < 32) return 1f
+    fun negra(y: Int) = (1..15).all { k -> val c = pixel(ancho * k / 16, y); maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) < 20 }
+    val tope = alto * 3 / 10
+    val arriba = (0 until tope).firstOrNull { !negra(it) } ?: return 1f
+    val abajo = (0 until tope).firstOrNull { !negra(alto - 1 - it) } ?: return 1f
+    val franja = minOf(arriba, abajo)
+    if (franja == 0) return 1f
+    // Una fila más, por el borde borroso entre la franja y la imagen. Lo que el marco ya recorta no hace falta agrandarlo.
+    val util = alto - 2f * (franja + 1)
+    val seVe = minOf(alto.toFloat(), ancho / marco)
+    return (seVe / util).coerceIn(1f, 1.5f)
 }
 
 /** Aparte, para que su animación no rehaga toda la portada en cada cuadro. */
