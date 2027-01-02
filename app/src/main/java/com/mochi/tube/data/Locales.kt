@@ -210,7 +210,7 @@ object Locales {
     class Novedades(
         /** Solo estos canales (un grupo), con la cuenta que sea; null = los que sigue la cuenta local. */
         private val solo: List<CanalLocal>? = null,
-        /** Lo de un canal del que YouTube no dijo el id, por su nombre. */
+        /** Lo de un canal del que YouTube no dijo el id, por su nombre; null = no está entre los que se siguen. */
         private val sinId: suspend (String) -> Fila? = { null },
     ) {
         private var porVer: List<CanalLocal> = emptyList()
@@ -232,7 +232,7 @@ object Locales {
                     val ya = ultimos[llave]?.takeIf { ahora - it.cuando < 20 * 60_000L }
                     if (ya != null) Result.success(ya.videos) else intentar { if (c.id.isNotEmpty()) Yt.canal(c.id) else listOfNotNull(sinId(c.nombre)) }.map { f ->
                         f.flatMap { it.items }.filter { it.kind == Video.Kind.VIDEO && !it.shorts && !it.upcoming }.distinctBy { it.id }.take(10).map { if (it.author.isBlank()) it.copy(author = c.nombre) else it }
-                            .also { ultimos[llave] = Ultimos(ahora, it) }
+                            .also { if (c.id.isNotEmpty() || f.isNotEmpty()) ultimos[llave] = Ultimos(ahora, it) } // no haberlo encontrado no es «sin videos»
                     }
                 } } }.awaitAll()
             }

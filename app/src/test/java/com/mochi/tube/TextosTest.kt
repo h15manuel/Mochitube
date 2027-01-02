@@ -69,6 +69,12 @@ class BusquedasTest {
         assertEquals(com.mochi.tube.data.Busquedas.MAX, l.size)
         assertEquals("b19", l.first())
     }
+
+    @Test fun lasDeAntesSeJuntanSinRepetir() {
+        val b = com.mochi.tube.data.Busquedas
+        assertEquals(listOf("gatos", "perros"), b.juntar(listOf("gatos"), listOf("Gatos", "perros")))
+        assertEquals(b.MAX, b.juntar(List(10) { "a$it" }, List(10) { "b$it" }).size)
+    }
 }
 
 class AutorShortTest {

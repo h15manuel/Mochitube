@@ -81,6 +81,7 @@ import com.mochi.tube.data.Ajustes
 import com.mochi.tube.data.Fila
 import com.mochi.tube.data.Video
 import com.mochi.tube.data.Yt
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -433,6 +434,7 @@ object EstadoSubs {
         val g = grupo ?: return pagina
         return deGrupo.getOrPut("${Yt.local} ${g.id} ${g.cuando}") {
             val n = com.mochi.tube.data.Locales.Novedades(g.canales.map { com.mochi.tube.data.CanalLocal(it.id, it.nombre, null) }) { nombre ->
+                cargarCanales(); if (canales.isEmpty()) throw java.io.IOException("Sin la lista de canales") // sin ella no se sabe cuál es: se pide de nuevo
                 canales.firstOrNull { it.title.trim().equals(nombre, true) }?.raw?.let { Yt.abrirGrupo(it) }
             }
             Pagina(renovar = { n.mas() }) { n.primera() }
@@ -441,10 +443,14 @@ object EstadoSubs {
     /** Cambió la cuenta o lo que sigue una cuenta local. */
     private var generacion = 0
     fun limpiar() { generacion++; canales = emptyList(); pagina = nueva(); deGrupo.clear() }
+    private val cargando = kotlinx.coroutines.sync.Mutex()
     suspend fun cargarCanales() {
         if (canales.isNotEmpty()) return
-        val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
-        if (g == generacion) canales = l
+        cargando.withLock {
+            if (canales.isNotEmpty()) return
+            val g = generacion; val l = intentar { Yt.canalesSuscritos()?.items }.getOrNull().orEmpty()
+            if (g == generacion) canales = l
+        }
     }
 }
 

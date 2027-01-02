@@ -9,6 +9,7 @@
 - Type on the phone and search on the TV, from Buscar or from the remote. Voice search on the TV too, when it has dictation.
 - «Quitar del historial» in a video's menu, for accounts without a user, with «Deshacer». It leaves your other device too, and Home stops learning from it. Update both: an older version shows it as a card without a name.
 - What you add to the queue survives closing the app: next time it offers to go on, and nothing plays by itself. Each account has its own, for a week.
+- Recent searches belong to each account: nobody else sees them, and they go away with the account. The ones you already had stay with the account in use.
 - Update the phone and the TV together: an older version doesn't sync groups or hidden items.
 - AI (off by default): it can also change subtitles and stable volume, hide or forgive a video or channel, and add or remove a channel from a group. Never with a locked account.
 - New animations on the phone: channels, lists and settings grow from the card you tapped, with the page behind stepping back; going back with your finger returns the page to its card. Tabs slide one after the other, sheets bend their handle and bounce, and big titles shrink into the bar.

@@ -137,7 +137,7 @@ object Cuentas {
         soltarVideo()
         val llave = Candado.llaveActiva
         val bien = intentar { Yt.salir() }.isSuccess
-        if (bien) { com.mochi.tube.data.Cola.olvidar(llave); pedirSiHace() }
+        if (bien) { com.mochi.tube.data.Cola.olvidar(llave); com.mochi.tube.data.Ajustes.olvidarBusquedas(llave); pedirSiHace() }
         recargar(); return bien
     }
 
@@ -280,14 +280,14 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     val era = u.puesta
                     if (era) Cuentas.soltarVideo()
                     if (Locales.perfiles.size < 2) Locales.crear(Locales.INVITADO)
-                    Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); com.mochi.tube.data.Cola.olvidar(u.llave); Yt.revisarCuenta()
+                    Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); com.mochi.tube.data.Cola.olvidar(u.llave); com.mochi.tube.data.Ajustes.olvidarBusquedas(u.llave); Yt.revisarCuenta()
                     if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
             } else HojaConfirmar("¿Salir de «${u.nombre}»?", "Tus listas e historial siguen en YouTube. Para volver hay que entrar de nuevo con el código.", "Salir", { borrar = null }) {
                 hecho(); scope.launch {
                     val era = u.puesta
                     if (era) Cuentas.soltarVideo()
-                    intentar { Yt.sacar(u.youtube!!); Candado.poner(u.llave, null); com.mochi.tube.data.Cola.olvidar(u.llave) }.onFailure { toast(ctx, "No pude salir. Prueba de nuevo") }
+                    intentar { Yt.sacar(u.youtube!!); Candado.poner(u.llave, null); com.mochi.tube.data.Cola.olvidar(u.llave); com.mochi.tube.data.Ajustes.olvidarBusquedas(u.llave) }.onFailure { toast(ctx, "No pude salir. Prueba de nuevo") }
                     todas = Cuentas.todas()
                     if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
@@ -563,7 +563,7 @@ private fun HojaTraer(p: Perfil, onEntrar: () -> Unit, onCerrar: () -> Unit) {
                 l == null -> Text("Mirando tus cuentas…", color = Pal.Muted, fontSize = Letra.Texto)
                 l.isEmpty() -> Text("Primero entra con tu cuenta de YouTube en ${Cuentas.aqui}. Después vuelve aquí y trae lo que quieras.", color = Pal.Muted, fontSize = Letra.Texto)
                 else -> {
-                    Text("Es una copia: en YouTube no cambia nada.", color = Pal.Muted, fontSize = Letra.Texto)
+                    Text("Es una copia: en YouTube no cambia nada. Pueden volver canales y videos que habías quitado de aquí.", color = Pal.Muted, fontSize = Letra.Texto)
                     if (l.size > 1) l.forEachIndexed { i, y -> FocoSurface({ cual = i }, Modifier.fillMaxWidth().semantics { selected = i == cual }, shape = Forma.Chica, color = if (i == cual) Pal.Elegido else Pal.CardStrong) { Text(y.nombre, Modifier.padding(14.dp), fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
                     else Text("Desde ${l[0].nombre}", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
                     ToggleRow("Canales", "A los que estás suscrito", q.canales) { q = q.copy(canales = it) }
