@@ -149,6 +149,8 @@ object Locales {
         } else if (suya.isNotEmpty() && p.clave.isEmpty()) anotar(perfiles.map { if (it.id == id) it.copy(clave = suya, cuando = p.cuando + 1) else it })
         val b = de(p); val m = b.mezclar(otra)
         if (m.huella() != b.huella() || m.gustos.huella() != b.gustos.huella()) escribir(p, m)
+        // Lo quitaron en el otro aparato mientras suena aquí: el próximo guardado no lo devuelve.
+        if (p.id == actual.id && Yt.local) com.mochi.tube.player.Reproductor.actual?.videoId?.let { v -> if (m.vistos.any { it.id == v && it.fuera } && b.vistos.any { it.id == v && !it.fuera }) com.mochi.tube.player.Reproductor.noAnotar(v, true) }
     }
 
     // ---------- Lo que guarda la cuenta puesta ----------

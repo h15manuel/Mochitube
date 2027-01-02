@@ -101,4 +101,11 @@ class GustosTest {
         assertTrue(com.mochi.tube.data.Cola.leer(s, 1_001 + 7 * dia).isEmpty()); assertTrue("reloj para atrás", com.mochi.tube.data.Cola.leer(s, 999).isEmpty())
         for (x in listOf(null, "", "{", "{\"c\":1000}", "{\"c\":1000,\"v\":[{\"id\":\"<x>\"}]}")) assertTrue("$x", com.mochi.tube.data.Cola.leer(x, 1_000).isEmpty())
     }
+
+    @Test fun laListaDeUnaCuentaNoSigueEnOtra() {
+        val c = com.mochi.tube.data.Cola
+        c.poner("Lista de A", listOf(v(1).aVideo(), v(2).aVideo())); c.alAbrir(v(1).id); c.agregarAlFinal(v(3).aVideo())
+        c.soltarTodo(); c.alAbrir(v(1).id) // la otra cuenta abre el mismo video desde Inicio
+        assertTrue(c.videos.isEmpty()); assertTrue(c.agregados.isEmpty()); assertEquals("", c.nombre)
+    }
 }

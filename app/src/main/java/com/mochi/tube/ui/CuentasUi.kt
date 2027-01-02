@@ -135,8 +135,9 @@ object Cuentas {
     /** Sale de la cuenta de YouTube. Queda puesta una sin usuario: si tiene clave, se pide. */
     suspend fun salir(): Boolean {
         soltarVideo()
+        val llave = Candado.llaveActiva
         val bien = intentar { Yt.salir() }.isSuccess
-        if (bien) pedirSiHace()
+        if (bien) { com.mochi.tube.data.Cola.olvidar(llave); pedirSiHace() }
         recargar(); return bien
     }
 
@@ -286,7 +287,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                 hecho(); scope.launch {
                     val era = u.puesta
                     if (era) Cuentas.soltarVideo()
-                    intentar { Yt.sacar(u.youtube!!); Candado.poner(u.llave, null) }.onFailure { toast(ctx, "No pude salir. Prueba de nuevo") }
+                    intentar { Yt.sacar(u.youtube!!); Candado.poner(u.llave, null); com.mochi.tube.data.Cola.olvidar(u.llave) }.onFailure { toast(ctx, "No pude salir. Prueba de nuevo") }
                     todas = Cuentas.todas()
                     if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }

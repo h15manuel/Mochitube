@@ -15,6 +15,8 @@ import com.mochi.tube.player.Reproductor
 @Composable
 fun OfrecerCola(onAbrir: (Video) -> Unit) {
     val n = Cola.pendientes.size
+    // «Después» es un rato, no para siempre: la cola vence en una semana.
+    androidx.compose.runtime.LaunchedEffect(Cola.despues) { if (Cola.despues) { kotlinx.coroutines.delay(30 * 60_000L); Cola.despues = false } }
     if (n == 0 || Cola.despues || !Yt.seSabe || Candado.cerrado || Cuentas.abierta || Reproductor.actual != null || Remoto.fase != Remoto.Fase.LOCAL) return
     HojaMenu(if (n == 1) "Tenías un video en la cola" else "Tenías $n videos en la cola", listOf(
         Accion("Seguir", Iconos.Play, detalle = Cola.pendientes.first().title.take(40)) { Cola.seguir()?.let(onAbrir) },
