@@ -16,7 +16,7 @@ jobs:
   tele:
     runs-on: ubuntu-latest
     timeout-minutes: 55
-    strategy: { fail-fast: false, matrix: { guion: [mejoras] } }
+    strategy: { fail-fast: false, matrix: { guion: [ronda3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
