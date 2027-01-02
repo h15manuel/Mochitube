@@ -202,11 +202,12 @@ private fun Audio() {
         if (Reproductor.admiteVolumenEstable) Raya()
         if (Reproductor.admiteVolumenEstable) ToggleRow("Volumen estable", "Empareja las partes fuertes y las bajas", Ajustes.volumenEstable) { Ajustes.cambiarVolumenEstable(it); Reproductor.aplicarVolumenEstable() }
     }
+    // Al lado de las opciones, para verlas todas sin bajar.
+    Bloque("Así se ven los subtítulos") { com.mochi.tube.ui.MuestraSubtitulo(Modifier.fillMaxWidth(0.72f).align(Alignment.CenterHorizontally)) }
 }, {
         Bloque("Subtítulos") {
             ToggleRow("Subtítulos", "Mostrarlos cuando el video los tenga", Ajustes.subtitulos, onChange = Ajustes::cambiarSubtitulos)
-            Raya(); com.mochi.tube.ui.MuestraSubtitulo()
-            FilaValor("Tamaño", null, e.TAMANOS[Ajustes.subTamano]) { hoja = "tamano" }
+            Raya(); FilaValor("Tamaño", null, e.TAMANOS[Ajustes.subTamano]) { hoja = "tamano" }
             Raya(); FilaValor("Fondo", null, e.FONDOS[Ajustes.subFondo]) { Ajustes.cambiarSubFondo(1 - Ajustes.subFondo) }
             Raya(); FilaValor("Altura", null, e.ALTURAS[Ajustes.subAltura]) { Ajustes.cambiarSubAltura(1 - Ajustes.subAltura) }
         }
