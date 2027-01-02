@@ -936,6 +936,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
                 androidx.compose.runtime.key(elegida) {
                     // Una lista (ID «VL…», como llegan las listas de Buscar) sigue en orden con la reproducción automática.
                     val esLista = channelId.startsWith("VL")
+                    if (esLista) FilaBotonesDeLista(titulo, p, onOpen)
                     FeedVertical(p, { v -> if (esLista) com.mochi.tube.data.Cola.poner(titulo, p.items.toList()); onOpen(v) },
                         vacio = { EmptyNote("Nada por aquí", "Este canal no tiene videos en esta sección.") }, modifier = Modifier.weight(1f),
                         estilo = Ajustes.estiloInicio)
@@ -946,7 +947,7 @@ fun CanalScreen(channelId: String, titulo: String, onOpen: (Video) -> Unit, onBa
 }
 
 @Composable
-fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen aquí.", local: String? = null, onBack: () -> Unit) {
+fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> Unit, vacio: String = "Cuando le agregues videos, aparecen aquí.", local: String? = null, partir: Boolean = false, onBack: () -> Unit) {
     // Una lista de la cuenta local cambia aquí mismo.
     MenuSabeDeLista(local)
     val suya = local?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }
@@ -955,11 +956,18 @@ fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> U
     val pagina = remember(titulo, suya, sacados) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(suya?.nombre ?: titulo, onBack, if (local != null && local != com.mochi.tube.data.Locales.LUEGO) ({ Guardar.lista = local }) else null)
+        if (partir) FilaBotonesDeLista(suya?.nombre ?: titulo, pagina, onOpen)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).
         FeedVertical(pagina, { v -> com.mochi.tube.data.Cola.poner(titulo, pagina.items.toList()); onOpen(v) },
             vacio = { EmptyNote("Esta lista está vacía", vacio) }, modifier = Modifier.weight(1f), estilo = 1)
     }
 }
+
+/** «Seguir» y «Mezclar» bajo el título; con letra grande, el segundo baja. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FilaBotonesDeLista(titulo: String, p: Pagina, onOpen: (Video) -> Unit) = androidx.compose.foundation.layout.FlowRow(
+    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { BotonesDeLista(titulo, p, onOpen) }
 
 /** Botón atrás redondo de Mochy y el título grande al lado. */
 @Composable

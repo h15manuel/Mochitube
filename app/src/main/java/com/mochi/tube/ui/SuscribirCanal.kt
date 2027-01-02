@@ -81,7 +81,7 @@ fun BotonSuscribir(s: SuscripcionDeCanal, modifier: Modifier = Modifier) {
     val f = s.ficha ?: return
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val cambiar = { scope.launch { if (!s.cambiar()) toast(ctx, "No pude cambiar la suscripción. Prueba de nuevo.") }; Unit }
-    if (f.subscribed) GhostButton("Suscrito", null, cambiar, modifier, selected = true) else PrimaryButton("Suscribirme", null, cambiar, modifier)
+    BotonAparato(if (f.subscribed) "Suscrito" else "Suscribirme", null, !f.subscribed, cambiar, modifier, elegido = f.subscribed)
 }
 
 /** En el celular: la foto, cuántos lo siguen y el botón. */

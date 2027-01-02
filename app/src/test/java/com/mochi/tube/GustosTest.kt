@@ -116,6 +116,22 @@ class GustosTest {
         assertEquals("las huellas se igualan y dejan de mandarse cosas", vuelta.huella(), versionVieja(vuelta).huella())
     }
 
+    @Test fun seguirUnaLista() {
+        val p = com.mochi.tube.data.Partir; val min = 60_000L
+        fun l(vararg visto: Int) = visto.mapIndexed { i, x -> v(i).aVideo().copy(durationMs = 10 * min, watched = x) }
+        assertEquals("el que quedó a medias", 2, p.desde(l(100, 0, 40, 0))); assertEquals("el que viene tras el último visto", 2, p.desde(l(100, 97, 0, 0)))
+        assertNull("sin empezar", p.desde(l(0, 0))); assertNull("todos vistos", p.desde(l(100, 100))); assertNull(p.desde(emptyList()))
+        val local = p.conAvance(listOf(v(1).aVideo(), v(2).aVideo()), listOf(v(2).copy(durMs = 10 * min, ms = 5 * min), v(1).copy(durMs = min, ms = min, fuera = true)))
+        assertEquals("el avance sale del historial; lo quitado no cuenta", listOf(0, 50), local.map { it.watched }); assertEquals(1, p.desde(local))
+    }
+
+    @Test fun mezclarNoPierdeNiRepite() {
+        val p = com.mochi.tube.data.Partir; val l = List(20) { v(it).aVideo() }
+        for (s in 0..30) { val m = p.mezclar(l, kotlin.random.Random(s)); assertEquals(l.map { it.id }.toSet(), m.map { it.id }.toSet()); assertEquals(20, m.size); assertNotEquals(l.first().id, m.first().id) }
+        assertEquals("ni directos, ni estrenos, ni Shorts", listOf(l[3].id), p.mezclar(listOf(l[0].copy(live = true), l[1].copy(upcoming = true), l[2].copy(shorts = true), l[3])).map { it.id })
+        assertEquals(p.TOPE, p.mezclar(List(300) { v(it).aVideo() }).size)
+    }
+
     @Test fun laSuscripcionSeLeeDeLosVideosDelCanal() {
         val s = com.mochi.tube.ui.SuscripcionDeCanal
         assertTrue(s.sirve(canal)); assertFalse("una lista no se sigue", s.sirve("VLPL123"))

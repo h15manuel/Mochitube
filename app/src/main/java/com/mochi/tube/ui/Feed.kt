@@ -95,6 +95,16 @@ class Pagina(
         } finally { cargando = false }
     }
 
+    /** Pide páginas hasta tener [tope] videos, o lo que haya si se corta. True si la lista sigue más allá. */
+    suspend fun completar(tope: Int): Boolean {
+        while (items.size < tope) {
+            while (cargando) kotlinx.coroutines.delay(60)
+            val antes = items.size; mas()
+            if (errorMas || items.size == antes) break
+        }
+        return items.size > tope || items.size == tope && !agotada && !(fin && renovar == null)
+    }
+
     private fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
 
     companion object {

@@ -178,7 +178,7 @@ fun TeleApp() {
                     is PaginaTele.Lista -> ListaDeVideos(pagina.video.title, remember(pagina, pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }) {
                         // Una lista local cambia mientras se mira: con otro contenido es otra página.
                         e.pagina("lista:" + clave(pagina.video) + (pagina.video.playlistId?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }?.let { ":" + it.hashCode() } ?: "")) { Yt.abrirLista(pagina.video) }
-                    }, deLista = true, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
+                    }, deLista = true, partir = pagina.video.kind == Video.Kind.PLAYLIST, local = pagina.video.playlistId?.takeIf { com.mochi.tube.data.Locales.esLista(it) })
                     is PaginaTele.Seccion -> ListaDeVideos(pagina.s.nombre, e.seccion(pagina.s).pagina, deLista = false)
                     PaginaTele.Cuenta -> CuentaTele { if (e.pila.lastOrNull() == PaginaTele.Cuenta) e.atras() }
                     PaginaTele.Ajustes -> AjustesPortada()
@@ -493,7 +493,7 @@ private fun CanalTele(c: PaginaTele.Canal) {
 }
 
 @Composable
-private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean, local: String? = null) {
+private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: Boolean, local: String? = null, partir: Boolean = false) {
     val scope = rememberCoroutineScope()
     com.mochi.tube.ui.MenuSabeDeLista(local)
     LaunchedEffect(p, Red.vuelta) { p.primera(forzar = p.error) }
@@ -507,6 +507,12 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
                 if (local != null && local != com.mochi.tube.data.Locales.LUEGO) GhostButton("Opciones", AppIcons.More, onClick = { com.mochi.tube.ui.Guardar.lista = local })
             }
         }
+        if (partir && p.items.isNotEmpty()) item(key = "partir") {
+            // Al entrar, el foco va a «Seguir»; al volver de un video, donde estaba.
+            val foco = remember { FocusRequester() }; var puesto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(Unit) { if (!puesto) { puesto = true; delay(150); runCatching { foco.requestFocus() } } }
+            Row(Modifier.padding(horizontal = Margen), horizontalArrangement = Arrangement.spacedBy(12.dp)) { com.mochi.tube.ui.BotonesDeLista(titulo, p, { EstadoTele.abrir(it) }, Modifier.focusRequester(foco)) }
+        }
         if (p.items.isEmpty()) item(key = "nota") {
             when {
                 p.error -> EmptyNote("No pude cargar los videos", "Revisa el internet y prueba de nuevo.", Modifier.padding(horizontal = Margen)) { GhostButton("Reintentar", null, onClick = { scope.launch { p.primera(true) } }) }
@@ -514,7 +520,7 @@ private fun ListaDeVideos(titulo: String, p: com.mochi.tube.ui.Pagina, deLista: 
                 else -> FilaCargando(titulo, Tamano.GRANDE)
             }
         }
-        p.items.firstOrNull()?.let { v -> item(key = "primero") { VideoDestacado(v, if (deLista) "Parte por aquí" else "Lo primero", onClick = { abrir(v) }) } }
+        p.items.firstOrNull()?.let { v -> item(key = "primero") { VideoDestacado(v, if (partir) "El primero" else if (deLista) "Parte por aquí" else "Lo primero", onClick = { abrir(v) }) } }
         val resto = p.items.drop(1).chunked(2)
         itemsIndexed(resto, key = { _, par -> clave(par.first()) }) { i, par ->
             if (i >= resto.size - 2) LaunchedEffect(p.items.size) { p.mas() }
