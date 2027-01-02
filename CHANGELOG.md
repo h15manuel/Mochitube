@@ -1,6 +1,7 @@
 # Changelog
 
 ## 3.3.0 (in progress)
+- When the connection drops, the TV's search says so and offers «Reintentar» instead of «No encontré nada». The phone's channel page offers it too.
 - «Suscribirme» is also on the channel's own page, on the phone and on the TV.
 - Search inside a channel: the magnifier on its page shows only that channel's videos, on the phone and on the TV. Those searches aren't kept in «Recientes».
 - Lists found on a channel's page now open.

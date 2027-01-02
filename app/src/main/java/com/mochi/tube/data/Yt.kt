@@ -164,7 +164,7 @@ object Yt {
         (0 until 12).flatMap { i -> l.mapNotNull { it.getOrNull(i) } }.distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { Fila("Para empezar", it, null) }
     }
 
-    suspend fun buscar(q: String): List<Fila> = io { sm.contentService.getSearch(q).orEmpty().mapNotNull { it.toFila() } }
+    suspend fun buscar(q: String): List<Fila> = io { (sm.contentService.getSearch(q) ?: throw java.io.IOException("Sin respuesta")).mapNotNull { it.toFila() } }
 
     /** Busca solo entre los videos de un canal. Vacía = no hay; si YouTube no contestó, falla. */
     suspend fun buscarEnCanal(canal: String, q: String): Fila = io {
