@@ -276,7 +276,7 @@ fun CuerpoVideo(
     var falloPestana by remember(a.videoId) { mutableStateOf<Int?>(null) }
     var reintentoPestana by remember(a.videoId) { mutableStateOf(0) }
     // Al terminar «A continuación» siguen los recomendados de Inicio, sin final (en la tele es la última fila).
-    val recomendados = remember(a.videoId) { Pagina(renovar = EstadoInicio::inicioNuevo) { EstadoInicio.inicioNuevo() } }
+    val recomendados = remember(a.videoId) { Pagina(renovar = EstadoInicio::inicioNuevo, recomienda = true) { EstadoInicio.inicioNuevo() } }
     LaunchedEffect(a.videoId, pestana, f?.channelId, reintentoPestana) {
         if (pestana == 1 && delCanal == null) {
             val id = f?.channelId ?: return@LaunchedEffect
@@ -372,7 +372,7 @@ fun CuerpoVideo(
                     }
                 }
             }
-            val sugeridos = f?.suggestions.orEmpty().flatMap { it.items }.distinctBy { it.id ?: it.playlistId ?: it.title }
+            val sugeridos = f?.suggestions.orEmpty().flatMap { it.items }.filter(com.mochi.tube.data.MisGustos::pasa).distinctBy { it.id ?: it.playlistId ?: it.title }
             if (sugeridos.isNotEmpty()) {
                 item(key = "pestanas") {
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

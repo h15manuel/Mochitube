@@ -216,12 +216,15 @@ private fun Audio() {
 
 @Composable
 private fun Personal() {
+    var ocultos by remember { mutableStateOf(false) }
+    if (ocultos) com.mochi.tube.ui.HojaOcultos { ocultos = false }
     var texto by remember { mutableStateOf(Ajustes.apodo) }
     Bloque("Inicio") {
         Text("¿Cómo te llamo?", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
         Text("El nombre con que te saluda Inicio. Si lo dejas vacío, uso el de tu cuenta", color = Pal.Muted, fontSize = Letra.Detalle)
         CampoTele(texto, "Tu apodo", { texto = it.replace('\n', ' ').take(24); Ajustes.cambiarApodo(texto) }, Modifier.padding(top = 6.dp))
     }
+    Bloque("Recomendaciones") { FilaValor("Lo que no te recomiendo", "Videos y canales que elegiste no ver", com.mochi.tube.data.MisGustos.actuales.ocultos.size.let { if (it == 0) "Nada" else "$it" }) { ocultos = true } }
 }
 
 @Composable

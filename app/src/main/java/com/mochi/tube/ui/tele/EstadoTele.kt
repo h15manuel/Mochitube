@@ -68,19 +68,19 @@ object EstadoTele {
     private var filas: List<FilaTele> = emptyList()
     /** Color de arriba: sale de la imagen principal de la pantalla. */
     var tinte by mutableStateOf(androidx.compose.ui.graphics.Color(com.mochi.diseno.deHsl(340f, 0.45f, 0.26f)))
-    val secciones by lazy { Yt.Seccion.entries.map { s -> FilaTele(s.nombre, Pagina { Yt.seccion(s) }) } }
+    val secciones by lazy { Yt.Seccion.entries.map { s -> FilaTele(s.nombre, Pagina(recomienda = true) { Yt.seccion(s) }) } }
     fun seccion(s: Yt.Seccion) = secciones[s.ordinal]
 
     /** Las filas que YouTube arma para tu cuenta. */
     fun filasDeInicio(f: List<Fila>): List<FilaTele> {
-        if (filasDe !== f) { filasDe = f; filas = aFilas(f, "Recomendados", sinFin = true) }
+        if (filasDe !== f) { filasDe = f; filas = aFilas(f, "Recomendados", sinFin = true, recomienda = true) }
         return filas
     }
 
     /** [sinFin]: la primera fila (la de Recomendados) no termina nunca; al acabarse pide un Inicio nuevo. */
-    fun aFilas(f: List<Fila>, sinNombre: String, sinFin: Boolean = false): List<FilaTele> =
+    fun aFilas(f: List<Fila>, sinNombre: String, sinFin: Boolean = false, recomienda: Boolean = false): List<FilaTele> =
         f.filter { it.items.isNotEmpty() }.mapIndexed { i, x ->
-            FilaTele(x.title.ifBlank { sinNombre }, Pagina(renovar = if (sinFin && i == 0) EstadoInicio::inicioNuevo else null) { x })
+            FilaTele(x.title.ifBlank { sinNombre }, Pagina(renovar = if (sinFin && i == 0) EstadoInicio::inicioNuevo else null, recomienda = recomienda) { x })
         }
 
     /**
@@ -91,9 +91,9 @@ object EstadoTele {
         val propias = juntar(sinRepetir(id, sugeridas))
         val ya = propias.flatMap { it.items }.mapTo(hashSetOf(id)) { clave(it) }
         fun nuevos(f: Fila?) = f?.let { x -> x.copy(items = x.items.filter { ya.add(clave(it)) }) }
-        return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title, Pagina { f }) } +
+        return propias.mapIndexed { i, f -> FilaTele(if (i == 0) "A continuación" else f.title, Pagina(recomienda = true) { f }) } +
             listOfNotNull(canal?.let { c -> FilaTele("Más de este canal", Pagina { nuevos(Yt.canal(c).firstOrNull { f -> f.items.any { it.kind == Video.Kind.VIDEO && !it.shorts } }) }) }) +
-            FilaTele("Recomendados", Pagina(renovar = EstadoInicio::inicioNuevo) { nuevos(EstadoInicio.inicioNuevo()) })
+            FilaTele("Recomendados", Pagina(renovar = EstadoInicio::inicioNuevo, recomienda = true) { nuevos(EstadoInicio.inicioNuevo()) })
     }
 
     /**

@@ -38,8 +38,13 @@ import kotlinx.coroutines.launch
 class Pagina(
     /** De dónde sale otra tanda cuando YouTube dice que no hay más (Inicio no termina nunca); null = la lista tiene final. */
     private val renovar: (suspend () -> Fila?)? = null,
+    /** Son recomendaciones: lo que elegiste no ver no entra, y sale al momento de ocultarlo. */
+    private val recomienda: Boolean = false,
     private val pedir: suspend () -> Fila?,
 ) {
+    init { if (recomienda) abiertas += java.lang.ref.WeakReference(this) }
+    private fun sirve(v: Video) = !recomienda || com.mochi.tube.data.MisGustos.pasa(v)
+
     val items = mutableStateListOf<Video>()
     var cargando by mutableStateOf(false); private set
     var error by mutableStateOf(false); private set
@@ -58,7 +63,7 @@ class Pagina(
             // intentar (no runCatching): si sales de la pantalla a medio cargar, no queda marcada como «sin respuesta».
             val f = intentar { pedir() }.getOrNull()
             if (f == null && items.isEmpty()) error = true
-            if (f != null) { items.clear(); items.addAll(f.items.distinctBy { clave(it) }); error = false; errorMas = false }
+            if (f != null) { items.clear(); items.addAll(f.items.filter(::sirve).distinctBy { clave(it) }); error = false; errorMas = false }
             ultima = f; fin = f?.raw?.nextPageKey.isNullOrBlank(); agotada = false; listo = true
         } finally { cargando = false }
     }
@@ -79,7 +84,7 @@ class Pagina(
                     fin = true
                 } else {
                     val ya = items.map { clave(it) }.toHashSet()
-                    val nuevos = sig.items.filter { clave(it) !in ya }.distinctBy { clave(it) }
+                    val nuevos = sig.items.filter { clave(it) !in ya && sirve(it) }.distinctBy { clave(it) }
                     items.addAll(nuevos)
                     ultima = sig; f = sig
                     fin = sig.raw?.nextPageKey.isNullOrBlank()
@@ -91,6 +96,17 @@ class Pagina(
     }
 
     private fun clave(v: Video) = v.id ?: v.playlistId ?: v.channelId ?: v.title
+
+    companion object {
+        private val abiertas = mutableListOf<java.lang.ref.WeakReference<Pagina>>()
+        /** Saca de lo que está a la vista lo que ya no se recomienda. Devuelve cómo ponerlo de vuelta donde estaba. */
+        fun sacarOcultos(): () -> Unit {
+            abiertas.removeAll { it.get() == null }
+            val sacados = abiertas.mapNotNull { it.get() }.flatMap { p -> p.items.withIndex().filter { !p.sirve(it.value) }.map { Triple(p, it.index, it.value) } }
+            sacados.forEach { (p, _, v) -> p.items.remove(v) }
+            return { sacados.forEach { (p, i, v) -> if (p.items.none { p.clave(it) == p.clave(v) }) p.items.add(i.coerceAtMost(p.items.size), v) } }
+        }
+    }
 }
 
 /** Feed vertical de tarjetas grandes con [cabecera] arriba (chips, canales…). */

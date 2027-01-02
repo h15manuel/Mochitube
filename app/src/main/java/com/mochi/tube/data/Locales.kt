@@ -148,7 +148,7 @@ object Locales {
             anotar(perfiles.map { if (it.id == id) it.copy(nombre = ficha.nombre, imagen = if (ficha.imagen.startsWith("f:") && foto == null) it.imagen else ficha.imagen, clave = clave, cuando = if (clave == ficha.clave) ficha.cuando else ficha.cuando + 1) else it })
         } else if (suya.isNotEmpty() && p.clave.isEmpty()) anotar(perfiles.map { if (it.id == id) it.copy(clave = suya, cuando = p.cuando + 1) else it })
         val b = de(p); val m = b.mezclar(otra)
-        if (m.huella() != b.huella()) escribir(p, m)
+        if (m.huella() != b.huella() || m.gustos.huella() != b.gustos.huella()) escribir(p, m)
     }
 
     // ---------- Lo que guarda la cuenta puesta ----------
@@ -156,6 +156,7 @@ object Locales {
     fun sigue(canal: String?) = canal != null && biblioteca.todosCanales.any { it.id == canal && !it.fuera }
     fun guardado(id: String?) = id != null && biblioteca.listas.any { it.tiene(id) }
     fun seguir(c: CanalLocal, si: Boolean) = cambiar(biblioteca.seguir(c, si))
+    fun ponerGustos(g: Gustos) = cambiar(biblioteca.copy(gustos = g))
     fun guardar(v: VideoLocal, si: Boolean) = cambiar(biblioteca.guardar(v, si))
     fun vio(v: VideoLocal) = cambiar(biblioteca.ver(v))
     fun ponerEn(lista: String, v: VideoLocal, si: Boolean) = cambiar(biblioteca.poner(lista, v, si))
@@ -169,7 +170,7 @@ object Locales {
     fun borrarLista(id: String) = cambiar(biblioteca.borrarLista(id))
 
     /** Lo que se trajo de YouTube entra a [p] sin pisar lo que ya tenía. Devuelve cuántas listas no cupieron. */
-    fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>): Int {
+    fun importar(p: Perfil, vistos: List<VideoLocal>, canales: List<CanalLocal>, listas: List<ListaLocal>, gustos: Gustos = Gustos()): Int {
         val b = de(p)
         val ya = b.vistos.mapTo(hashSetOf()) { it.id }; val sigo = b.todosCanales.filter { !it.fuera }.mapTo(hashSetOf()) { it.id }
         var n = canales.filter { it.id !in sigo }.fold(b) { x, c -> x.seguir(c, true) }
@@ -178,6 +179,8 @@ object Locales {
             l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
         }
         n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
+        gustos.ocultos.filter { o -> n.gustos.ocultos.none { it.id == o.id } }.forEach { o -> n = n.copy(gustos = n.gustos.ocultar(o.id, o.nombre, true)) }
+        gustos.grupos.filter { g -> n.gustos.grupos.none { it.id == g.id } }.forEach { g -> n = n.copy(gustos = n.gustos.ponerGrupo(g)) }
         if (n != b) { escribir(p, n); alCambiar?.invoke(p) }
         return listas.count { n.lista(it.id) == null }
     }

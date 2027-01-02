@@ -155,7 +155,12 @@ object Remoto {
     fun siguiente() { if (Mensajes.idValido(estado.id)) pedir(Orden.Siguiente(estado.id)) }
     fun volumen(n: Int) = pedir(Orden.Volumen(n.coerceIn(0, 100)))
     fun agregar(id: String, titulo: String, autor: String) = pedir(Orden.Agregar(EnCola(id, titulo, autor)))
-    fun buscar(texto: String) = pedir(Orden.Buscar(texto))
+    /** Escribir en el celular y que la tele lo busque. Con ella ya en la mano va por la misma conexión; si no, se la llama un momento. */
+    fun buscar(t: Vinculado, texto: String) {
+        val q = Mensajes.limpio(texto, 100).ifEmpty { return }
+        if (fase == Fase.REMOTO && !sinConexion && estado.vista && tele?.id == t.id) { pedir(Orden.Buscar(q)); aviso = "Buscando «$q» en ${t.nombre}"; return }
+        scope.launch { aviso = withContext(Dispatchers.IO) { Dispositivos.buscarEn(t, q) } ?: "Buscando «$q» en ${t.nombre}" }
+    }
 
     /** Trae el video al celular: la tele se pausa y se cierra recién cuando aquí ya suena. */
     fun traer() {

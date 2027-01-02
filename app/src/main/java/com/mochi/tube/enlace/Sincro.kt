@@ -135,7 +135,7 @@ object Sincro {
         val (p, b) = mia() ?: return
         val quedo = withContext(Dispatchers.IO) {
             Dispositivos.llamar(t).use { c ->
-                c.canal.mandar(Mensajes.escribir(Orden.Cuenta("datos", p.grupo, huella(p, b), "", "", "")))
+                c.canal.mandar(Mensajes.escribir(Orden.Cuenta("datos", p.grupo, huella(p, b), "", "", "", b.gustos.huella())))
                 val r = JSONObject(String(c.canal.recibir(MAXIMO)))
                 when (r.optString("r")) {
                     "igual" -> true
@@ -159,7 +159,7 @@ object Sincro {
         fun di(r: String) = canal.mandar(JSONObject().put("r", r).toString().toByteArray())
         if (o.paso == "datos") {
             val (p, b) = withContext(Dispatchers.Main) { Locales.compartida(o.grupo, de)?.let { it to Locales.de(it) } } ?: return di("no")
-            if (huella(p, b) == o.huella) { withContext(Dispatchers.Main) { alDia[p.id] = System.currentTimeMillis() }; return di("igual") }
+            if (huella(p, b) == o.huella && (o.gustos.isEmpty() || o.gustos == b.gustos.huella())) { withContext(Dispatchers.Main) { alDia[p.id] = System.currentTimeMillis() }; return di("igual") }
             canal.mandar(paquete(p, b, JSONObject().put("r", "datos")))
             juntar(p.id, JSONObject(String(canal.recibir(MAXIMO))))
             withContext(Dispatchers.Main) { alDia[p.id] = System.currentTimeMillis() }

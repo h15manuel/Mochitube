@@ -182,13 +182,34 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
     var nombrar by remember { mutableStateOf<Perfil?>(null) }
     var imagen by remember { mutableStateOf<Perfil?>(null) }
     var unir by remember { mutableStateOf<Perfil?>(null) }
+    var guardarEn by remember { mutableStateOf<Perfil?>(null) }
+    var traerA by remember { mutableStateOf<Perfil?>(null) }
+    var leido by remember { mutableStateOf<com.mochi.tube.data.Respaldo.Leido?>(null) }
+    val crearRespaldo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val p = guardarEn; guardarEn = null
+        if (uri != null && p != null) scope.launch {
+            val x = com.mochi.tube.data.Respaldo.escribir(p, Locales.de(p))
+            val bien = intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(x) } } }.isSuccess
+            toast(ctx, if (bien) "Respaldo de ${p.nombre} guardado" else "No pude guardarlo ahí. Prueba en otra carpeta")
+        }
+    }
+    val abrirRespaldo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) traerA = null
+        else scope.launch {
+            leido = intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // Un archivo enorme no es un respaldo: se deja de leer al pasar el tope.
+                ctx.contentResolver.openInputStream(uri)!!.use { e -> val s = java.io.ByteArrayOutputStream(); val b = ByteArray(65_536); while (s.size() <= com.mochi.tube.data.Respaldo.TOPE) { val n = e.read(b); if (n < 0) break; s.write(b, 0, n) }; com.mochi.tube.data.Respaldo.leer(s.toByteArray()) }
+            } }.getOrNull()
+            if (leido == null) { traerA = null; toast(ctx, "Ese archivo no es un respaldo de Mochi Tube") }
+        }
+    }
     // Un video que mandó el celular se ve igual: al cerrarlo, la ventana está ahí.
     if ((Cuentas.abierta || Candado.cerrado) && !(Aparato.esTele && EstadoTele.encima)) {
         var todas by remember { mutableStateOf<List<Cuentas.Una>>(emptyList()) }
         var paso by remember { mutableStateOf<Paso>(Paso.Elegir) }
         var administrar by remember { mutableStateOf(false) }
         // Al cerrarse con clave, lo que había quedado abierto de una cuenta ya no vale.
-        LaunchedEffect(Candado.cerrado) { if (Candado.cerrado) { editando = null; borrar = null; olvide = null; nombrar = null; imagen = null; traer = null; unir = null; nueva = false; paso = Paso.Elegir; administrar = false } }
+        LaunchedEffect(Candado.cerrado) { if (Candado.cerrado) { editando = null; borrar = null; olvide = null; nombrar = null; imagen = null; traer = null; unir = null; guardarEn = null; traerA = null; leido = null; nueva = false; paso = Paso.Elegir; administrar = false } }
         LaunchedEffect(Locales.perfiles, Yt.conCuenta(), Yt.local) { todas = Cuentas.todas() }
         fun entrar(u: Cuentas.Una) {
             fun listo() { Candado.abrir(); Cuentas.abierta = false }
@@ -232,6 +253,11 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                 if (conClave) add(Accion("Quitar la clave", AppIcons.Candado) { editando = null; scope.launch { Candado.poner(u.llave, null); toast(ctx, "${u.nombre} ya no pide clave") } })
                 if (l != null) {
                     add(Accion("Traer cosas de YouTube", AppIcons.Logo, detalle = "Una copia") { editando = null; traer = l })
+                    // En la tele no hay dónde elegir un archivo: se hace en el celular y llega al sincronizar.
+                    if (!Aparato.esTele) {
+                        add(Accion("Guardar un respaldo", AppIcons.Guardar, detalle = "En un archivo") { editando = null; guardarEn = l })
+                        add(Accion("Traer un respaldo", AppIcons.Disco, detalle = "De un archivo") { editando = null; traerA = l; abrirRespaldo.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) })
+                    }
                     if (!Aparato.esTele && Dispositivos.teles.isNotEmpty()) add(Accion("Sincronizar con la tele", Iconos.Tv) { editando = null; unir = l })
                     if (l.con.isNotEmpty()) add(Accion("Dejar de sincronizar", Iconos.Tv, detalle = l.con.mapNotNull { id -> Dispositivos.vinculados.firstOrNull { it.id == id }?.nombre }.joinToString(", ").ifEmpty { null }) { editando = null; Sincro.dejar(l); toast(ctx, "Cada aparato se queda con su copia") })
                     if (Cuentas.sePuedeBorrar(l)) add(Accion("Borrar esta cuenta", Iconos.Borrar, peligro = true) { editando = null; borrar = u })
@@ -273,10 +299,22 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         }
         traer?.let { p -> HojaTraer(p, { Cuentas.abierta = false; traer = null; onVincular() }) { traer = null } }
         unir?.let { p -> HojaUnir(p) { unir = null } }
+        guardarEn?.let { p -> Preguntar("Respaldo de ${p.nombre}", "Lleva lo que vio, sus canales, sus listas y sus grupos. No lleva la clave. Cualquiera que tenga el archivo puede leerlo: guárdalo en un lugar tuyo.", "Elegir dónde", { guardarEn = null }) { crearRespaldo.launch(com.mochi.tube.data.Respaldo.archivo(p)) } }
+        val l = leido; val a = traerA
+        if (l != null && a != null) Preguntar("¿Sumarlo a ${a.nombre}?", "Es de ${l.nombre}, del ${java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "CL")).format(java.util.Date(l.cuando))}: ${l.resumen}. Vuelve lo que falta y no se borra nada de lo que ya hay.", "Sumar", { leido = null; traerA = null }) {
+            leido = null; traerA = null
+            val sinLugar = com.mochi.tube.data.Respaldo.sumar(a, l); EstadoSubs.limpiar(); EstadoBiblio.vaciar()
+            toast(ctx, if (sinLugar == 0) "Listo: el respaldo ya está en ${a.nombre}" else "Listo, pero $sinLugar listas no cupieron")
+        }
     }
     // En la tele: un celular pregunta si una cuenta es la misma.
     Sincro.llegada?.let { HojaLlegada(it) }
 }
+
+/** Una pregunta que no borra nada: el botón no va en rojo. */
+@Composable
+private fun Preguntar(titulo: String, texto: String, boton: String, onCerrar: () -> Unit, onSi: () -> Unit) = Hoja(onDismissRequest = onCerrar, title = { Text(titulo) }, text = { Text(texto, color = Pal.Muted) },
+    confirmButton = { BotonTexto(onClick = onSi) { Text(boton) } }, dismissButton = { BotonTexto(onClick = onCerrar) { Text("Cancelar") } })
 
 /** La app queda detrás, oscura y borrosa, y esto flota encima. */
 @Composable

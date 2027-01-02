@@ -52,7 +52,7 @@ object Sesion {
 
     /** El que sigue: lo que agregaste a la cola, el próximo de la lista o el primero de «A continuación». */
     val siguiente: Video?
-        get() = if (Reproductor.musica) null else if (shortsTele()) com.mochi.tube.ui.tele.EstadoTele.shortA(1) else Reproductor.actual?.let { Enlaces.elegirSiguiente(it.videoId, Cola.agregados, Cola.videos, ficha?.suggestions.orEmpty().flatMap { f -> f.items }) }
+        get() = if (Reproductor.musica) null else if (shortsTele()) com.mochi.tube.ui.tele.EstadoTele.shortA(1) else Reproductor.actual?.let { Enlaces.elegirSiguiente(it.videoId, Cola.agregados, Cola.videos, ficha?.suggestions.orEmpty().flatMap { f -> f.items }.filter(com.mochi.tube.data.MisGustos::pasa)) }
 
     /** En la tele, con un Short puesto, «siguiente» es el próximo Short (también si lo pide el celular). */
     private fun shortsTele() = com.mochi.tube.data.Aparato.esTele && Reproductor.esShort

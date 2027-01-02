@@ -277,12 +277,38 @@ object VerEnTele {
     private fun decidir() { when (Dispositivos.teles.size) { 0 -> conectar = true; 1 -> a(Dispositivos.teles.first()); else -> elegir = true } }
 }
 
+/** Lo que se escribe (o se dicta) en el celular se busca en la tele. Con varias teles, se elige. */
+object BuscarEnTele {
+    /** Lo que se va a buscar y todavía no tiene tele. */
+    var porElegir by mutableStateOf<String?>(null)
+    var escribiendo by mutableStateOf(false)
+    fun mandar(texto: String) {
+        if (texto.isBlank()) return
+        val t = Remoto.tele?.takeIf { Remoto.fase == Remoto.Fase.REMOTO } ?: Dispositivos.teles.singleOrNull()
+        if (t != null) Remoto.buscar(t, texto) else if (Dispositivos.teles.isNotEmpty()) porElegir = texto
+    }
+}
+
+@Composable
+private fun HojaBuscarEnTele() {
+    BuscarEnTele.porElegir?.let { q -> HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { BuscarEnTele.porElegir = null; Remoto.buscar(t, q) } }) { BuscarEnTele.porElegir = null } }
+    if (!BuscarEnTele.escribiendo) return
+    var texto by remember { mutableStateOf("") }
+    val cerrar = { BuscarEnTele.escribiendo = false }
+    Hoja(escribe = true, onDismissRequest = cerrar, title = { Text("Buscar en la tele") }, text = {
+        TextField(texto, { texto = it.replace('\n', ' ').take(100) }, singleLine = true, placeholder = { Text("¿Qué quieres ver?") }, keyboardOptions = tecladoOpciones(ImeAction.Done),
+            modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada)
+    }, confirmButton = { BotonTexto(onClick = { cerrar(); BuscarEnTele.mandar(texto) }, enabled = texto.isNotBlank()) { Text("Buscar") } },
+        dismissButton = { BotonTexto(onClick = cerrar) { Text("Cancelar") } })
+}
+
 /** La barrita con lo que está en la tele (donde va el mini) y, al tocarla, el control completo. */
 @Composable
 fun BarraRemota(modifier: Modifier = Modifier) {
     val r = Remoto
     var abierta by remember { mutableStateOf(false) }
     if (VerEnTele.elegir) HojaMenu("¿En qué tele?", Dispositivos.teles.map { t -> Accion(t.nombre, AppIcons.Tv) { VerEnTele.a(t) } }) { VerEnTele.elegir = false }
+    HojaBuscarEnTele()
     if (r.fase == Remoto.Fase.LOCAL) return
     val e = r.estado; val nombre = r.tele?.nombre.orEmpty()
     val texto = when { r.encendiendo -> "Encendiendo $nombre…"; r.fase == Remoto.Fase.ENVIANDO -> "Abriendo en $nombre…"; r.sinConexion -> "Sin conexión con $nombre"; !e.vista -> "$nombre está en otra cosa"; else -> "En $nombre" }
@@ -301,13 +327,13 @@ fun BarraRemota(modifier: Modifier = Modifier) {
             if (e.dur > 0 && !e.vivo) ProgressLine(e.ms.toFloat() / e.dur, height = 3.dp)
         }
     }
-    if (abierta) Hoja(onDismissRequest = { abierta = false }, title = { Text(texto) }, text = { Control() },
+    if (abierta) Hoja(onDismissRequest = { abierta = false }, title = { Text(texto) }, text = { Control { abierta = false; BuscarEnTele.escribiendo = true } },
         confirmButton = { BotonTexto(onClick = { abierta = false; r.traer() }) { Text(if (r.sinConexion) "Seguir aquí" else "Traer al celular") } },
         dismissButton = { BotonTexto(onClick = { abierta = false; r.desconectar() }) { Text("Soltar la tele") } })
 }
 
 @Composable
-private fun Control() {
+private fun Control(onBuscar: () -> Unit) {
     val r = Remoto; val e = r.estado
     var arrastre by remember { mutableStateOf<Float?>(null) }
     var vol by remember { mutableStateOf<Float?>(null) }
@@ -331,6 +357,7 @@ private fun Control() {
             Slider(vol ?: (e.volumen / 100f), { vol = it }, onValueChangeFinished = { vol?.let { r.volumen((it * 100).toInt()) }; vol = null }, colors = colores, modifier = Modifier.weight(1f).semantics { contentDescription = "Volumen de la tele" })
         }
         if (e.sigue.isNotBlank()) Text("Después: ${e.sigue}", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (r.fase == Remoto.Fase.REMOTO && !r.sinConexion) GhostButton("Buscar en la tele", AppIcons.Search, onClick = onBuscar)
         Text("Toca cualquier video en el celular y se abre en la tele.", color = Pal.Muted, fontSize = Letra.Detalle)
     }
 }

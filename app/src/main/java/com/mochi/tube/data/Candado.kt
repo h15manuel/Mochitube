@@ -31,9 +31,11 @@ object Candado {
     fun llave(l: Perfil) = "l:" + l.id
     fun llave(y: Yt.Youtube) = "y:" + java.security.MessageDigest.getInstance("SHA-256").digest((y.email ?: y.nombre).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
+    /** La cuenta puesta: la misma llave que usan los gustos de las cuentas de YouTube. */
+    val llaveActiva: String get() { vuelta; return activa }
     private val activa get() = p.getString("activa", "").orEmpty()
     /** Cuál quedó puesta: al abrir la app hay que saberlo antes de que el motor lea la cuenta. */
-    fun anotarActiva(llave: String) { if (llave != activa) p.edit().putString("activa", llave).apply() }
+    fun anotarActiva(llave: String) { if (llave != activa) { p.edit().putString("activa", llave).apply(); vuelta++ } }
 
     fun clave(llave: String): String { vuelta; return if (llave.startsWith("l:")) Locales.perfiles.firstOrNull { it.id == llave.drop(2) }?.clave.orEmpty() else p.getString(llave, "").orEmpty() }
     fun tiene(llave: String) = clave(llave).isNotEmpty()

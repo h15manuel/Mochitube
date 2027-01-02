@@ -108,6 +108,8 @@ fun MenuVideo(onOpen: (Video) -> Unit, onCanal: (String, String) -> Unit) {
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://youtu.be/${v.id}")
                 ctx.startActivity(Intent.createChooser(i, "Compartir video"))
             }
+            if (NoMeInteresa.sirve(v)) FilaMenuVideo(AppIcons.Close, "No me interesa") { cerrar(); NoMeInteresa.video(v) }
+            if (NoMeInteresa.sirveCanal(v)) FilaMenuVideo(AppIcons.Close, "No recomendar este canal") { cerrar(); scope.launch { if (!NoMeInteresa.canal(v)) toast(ctx, "No pude saber de qué canal es") } }
             v.channelId?.let { canal -> FilaMenuVideo(AppIcons.User, "Ir al canal") { cerrar(); onCanal(canal, v.author) } }
         }
     }

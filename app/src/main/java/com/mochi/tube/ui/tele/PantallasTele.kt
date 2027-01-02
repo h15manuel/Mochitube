@@ -553,7 +553,11 @@ private fun BuscarTele() {
     ListaTele {
         item(key = "titulo") { TituloGrande("Buscar") }
         item(key = "campo") {
-            CampoTele(b.texto, "¿Qué quieres ver?", { b.texto = it.replace('\n', ' ').take(100) }, Modifier.padding(horizontal = Margen), AppIcons.Search, ImeAction.Search) { b.buscar(b.texto) }
+            val dictar = com.mochi.tube.ui.rememberDictado { b.buscar(it) }
+            Row(Modifier.padding(horizontal = Margen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CampoTele(b.texto, "¿Qué quieres ver?", { b.texto = it.replace('\n', ' ').take(100) }, Modifier.weight(1f), AppIcons.Search, ImeAction.Search) { b.buscar(b.texto) }
+                if (dictar != null) BotonRedondo(com.mochi.tube.ui.AppIcons.Micro, "Buscar por voz", dictar)
+            }
         }
         val opciones = sugerencias.ifEmpty { if (b.buscado.isEmpty()) Ajustes.busquedas.take(8) else emptyList() }
         if (opciones.isNotEmpty()) item(key = "opciones") {
@@ -706,6 +710,7 @@ private fun CuentaTele(onListo: () -> Unit) {
 /** OK mantenido sobre un video. */
 @Composable
 internal fun MenuDelVideo() {
+    com.mochi.tube.ui.AvisoDeshacer()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()   // antes del return: guardar sigue aunque el menú ya se cerró
     val v = EstadoTele.menu ?: return
@@ -723,6 +728,9 @@ internal fun MenuDelVideo() {
                 add(Accion("Guardar en una lista…", com.mochi.tube.ui.AppIcons.Lista) { cerrar(); com.mochi.tube.ui.Guardar.video = v })
             }
         }
+        val n = com.mochi.tube.ui.NoMeInteresa
+        if (n.sirve(v)) add(Accion("No me interesa", com.mochi.tube.ui.AppIcons.Close) { cerrar(); n.video(v) })
+        if (n.sirveCanal(v)) add(Accion("No recomendar este canal", com.mochi.tube.ui.AppIcons.Close) { cerrar(); scope.launch { if (!n.canal(v)) toast(ctx, "No pude saber de qué canal es") } })
         val c = v.channelId
         if (c != null && v.kind != com.mochi.tube.data.Video.Kind.CHANNEL) add(Accion("Ir al canal", AppIcons.Library) { cerrar(); EstadoTele.cerrarVideo(); EstadoTele.entrar(PaginaTele.Canal(c, v.author)) })
     }

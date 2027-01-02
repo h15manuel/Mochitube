@@ -654,8 +654,10 @@ class MainActivity : ComponentActivity() {
         }
         com.mochi.tube.ui.MochiTemaCelular {
             Box(Modifier.fillMaxSize().borrosoDetras(LocalMotion.current.reduce)) {
-                com.mochi.tube.ui.aparatos.BarraRemota(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(start = 24.dp, end = 24.dp, bottom = if (Reproductor.actual != null && !Reproductor.esShort) AltoBarra + AltoBarra + 32.dp else AltoBarra + 20.dp))
+                val abajo = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(start = 24.dp, end = 24.dp, bottom = if (Reproductor.actual != null && !Reproductor.esShort) AltoBarra + AltoBarra + 32.dp else AltoBarra + 20.dp)
+                com.mochi.tube.ui.aparatos.BarraRemota(abajo)
+                com.mochi.tube.ui.AvisoDeshacer(abajo)
             }
         }
         // Menú de toque largo en un video (Reproducir a continuación, Ver más tarde, Compartir, canal).

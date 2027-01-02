@@ -24,7 +24,9 @@ data class ListaLocal(val id: String, val nombre: String, val cuando: Long = 0, 
 }
 
 /** Lo que guarda una cuenta local. Dos copias de la misma cuenta se juntan con [mezclar]: en cada cosa manda el último cambio. */
-data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanales: List<CanalLocal> = emptyList(), val todasListas: List<ListaLocal> = emptyList()) {
+data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanales: List<CanalLocal> = emptyList(), val todasListas: List<ListaLocal> = emptyList(),
+                      /** Lo que no quiere ver y sus grupos de canales. */
+                      val gustos: Gustos = Gustos()) {
     val canales: List<CanalLocal> get() = todosCanales.filter { !it.fuera }.sortedBy { it.nombre.lowercase() }
     /** «Ver más tarde» va siempre primero. */
     val listas: List<ListaLocal> get() = todasListas.filter { !it.fuera }.sortedWith(compareBy({ it.id != LUEGO }, { it.nombre.lowercase() }))
@@ -68,9 +70,10 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
             if (m.fuera) m.copy(todos = emptyList())
             else m.copy(todos = l.map { it.todos }.reduce { a, b -> juntar(a, b, { it.id }, { it.cuando }) }.filter { !it.fuera || it.cuando > ahora - MEMORIA }.sortedByDescending { it.cuando }.take(TOPE_EN_LISTA * 2))
         }.filter { !it.fuera || it.cuando > ahora - MEMORIA }.sortedByDescending { it.cuando }.take(TOPE_LISTAS * 2),
+        gustos.mezclar(o.gustos, ahora),
     )
 
-    /** Igual en dos aparatos si y solo si tienen lo mismo, sin importar el orden. */
+    /** Igual en dos aparatos si y solo si tienen lo mismo, sin importar el orden. Los [gustos] llevan la suya: una versión vieja no los conoce. */
     fun huella(): String {
         val t = buildList {
             vistos.forEach { add("v ${it.id} ${it.cuando} ${it.ms}") }
@@ -83,6 +86,7 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
     fun aJson(): JSONObject = JSONObject().put("v", 2).put("vistos", JSONArray(vistos.map(::deVideo)))
         .put("canales", JSONArray(todosCanales.map { JSONObject().put("id", it.id).put("n", it.nombre).put("f", it.foto ?: "").put("c", it.cuando).put("x", it.fuera) }))
         .put("listas", JSONArray(todasListas.map { JSONObject().put("id", it.id).put("n", it.nombre).put("c", it.cuando).put("x", it.fuera).put("i", JSONArray(it.todos.map(::deVideo))) }))
+        .put("gustos", gustos.aJson())
 
     companion object {
         const val LUEGO = "local:luego"
@@ -92,7 +96,7 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
         const val TOPE_EN_LISTA = 300
         private const val TOPE_CANALES = 1_000
         /** Cuánto se recuerda que algo se sacó, para que un aparato que estuvo apagado no lo traiga de vuelta. */
-        private const val MEMORIA = 180L * 24 * 3600_000
+        internal const val MEMORIA = 180L * 24 * 3600_000
         private const val DIA = 24L * 3600_000
 
         /** Un cambio nuevo siempre gana al anterior, aunque el reloj del otro aparato esté adelantado. */
@@ -126,7 +130,8 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
             }.distinctBy { it.id }
             return Biblioteca(videos(o.optJSONArray("vistos"), TOPE_VISTOS),
                 objetos(o.optJSONArray("canales")).filter { CANAL.matches(it.optString("id")) }.take(TOPE_CANALES).mapIndexed { i, j -> CanalLocal(j.optString("id"), limpio(j.optString("n"), 80), foto(j.optString("f")), hora(j, i), j.optBoolean("x")) }.distinctBy { it.id },
-                if (viejo.isEmpty() || listas.any { it.id == LUEGO }) listas else listas + ListaLocal(LUEGO, NOMBRE_LUEGO, 0, false, viejo))
+                if (viejo.isEmpty() || listas.any { it.id == LUEGO }) listas else listas + ListaLocal(LUEGO, NOMBRE_LUEGO, 0, false, viejo),
+                Gustos.leer(o.optJSONObject("gustos"), ahora))
         }
     }
 }

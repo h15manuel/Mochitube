@@ -225,10 +225,10 @@ object EstadoInicio {
     val nombres: List<String> get() = filas.map { it.title.ifBlank { "Para ti" } } + Yt.Seccion.entries.map { it.nombre }
 
     fun pagina(i: Int): Pagina? {
-        filas.getOrNull(i)?.let { fila -> return paginas.getOrPut("$i-${fila.title}") { Pagina(renovar = if (i == 0) ::otraTanda else null) { fila } } }
+        filas.getOrNull(i)?.let { fila -> return paginas.getOrPut("$i-${fila.title}") { Pagina(renovar = if (i == 0) ::otraTanda else null, recomienda = true) { fila } } }
         val s = Yt.Seccion.entries.getOrNull(i - filas.size) ?: return null
         if (filas.isEmpty()) return null
-        return paginas.getOrPut("s-${s.name}") { Pagina { Yt.seccion(s) } }
+        return paginas.getOrPut("s-${s.name}") { Pagina(recomienda = true) { Yt.seccion(s) } }
     }
 }
 
@@ -516,9 +516,7 @@ fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
         e.porFiltro.clear()
         teclado?.hide()
     }
-    val voz = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { buscar(it) }
-    }
+    val dictar = rememberDictado { buscar(it) }
     LaunchedEffect(e.texto) {
         if (e.texto.isBlank() || e.texto == e.buscado) { e.sugerencias = emptyList(); return@LaunchedEffect }
         delay(250)
@@ -547,13 +545,10 @@ fun BuscarScreen(onOpen: (Video) -> Unit, onCuenta: () -> Unit = {}) {
                 )
             }
             if (e.texto.isNotEmpty()) RoundIconButton(AppIcons.Close, "Borrar", { e.texto = ""; runCatching { foco.requestFocus() } }, Color.Transparent, 40.dp)
-            // Buscar por voz con el dictado del teléfono (si no hay, avisa).
-            else RoundIconButton(AppIcons.Micro, "Buscar por voz", {
-                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "¿Qué quieres ver?")
-                runCatching { voz.launch(i) }.onFailure { toast(ctx, "Este teléfono no tiene dictado por voz") }
-            }, Color.Transparent, 40.dp)
+            else if (dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, Color.Transparent, 40.dp)
+            // Con una tele conectada, lo escrito se puede buscar allá.
+            if (e.texto.isNotBlank() && com.mochi.tube.enlace.Dispositivos.teles.isNotEmpty())
+                RoundIconButton(com.mochi.diseno.AppIcons.Tv, "Buscar en la tele", { teclado?.hide(); com.mochi.tube.ui.aparatos.BuscarEnTele.mandar(e.texto) }, Color.Transparent, 40.dp)
         }
         if (e.sugerencias.isNotEmpty()) {
             LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 190.dp)) {

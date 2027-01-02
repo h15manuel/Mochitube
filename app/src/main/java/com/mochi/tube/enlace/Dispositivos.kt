@@ -275,6 +275,11 @@ object Dispositivos {
         llamar(p).use { it.socket.soTimeout = 4_000; it.canal.mandar(Mensajes.escribir(Orden.Hola)); Mensajes.estado(it.canal.recibir()).vista }
     }.getOrDefault(false)
 
+    /** Pone una búsqueda en esa tele. null = ya está allá; si no, qué decirle a la persona. Usa la red. */
+    internal fun buscarEn(p: Vinculado, texto: String): String? = runCatching {
+        llamar(p).use { it.socket.soTimeout = 5_000; it.canal.mandar(Mensajes.escribir(Orden.Buscar(texto))); Mensajes.estado(it.canal.recibir()).vista }
+    }.fold({ if (it) null else "Abre Mochi Tube en ${p.nombre} para buscar ahí" }, { "${p.nombre} no responde. Abre Mochi Tube en la tele" })
+
     private fun atender(s: ServerSocket) {
         while (true) {
             val c = try { s.accept() } catch (e: java.io.IOException) { return }

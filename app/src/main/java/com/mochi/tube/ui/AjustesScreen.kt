@@ -114,6 +114,7 @@ private val Buscables = listOf(
     Hallazgo("Velocidad de animación", "movimiento", SeccionAjustes.PERSONALIZAR),
     Hallazgo("Cuenta de YouTube", "vincular entrar salir sesion", SeccionAjustes.CUENTA),
     Hallazgo("Buscar actualizaciones", "version nueva actualizar", SeccionAjustes.ACERCA),
+    Hallazgo("Lo que no te recomiendo", "no me interesa ocultar canal bloquear perdonar", SeccionAjustes.PERSONALIZAR),
     Hallazgo("Versiones de prueba", "beta desarrollo", SeccionAjustes.ACERCA),
     Hallazgo("Créditos", "mochy music smarttube acerca", SeccionAjustes.ACERCA),
 )
@@ -346,6 +347,9 @@ private fun Reproduccion(onSeccion: (SeccionAjustes) -> Unit) {
 
 @Composable
 private fun Personalizar() {
+    var ocultos by remember { mutableStateOf(false) }
+    if (ocultos) MochiTemaCelular { HojaOcultos { ocultos = false } }
+    GrupoAjustes("Recomendaciones") { FilaIr(AppIcons.Close, "Lo que no te recomiendo", valor = com.mochi.tube.data.MisGustos.actuales.ocultos.size.let { if (it == 0) "Nada" else "$it" }, onClick = { ocultos = true }) }
     // Estilos de Inicio: carrusel de tarjetas con vista previa; la elegida lleva borde blanco.
     Rotulo("Estilos de Inicio")
     LazyRow(Modifier.sangrado(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
