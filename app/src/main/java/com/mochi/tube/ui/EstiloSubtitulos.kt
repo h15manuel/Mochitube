@@ -54,8 +54,8 @@ object EstiloSubtitulos {
 
 /** Un video de mentira con las mismas proporciones que usa el reproductor. */
 @Composable
-fun MuestraSubtitulo(modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF8FA7C4), Color(0xFFE8C9B0), Color(0xFF4A3B52))))) {
+fun MuestraSubtitulo(modifier: Modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.then(modifier).aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF8FA7C4), Color(0xFFE8C9B0), Color(0xFF4A3B52))))) {
         val alto = maxHeight
         val letra = with(LocalDensity.current) { (alto * EstiloSubtitulos.letra(Ajustes.subTamano)).toSp() }
         Box(Modifier.fillMaxSize().padding(bottom = alto * EstiloSubtitulos.margen(Ajustes.subAltura)), contentAlignment = Alignment.BottomCenter) {
