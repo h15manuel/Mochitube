@@ -25,4 +25,7 @@ di "un extraño: $(timeout 60 python3 $D/tubo.py extrano 2>&1 | tail -1)"
 inicio; T=$(t ver | grep -m1 -A0 'Wham\|4K' ); di "$(t toca 'Más')"; sleep 2.5; cap menu; t ver > "$O/textos-menu.txt"
 if t hay 'No me interesa' >/dev/null; then di "$(t toca 'No me interesa')"; sleep 2; cap oculto; di "deshacer a mano: $(t hay Deshacer >/dev/null && echo sí || echo NO)"; t toca Listo; sleep 1.5; cap portada-sin-el
 ajustes; t ultimo 'Personalización'; sleep 2.5; t toca 'Lo que no te recomiendo'; sleep 2; cap ocultos-uno; t ver > "$O/textos-ocultos.txt"; k 20 23; sleep 1.5; cap perdonado; di "foco tras perdonar: $(t ver | grep '\*' | head -2 | tr '\n' ' ')"; else di "menú: no salió"; fi
+# la cola sobrevive al cierre
+inicio; t toca 'Más'; sleep 2; di "cola: $(t toca 'Agregar a la cola')"; sleep 2; inicio; cap cola-ofrecida; di "al volver la ofrece: $(t hay 'Tenías un video' >/dev/null && echo sí || echo NO)"
+t toca Después; sleep 1; inicio; di "«Después» no la borra: $(t hay 'Tenías un video' >/dev/null && echo sí || echo NO)"; t toca 'Vaciar la cola'; sleep 1; inicio; di "vaciada, no insiste: $(t hay 'Tenías un video' >/dev/null && echo 'INSISTE (mal)' || echo bien)"
 s logcat -d | grep -vE 'sig=|token' | grep -E "MochiTube|AndroidRuntime|ANR in|$P" | tail -400 > "$O/log.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$O/log.txt")"
