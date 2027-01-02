@@ -162,13 +162,49 @@ object Cola {
     /** Lo que marcaste con «Reproducir a continuación» (va antes que la lista y las sugerencias). */
     var agregados by androidx.compose.runtime.mutableStateOf<List<Video>>(emptyList()); private set
 
-    fun agregarSiguiente(v: Video) { agregados = listOf(v) + agregados.filter { it.id != v.id }; alCambiar?.invoke() }
-    fun agregarAlFinal(v: Video) { agregados = agregados.filter { it.id != v.id } + v; alCambiar?.invoke() }
-    fun quitar(id: String?) { agregados = agregados.filter { it.id != id }; alCambiar?.invoke() }
+    fun agregarSiguiente(v: Video) { agregados = listOf(v) + agregados.filter { it.id != v.id }; cambio() }
+    fun agregarAlFinal(v: Video) { agregados = agregados.filter { it.id != v.id } + v; cambio() }
+    fun quitar(id: String?) { agregados = agregados.filter { it.id != id }; cambio() }
+    private fun cambio() { guardar(); alCambiar?.invoke() }
+
+    // ---------- Lo agregado sobrevive a que se cierre la app, por cuenta y en este aparato ----------
+
+    private var p: android.content.SharedPreferences? = null
+    private var cuenta = ""
+    /** Lo que quedó de la vez anterior: no suena solo, se ofrece ([ofrecer]). Sigue guardado hasta que la persona decida. */
+    var pendientes by androidx.compose.runtime.mutableStateOf<List<Video>>(emptyList()); private set
+    /** Ya se preguntó en esta sesión y se dejó para después. */
+    var despues by androidx.compose.runtime.mutableStateOf(false)
+
+    fun init(c: android.content.Context) { p = c.getSharedPreferences("cola", android.content.Context.MODE_PRIVATE); cuenta = Candado.llaveActiva; cargar() }
+    private fun cargar() { pendientes = leer(p?.getString(cuenta, null)); despues = false }
+    private fun guardar() {
+        val l = (agregados + pendientes).distinctBy { it.id }
+        p?.edit()?.apply { if (l.isEmpty()) remove(cuenta) else putString(cuenta, escribir(l)) }?.apply()
+    }
+    /** Cambió la cuenta puesta: la cola de una no pasa a la otra. */
+    fun alCambiarCuenta(llave: String) { if (llave == cuenta || p == null) return; cuenta = llave; agregados = emptyList(); cargar(); alCambiar?.invoke() }
+    fun olvidar(llave: String) { p?.edit()?.remove(llave)?.apply(); if (llave == cuenta) pendientes = emptyList() }
+    /** La retoma: devuelve el primero para abrirlo; los demás quedan agregados. */
+    fun seguir(): Video? { val l = pendientes; pendientes = emptyList(); agregados = (agregados + l.drop(1)).distinctBy { it.id }; cambio(); return l.firstOrNull() }
+    fun vaciarPendientes() { pendientes = emptyList(); cambio() }
+
+    private const val TOPE = 100
+    private const val VENCE = 7L * 24 * 3600_000
+    internal fun escribir(l: List<Video>, ahora: Long = System.currentTimeMillis()): String =
+        org.json.JSONObject().put("c", ahora).put("v", org.json.JSONArray(l.filter { it.id != null }.take(TOPE).map { org.json.JSONObject().put("id", it.id).put("t", it.title.take(120)).put("a", it.author.take(60)).put("d", it.durationMs) })).toString()
+    /** Vencida, dañada o con el reloj para atrás: no hay cola. */
+    internal fun leer(s: String?, ahora: Long = System.currentTimeMillis()): List<Video> = runCatching {
+        val o = org.json.JSONObject(s ?: return emptyList())
+        if (ahora - o.getLong("c") !in 0..VENCE) return emptyList()
+        val a = o.getJSONArray("v")
+        (0 until minOf(a.length(), TOPE)).mapNotNull { a.optJSONObject(it) }.filter { Regex("[A-Za-z0-9_-]{11}").matches(it.optString("id")) }.distinctBy { it.optString("id") }
+            .map { VideoLocal(it.optString("id"), it.optString("t"), it.optString("a"), it.optLong("d").coerceAtLeast(0)).aVideo() }
+    }.getOrDefault(emptyList())
 
     /** Al abrir un video: si no vino de la lista ni es parte de ella (el próximo de la cola), la cola se vacía. */
     fun alAbrir(id: String?) {
-        agregados = agregados.filter { it.id != id }
+        if (agregados.any { it.id == id }) { agregados = agregados.filter { it.id != id }; guardar() }
         if (!recienPuesta && videos.none { it.id == id }) { videos = emptyList(); nombre = "" }
         recienPuesta = false
     }

@@ -7,6 +7,8 @@
 - Group your channels («Noticias», «Juegos»…) on the phone and use the groups as filters in Subscriptions, on both devices.
 - Accounts without a user can be saved to a file and brought back: history, channels, lists, groups and hidden items. The code never goes in the file. Bringing one back only adds; nothing you have is deleted.
 - Type on the phone and search on the TV, from Buscar or from the remote. Voice search on the TV too, when it has dictation.
+- «Quitar del historial» in a video's menu, for accounts without a user, with «Deshacer». It leaves your other device too, and Home stops learning from it. Update both: an older version shows it as a card without a name.
+- What you add to the queue survives closing the app: next time it offers to go on, and nothing plays by itself. Each account has its own, for a week.
 - Update the phone and the TV together: an older version doesn't sync groups or hidden items.
 - AI (off by default): it can also change subtitles and stable volume, hide or forgive a video or channel, and add or remove a channel from a group. Never with a locked account.
 - New animations on the phone: channels, lists and settings grow from the card you tapped, with the page behind stepping back; going back with your finger returns the page to its card. Tabs slide one after the other, sheets bend their handle and bounce, and big titles shrink into the bar.

@@ -930,7 +930,9 @@ fun ListaScreen(titulo: String, pedir: suspend () -> Fila?, onOpen: (Video) -> U
     // Una lista de la cuenta local cambia aquí mismo.
     MenuSabeDeLista(local)
     val suya = local?.let { com.mochi.tube.data.Locales.biblioteca.lista(it) }
-    val pagina = remember(titulo, suya) { Pagina(pedir = pedir) }
+    // El historial de una cuenta sin usuario, también: al quitar algo se arma de nuevo.
+    val sacados = if (local == null && Yt.local) com.mochi.tube.data.Locales.biblioteca.vistos.count { it.fuera } else 0
+    val pagina = remember(titulo, suya, sacados) { Pagina(pedir = pedir) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BarraVolver(suya?.nombre ?: titulo, onBack, if (local != null && local != com.mochi.tube.data.Locales.LUEGO) ({ Guardar.lista = local }) else null)
         // Lo que abras de acá sigue en orden con la reproducción automática (cola).

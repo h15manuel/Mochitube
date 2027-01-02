@@ -658,6 +658,7 @@ class MainActivity : ComponentActivity() {
                     .padding(start = 24.dp, end = 24.dp, bottom = if (Reproductor.actual != null && !Reproductor.esShort) AltoBarra + AltoBarra + 32.dp else AltoBarra + 20.dp)
                 com.mochi.tube.ui.aparatos.BarraRemota(abajo)
                 com.mochi.tube.ui.AvisoDeshacer(abajo)
+                com.mochi.tube.ui.OfrecerCola(::abrir)
             }
         }
         // Menú de toque largo en un video (Reproducir a continuación, Ver más tarde, Compartir, canal).

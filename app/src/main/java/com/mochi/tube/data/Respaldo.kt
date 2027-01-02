@@ -13,7 +13,7 @@ object Respaldo {
     class Leido(val nombre: String, val cuando: Long, val b: Biblioteca) {
         val resumen: String get() {
             val videos = b.listas.sumOf { it.videos.size }
-            return listOf(cuantos(b.canales.size, "canal", "canales"), cuantos(b.listas.size, "lista", "listas") + " con " + cuantos(videos, "video", "videos"), cuantos(b.vistos.size, "video visto", "videos vistos")).joinToString(", ")
+            return listOf(cuantos(b.canales.size, "canal", "canales"), cuantos(b.listas.size, "lista", "listas") + " con " + cuantos(videos, "video", "videos"), cuantos(b.historial.size, "video visto", "videos vistos")).joinToString(", ")
         }
         private fun cuantos(n: Int, uno: String, mas: String) = "$n " + if (n == 1) uno else mas
     }

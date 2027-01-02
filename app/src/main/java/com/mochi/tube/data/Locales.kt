@@ -159,6 +159,8 @@ object Locales {
     fun ponerGustos(g: Gustos) = cambiar(biblioteca.copy(gustos = g))
     fun guardar(v: VideoLocal, si: Boolean) = cambiar(biblioteca.guardar(v, si))
     fun vio(v: VideoLocal) = cambiar(biblioteca.ver(v))
+    fun enHistorial(id: String?) = id != null && biblioteca.vistos.any { it.id == id && !it.fuera }
+    fun sacarVisto(id: String) = cambiar(biblioteca.sacarVisto(id))
     fun ponerEn(lista: String, v: VideoLocal, si: Boolean) = cambiar(biblioteca.poner(lista, v, si))
     /** Crea una lista y devuelve su id, o null si el nombre no sirve o ya hay demasiadas. */
     fun crearLista(nombre: String): String? {
@@ -178,14 +180,14 @@ object Locales {
             if (n.lista(l.id) == null && l.id != LUEGO) n = n.crearLista(l.id, l.nombre, Biblioteca.despues(n.todasListas.firstOrNull { it.id == l.id }?.cuando, System.currentTimeMillis()))
             l.todos.forEach { v -> if (n.lista(l.id)?.tiene(v.id) != true) n = n.poner(l.id, v, true, v.cuando) }
         }
-        n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
+        n = n.copy(vistos = (n.vistos + vistos.filter { it.id !in ya && !it.fuera }).sortedByDescending { it.cuando }.take(Biblioteca.TOPE_VISTOS))
         gustos.ocultos.filter { o -> n.gustos.ocultos.none { it.id == o.id } }.forEach { o -> n = n.copy(gustos = n.gustos.ocultar(o.id, o.nombre, true)) }
         gustos.grupos.filter { g -> n.gustos.grupos.none { it.id == g.id } }.forEach { g -> n = n.copy(gustos = n.gustos.ponerGrupo(g)) }
         if (n != b) { escribir(p, n); alCambiar?.invoke(p) }
         return listas.count { n.lista(it.id) == null }
     }
 
-    fun historial() = Fila("", biblioteca.vistos.map { it.aVideo() }, null)
+    fun historial() = Fila("", biblioteca.historial.map { it.aVideo() }, null)
     fun esLista(id: String?) = id != null && id.startsWith("local:")
     fun abrirLista(id: String) = Fila("", biblioteca.lista(id)?.videos.orEmpty().map { it.aVideo() }, null)
     fun listas(): Fila? = biblioteca.listas.takeIf { it.isNotEmpty() }?.let { l ->
@@ -207,7 +209,7 @@ object Locales {
         private var porVer: List<CanalLocal> = emptyList()
 
         suspend fun primera(): Fila {
-            val vistos = biblioteca.vistos.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
+            val vistos = biblioteca.historial.withIndex().groupBy({ it.value.autor.lowercase() }, { 1f / (it.index + 8) }).mapValues { it.value.sum() }
             porVer = biblioteca.canales.sortedByDescending { vistos[it.nombre.lowercase()] ?: 0f }
             return mas() ?: Fila("", emptyList(), null)
         }
@@ -237,7 +239,7 @@ object Locales {
 
     /** «Para ti» sin cuenta: lo que YouTube sugiere junto a lo último que viste aquí. Cada vez mezcla otros. */
     suspend fun paraTi(): Fila? = coroutineScope {
-        val vistos = biblioteca.vistos
+        val vistos = biblioteca.historial
         if (vistos.isEmpty()) return@coroutineScope null
         val semillas = (vistos.take(2) + vistos.drop(2).take(15).shuffled().take(2)).distinctBy { it.id }
         val ya = vistos.mapTo(hashSetOf()) { it.id }

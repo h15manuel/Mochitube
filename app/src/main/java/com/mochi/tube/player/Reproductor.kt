@@ -407,6 +407,7 @@ object Reproductor {
         if (eraMusica && !musica) com.mochi.tube.musica.Musica.alSalir()
         esShort = short
         player?.repeatMode = if (short) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        sinAnotar = null
         actual = EnCurso(videoId, title, author, thumb)
         quiereSonar = true; inicioPedido = if (short) 0L else inicioMs.coerceAtLeast(0L)
         segmentos = emptyList(); opcionales = emptyList(); opcionalAhora = null; capitulos = emptyList(); salto = null; error = null; reintentos = 0; ignorados.clear(); calidadActual = null; storyboard = null; repetir = false
@@ -932,6 +933,9 @@ object Reproductor {
     private var shortEntero: String? = null
 
     private var guardando: Job? = null
+    /** Lo sacaste del historial mientras suena: no se vuelve a anotar hasta que lo abras de nuevo. */
+    private var sinAnotar: String? = null
+    fun noAnotar(id: String, si: Boolean) { if (si && actual?.videoId == id) sinAnotar = id else if (!si && sinAnotar == id) sinAnotar = null }
     /** Espera a que lo visto quede anotado: antes de cambiar de cuenta, para que no caiga en la otra. */
     suspend fun esperarGuardado() { kotlinx.coroutines.withTimeoutOrNull(4_000) { guardando?.join() } }
 
@@ -940,7 +944,7 @@ object Reproductor {
         if (musica) return
         // El ID sale de lo que está cargado en el reproductor (no de [actual], que al abrir otro video ya cambió).
         val id = p.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return
-        if (p.duration <= 0 || p.isCurrentMediaItemLive) return
+        if (p.duration <= 0 || p.isCurrentMediaItemLive || id == sinAnotar) return
         // Un Short que ya dio la vuelta se vio entero, aunque ahora vaya por el principio.
         val visto = if (shortEntero == id) p.duration else p.currentPosition
         // Los Shorts que pasas de largo no cuentan: YouTube los tomaría como que te interesan.
