@@ -63,7 +63,7 @@ class ProveedorIA : ContentProvider() {
                 if (Aparato.esTele || !Ajustes.ia) throw SecurityException("En Mochi Tube › Configuración › Dispositivos, activa «Permitir que la IA controle esta app»")
                 if (a.optBoolean("sinTele") && method != "estado" && (method == "tele" || Remoto.fase != Remoto.Fase.LOCAL)) throw SecurityException("Las teles están apagadas para esta IA en Mochi Puente")
                 // Lo de una cuenta con clave no se toca ni se cuenta mientras nadie la haya escrito.
-                if (method == "ocultos" || method == "grupos") {
+                if (method == "ocultos" || method == "grupos" || method == "cola") {
                     Candado.mirar(Reproductor.reproduciendo)
                     if (!Yt.seSabe) throw IllegalStateException("Mochi Tube está partiendo: prueba de nuevo en unos segundos")
                     if (Candado.cerrado) throw SecurityException("La cuenta tiene clave: ábrela primero en Mochi Tube")

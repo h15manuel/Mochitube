@@ -77,4 +77,28 @@ class GustosTest {
         assertNull(Respaldo.leer(x.copyOf(x.size / 2))); assertNull(Respaldo.leer("{}".toByteArray())); assertNull(Respaldo.leer(ByteArray(0)))
         assertNull(Respaldo.leer("""{"app":"otra","v":1,"b":{}}""".toByteArray())); assertNull(Respaldo.leer(ByteArray(Respaldo.TOPE + 1)))
     }
+
+    private fun v(i: Int) = VideoLocal("video%06d".format(i), "Título $i", "Canal")
+
+    @Test fun loQuitadoDelHistorialNoVuelve() {
+        val a = Biblioteca().ver(v(1), 10).ver(v(2), 20); val b = a.sacarVisto(v(1).id, 30)
+        assertEquals(listOf(v(2).id), b.historial.map { it.id })
+        val m = b.vistos.first { it.fuera }; assertEquals("" to "", m.titulo to m.autor)
+        assertEquals("el otro aparato no lo devuelve", b.historial, b.mezclar(a).historial); assertEquals(b.mezclar(a).huella(), a.mezclar(b).huella())
+        assertEquals("la marca se guarda y se lee", b, Biblioteca.leer(JSONObject(b.aJson().toString())))
+        assertEquals("verlo de nuevo lo trae", 2, b.ver(v(1), 40).historial.size); assertEquals(b, b.sacarVisto("no-existe-x"))
+    }
+
+    @Test fun conElHistorialLlenoLasHuellasSeIgualan() {
+        val lleno = (1..Biblioteca.TOPE_VISTOS).fold(Biblioteca()) { b, i -> b.ver(v(i), 1_000L + i) }
+        val b = lleno.sacarVisto(v(5).id, 9_000); assertEquals(Biblioteca.TOPE_VISTOS, b.vistos.size)
+        val x = b.mezclar(lleno); val y = lleno.mezclar(b); assertEquals(x.huella(), y.huella()); assertEquals(x.huella(), x.mezclar(y).huella())
+    }
+
+    @Test fun laColaSeGuardaYVence() {
+        val dia = 24 * 3600_000L; val l = listOf(v(1).aVideo(), v(2).aVideo()); val s = com.mochi.tube.data.Cola.escribir(l, 1_000)
+        assertEquals(l.map { it.id }, com.mochi.tube.data.Cola.leer(s, 1_000 + 7 * dia).map { it.id })
+        assertTrue(com.mochi.tube.data.Cola.leer(s, 1_001 + 7 * dia).isEmpty()); assertTrue("reloj para atrás", com.mochi.tube.data.Cola.leer(s, 999).isEmpty())
+        for (x in listOf(null, "", "{", "{\"c\":1000}", "{\"c\":1000,\"v\":[{\"id\":\"<x>\"}]}")) assertTrue("$x", com.mochi.tube.data.Cola.leer(x, 1_000).isEmpty())
+    }
 }

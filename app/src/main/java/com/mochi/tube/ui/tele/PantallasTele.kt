@@ -719,6 +719,7 @@ private fun CuentaTele(onListo: () -> Unit) {
 @Composable
 internal fun MenuDelVideo() {
     com.mochi.tube.ui.AvisoDeshacer()
+    com.mochi.tube.ui.OfrecerCola(EstadoTele::abrir)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()   // antes del return: guardar sigue aunque el menú ya se cerró
     val v = EstadoTele.menu ?: return
@@ -737,6 +738,7 @@ internal fun MenuDelVideo() {
             }
         }
         val n = com.mochi.tube.ui.NoMeInteresa
+        if (n.sirveHistorial(v)) add(Accion("Quitar del historial", AppIcons.Reloj) { cerrar(); n.sacarDelHistorial(v) })
         if (n.sirve(v)) add(Accion("No me interesa", com.mochi.tube.ui.AppIcons.Close) { cerrar(); n.video(v) })
         if (n.sirveCanal(v)) add(Accion("No recomendar este canal", com.mochi.tube.ui.AppIcons.Close) { cerrar(); scope.launch { if (!n.canal(v)) toast(ctx, "No pude saber de qué canal es") } })
         val c = v.channelId

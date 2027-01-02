@@ -35,7 +35,7 @@ object Candado {
     val llaveActiva: String get() { vuelta; return activa }
     private val activa get() = p.getString("activa", "").orEmpty()
     /** Cuál quedó puesta: al abrir la app hay que saberlo antes de que el motor lea la cuenta. */
-    fun anotarActiva(llave: String) { if (llave != activa) { p.edit().putString("activa", llave).apply(); vuelta++ } }
+    fun anotarActiva(llave: String) { if (llave != activa) { p.edit().putString("activa", llave).apply(); vuelta++; android.os.Handler(android.os.Looper.getMainLooper()).post { Cola.alCambiarCuenta(activa) } } }
 
     fun clave(llave: String): String { vuelta; return if (llave.startsWith("l:")) Locales.perfiles.firstOrNull { it.id == llave.drop(2) }?.clave.orEmpty() else p.getString(llave, "").orEmpty() }
     fun tiene(llave: String) = clave(llave).isNotEmpty()

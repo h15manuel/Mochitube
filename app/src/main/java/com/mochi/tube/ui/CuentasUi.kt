@@ -279,7 +279,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
                     val era = u.puesta
                     if (era) Cuentas.soltarVideo()
                     if (Locales.perfiles.size < 2) Locales.crear(Locales.INVITADO)
-                    Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); Yt.revisarCuenta()
+                    Locales.borrar(u.local); com.mochi.tube.data.Ajustes.olvidarVisto(u.local.id); com.mochi.tube.data.Cola.olvidar(u.llave); Yt.revisarCuenta()
                     if (era) { Cuentas.pedirSiHace(); Cuentas.recargar(); Cuentas.abierta = true }
                 }
             } else HojaConfirmar("¿Salir de «${u.nombre}»?", "Tus listas e historial siguen en YouTube. Para volver hay que entrar de nuevo con el código.", "Salir", { borrar = null }) {

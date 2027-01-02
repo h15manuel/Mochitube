@@ -40,6 +40,15 @@ data class Biblioteca(val vistos: List<VideoLocal> = emptyList(), val todosCanal
         return copy(vistos = (listOf(n) + vistos.filter { it.id != v.id }).sortedByDescending { it.cuando }.take(TOPE_VISTOS))
     }
 
+    /** Lo que se vio, sin lo que se sacó. [vistos] trae también las marcas, para que el otro aparato no lo devuelva. */
+    val historial: List<VideoLocal> get() = vistos.filter { !it.fuera }
+
+    /** Lo saca del historial: queda solo la marca, sin nombre ni minuto. Cuenta en el tope y no vence: así una versión vieja tampoco lo trae de vuelta. */
+    fun sacarVisto(id: String, ahora: Long = System.currentTimeMillis()): Biblioteca {
+        val antes = vistos.firstOrNull { it.id == id && !it.fuera } ?: return this
+        return copy(vistos = (vistos.filter { it.id != id } + VideoLocal(id, "", "", cuando = despues(antes.cuando, ahora), fuera = true)).sortedByDescending { it.cuando }.take(TOPE_VISTOS))
+    }
+
     fun seguir(c: CanalLocal, si: Boolean, ahora: Long = System.currentTimeMillis()): Biblioteca {
         val antes = todosCanales.firstOrNull { it.id == c.id }
         if (!si && antes == null) return this

@@ -40,6 +40,16 @@ object NoMeInteresa {
 
     fun video(v: Video) { ocultar(v.id ?: return, v.title, "No te lo vuelvo a recomendar") }
 
+    /** Del historial de una cuenta sin usuario. Lo de YouTube se maneja en YouTube. */
+    fun sirveHistorial(v: Video) = sirve(v) && Yt.local && Locales.enHistorial(v.id)
+    fun sacarDelHistorial(v: Video) {
+        val id = v.id ?: return
+        val era = Locales.biblioteca.vistos.firstOrNull { it.id == id } ?: return
+        val cuenta = Locales.actual.id
+        Locales.sacarVisto(id); com.mochi.tube.player.Reproductor.noAnotar(id, true)
+        hecho = Hecho(id, "Quitado del historial") { if (Yt.local && Locales.actual.id == cuenta) { Locales.vio(era); com.mochi.tube.player.Reproductor.noAnotar(id, false) } }
+    }
+
     /** false = no se supo de qué canal es. */
     suspend fun canal(v: Video): Boolean {
         val f = if (v.channelId == null) intentar { Yt.ficha(v.id!!) }.getOrNull() else null
@@ -49,8 +59,8 @@ object NoMeInteresa {
         return MisGustos.actuales.ocultos.any { it.id == id }
     }
 
-    private fun ocultar(id: String, nombre: String, texto: String) { MisGustos.ocultar(id, nombre); hecho = Hecho(id, texto, Pagina.sacarOcultos()); com.mochi.tube.player.Sesion.revisar() }
-    fun deshacer() { hecho?.let { MisGustos.perdonar(it.id); it.volver() }; hecho = null }
+    private fun ocultar(id: String, nombre: String, texto: String) { MisGustos.ocultar(id, nombre); val poner = Pagina.sacarOcultos(); hecho = Hecho(id, texto) { MisGustos.perdonar(id); poner() }; com.mochi.tube.player.Sesion.revisar() }
+    fun deshacer() { hecho?.volver?.invoke(); hecho = null }
 }
 
 /** «Deshacer»: en el celular, una barrita por unos segundos; en la tele, una hoja, para llegar con el control. */
