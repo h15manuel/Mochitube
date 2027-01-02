@@ -1,5 +1,7 @@
 # Changelog
 
+## 3.2.1 (in progress)
+
 ## 3.2.0 — 2027-01-02
 - Subtitles your way, on the phone and on the TV: three sizes, with or without a background, lower or higher, with a live sample in Settings. Each device keeps its own.
 - «Volumen estable» has the same name everywhere, is also in the TV player's options, and is hidden on devices that can't do it.
