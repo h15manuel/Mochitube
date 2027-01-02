@@ -127,6 +127,10 @@ class GustosTest {
         assertEquals("el que quedó a medias", 2, p.desde(l(100, 0, 40, 0))); assertEquals("el que viene tras el último visto", 2, p.desde(l(100, 97, 0, 0)))
         assertNull("sin empezar", p.desde(l(0, 0))); assertNull("todos vistos", p.desde(l(100, 100))); assertNull(p.desde(emptyList()))
         val local = p.conAvance(listOf(v(1).aVideo(), v(2).aVideo()), listOf(v(2).copy(durMs = 10 * min, ms = 5 * min), v(1).copy(durMs = min, ms = min, fuera = true)))
+        p.anotar("y:prueba", v(1).copy(durMs = 10 * min, ms = 10 * min)); p.anotar("y:prueba", v(2).copy(durMs = 10 * min, ms = 2 * min))
+        val cargada = listOf(v(1).aVideo().copy(durationMs = 10 * min, watched = 30), v(2).aVideo(), v(3).aVideo())
+        assertEquals("con YouTube manda lo que viste recién, no lo que traía la lista", 1, p.desde(p.conAvance(cargada, p.vistosDe("y:prueba"))))
+        assertTrue("lo de una cuenta no se ve en otra", p.vistosDe("y:otra").isEmpty())
         assertEquals("el avance sale del historial; lo quitado no cuenta", listOf(0, 50), local.map { it.watched }); assertEquals(1, p.desde(local))
     }
 

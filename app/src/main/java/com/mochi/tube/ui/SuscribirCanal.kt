@@ -39,7 +39,7 @@ class SuscripcionDeCanal(private val canal: String, private val nombre: String) 
     private var ficha by mutableStateOf<Ficha?>(null)
     private var enYoutube by mutableStateOf<Boolean?>(null)
     /** Null = no se sabe todavía. */
-    val suscrito: Boolean? get() = if (!sirve(canal)) null else if (Yt.local) Locales.sigue(canal) else enYoutube
+    val suscrito: Boolean? get() = if (!sirve(canal)) null else if (Yt.local) Locales.sigue(canal) else Yt.siguiendo[Candado.llaveActiva to canal] ?: enYoutube
     val foto: String? get() = ficha?.authorImage ?: if (Yt.local) Locales.biblioteca.canales.firstOrNull { it.id == canal }?.foto else null
     val seguidores: String? get() = ficha?.subscribers?.takeIf { it.isNotBlank() }
     private var ocupado = false
@@ -59,7 +59,7 @@ class SuscripcionDeCanal(private val canal: String, private val nombre: String) 
         ocupado = true
         try {
             val bien = intentar { Yt.suscribir(canal, si, ficha?.author?.ifBlank { null } ?: nombre, foto) }.isSuccess
-            if (bien) { enYoutube = si; com.mochi.tube.player.Sesion.cambiarCanal(canal, si); if (Yt.local) EstadoSubs.limpiar() }
+            if (bien) { com.mochi.tube.player.Sesion.cambiarCanal(canal, si); if (Yt.local) EstadoSubs.limpiar() }
             return bien
         } finally { ocupado = false }
     }
