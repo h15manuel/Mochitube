@@ -306,7 +306,7 @@ fun VentanaCuentas(onVincular: () -> Unit, onSalirDeLaApp: () -> Unit) {
         val l = leido; val a = traerA
         if (l != null && a != null) Preguntar("¿Sumarlo a ${a.nombre}?", "Es de ${l.nombre}, del ${java.text.SimpleDateFormat("d 'de' MMMM 'de' yyyy", java.util.Locale("es", "CL")).format(java.util.Date(l.cuando))}: ${l.resumen}. No se borra nada de lo que ya hay, pero pueden volver canales y videos que habías quitado.", "Sumar", { leido = null; traerA = null }) {
             leido = null; traerA = null
-            val sinLugar = com.mochi.tube.data.Respaldo.sumar(a, l); EstadoSubs.limpiar(); EstadoBiblio.vaciar()
+            val sinLugar = com.mochi.tube.data.Respaldo.sumar(a, l); EstadoSubs.limpiar() // «Tú» se pone al día sola cuando cambia la cuenta; vaciarla la dejaba en blanco si no había nada nuevo
             toast(ctx, if (sinLugar == 0) "Listo: el respaldo ya está en ${a.nombre}" else "Listo, pero $sinLugar listas no cupieron")
         }
     }
