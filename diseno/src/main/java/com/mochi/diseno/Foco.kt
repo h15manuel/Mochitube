@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.sqrt
 
 /** Cómo se marca en la tele lo que tiene el control encima: se agranda y brilla. Aquí se cambian sus medidas. */
 object Foco {
@@ -71,13 +72,17 @@ fun Modifier.creceFoco(source: InteractionSource, parte: Float? = null, tarjeta:
             val g = parte ?: if (size.width > 340.dp.toPx()) 0.2f else 0.7f
             val s = 1f + (Foco.CRECE - 1f) * g * p
             scaleX = s; scaleY = s
-            val lado = size.width * (s - 1f) / 2f; val borde = 4.dp.toPx()
-            if (pantalla > 0f) translationX = (if (x - lado < borde) borde - (x - lado) else if (x + size.width + lado > pantalla - borde) pantalla - borde - (x + size.width + lado) else 0f).coerceIn(-lado, lado)
+            val lado = size.width * (s - 1f) / 2f; val borde = 12.dp.toPx()
+            // Lo que va casi de lado a lado crece parejo; lo demás se corre para no quedar pegado a la orilla.
+            if (pantalla > 0f && size.width * s < pantalla - 2 * borde) translationX = (if (x - lado < borde) borde - (x - lado) else if (x + size.width + lado > pantalla - borde) pantalla - borde - (x + size.width + lado) else 0f).coerceIn(-lado, lado)
             if (tarjeta) translationY = (size.height * (s - 1f) / 2f - 10.dp.toPx()).coerceAtLeast(0f)
         }
 }
 
-/** La luz suave alrededor de [shape]. Son líneas cada vez más tenues: un desenfoque de verdad le cuesta mucho a una tele. */
+/**
+ * La luz suave alrededor de [shape]. Son capas tenues, una encima de otra y cada una más ancha: un desenfoque de verdad le cuesta mucho a una
+ * tele. Parte un poco por dentro del borde, tapada por el contenido, para que no quede un filo oscuro entre los dos.
+ */
 @Composable
 fun Modifier.brilloFoco(source: InteractionSource, shape: Shape): Modifier {
     if (!LocalEsTele.current) return this
@@ -86,10 +91,13 @@ fun Modifier.brilloFoco(source: InteractionSource, shape: Shape): Modifier {
     return drawBehind {
         if (p < 0.01f) return@drawBehind
         val r = when (val o = shape.createOutline(size, layoutDirection, this)) { is Outline.Rounded -> o.roundRect.topLeftCornerRadius.x; else -> 0f }
-        val paso = 2.dp.toPx(); val n = 15
-        for (i in 0 until n) {
-            val e = (i + 0.5f) * paso; val t = i / n.toFloat()
-            drawRoundRect(Foco.Brillo.copy(alpha = 0.55f * (1f - t) * (1f - t) * p), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius(r + e), Stroke(paso * 1.1f))
+        // Lo ancho suele estar dentro de una lista o una hoja: con una luz corta no se ve cortada en sus bordes.
+        val largo = (if (size.width > 340.dp.toPx() && size.height < 100.dp.toPx()) 12.dp else 30.dp).toPx()
+        val dentro = 4.dp.toPx(); val n = 12
+        for (k in 0 until n) {
+            val fuera = largo * (1f - sqrt(k / n.toFloat()))
+            val ancho = fuera + dentro; val e = (fuera - dentro) / 2f
+            drawRoundRect(Foco.Brillo.copy(alpha = 0.55f / n * p * 1.25f), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius((r + e).coerceAtLeast(0f)), Stroke(ancho))
         }
     }
 }

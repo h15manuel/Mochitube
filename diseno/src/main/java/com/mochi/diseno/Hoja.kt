@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -175,7 +176,7 @@ fun HojaMenu(titulo: String, acciones: List<Accion>, onCerrar: () -> Unit) = Hoj
     onDismissRequest = onCerrar, compacta = true,
     title = { Text(titulo, maxLines = if (LocalEsTele.current) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp)) },
     text = {
-        LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { items(acciones) { a -> FilaAccion(a) } }
+        LazyColumn(Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(vertical = if (LocalEsTele.current) 10.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { items(acciones) { a -> FilaAccion(a) } }
     },
 )
 

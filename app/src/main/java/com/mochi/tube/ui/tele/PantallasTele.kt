@@ -313,6 +313,8 @@ private fun PortadaTele(ideas: List<Video>, cargando: Boolean) {
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }
             .drawWithContent {
                 drawContent()
+                // Bajo el texto la imagen va más oscura: sobre una clara o con letras, el título no se leía.
+                drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.78f), 0.3f to Color.Black.copy(alpha = 0.62f), 0.56f to Color.Transparent))
                 drawRect(Brush.horizontalGradient(0f to Color.Transparent, BORDE_IMAGEN / (1f - INICIO_IMAGEN) to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }, entra, label = "imagen de la portada") { i -> ideas.getOrNull(i)?.let { v -> Miniatura(v, Modifier.fillMaxSize(), grande = true) { b -> EstadoTele.tinte = tinteVivo(b, Tonos.Rosa) } } }
